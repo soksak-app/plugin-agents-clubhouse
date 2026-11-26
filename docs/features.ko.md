@@ -2,7 +2,7 @@
 
 [English](features.md)
 
-- [ ] C167 — P0: 방의 그룹 선택은 그룹이 없는 이유를 보인다. Input: agents 데이터에 그룹이 없는 project의 방. Behavior: 선택에는 항목도 이유도 없이 `그룹 선택`만 보였다. Expected: 선택은 project에 그룹이 없고 agents sidebar에서 그룹을 만든다는 것을 보이고, agents sidebar가 나열하는 maker 그룹도 선택의 그룹이다.
+- [ ] C167 — P0: 방의 그룹 선택은 그룹이 없는 이유를 보인다. Input: agents 데이터에 그룹이 없는 project의 방. Behavior: 선택에는 항목도 이유도 없이 `그룹 선택`만 보였다. Expected: 선택은 project에 그룹이 없고 agents sidebar에서 그룹을 만든다는 것을 보이고, agents sidebar가 나열하는 maker 그룹도 선택의 그룹이다. Finding: agents plugin은 정의 섹션이 실행되는 동안에만 maker 그룹을 저장한다. 그래서 sidebar에 그 섹션이 없는 창은 maker 그룹을 저장하지 않고, 방은 그룹을 나열하지 않는다.
 - [o] C166 — P0, C165 다음: C165를 게시하는 0.0.32를 release한다.
 - [o] C165 — P0: `room.check`는 실행할 때 각 home의 login을 읽는다. Input: 계정 `claude`에 login이 없는 application에서 `room.check`는 member 11명 모두 문제 없음으로 답했고, 이어서 `message.send`는 member를 `the account claude has no login`으로 거절했다. Behavior: check는 마지막 open이 읽은 login을 주었고, 시작 뒤에는 빈 집합이었다. Expected: check는 problem을 나열하기 전에 CLI의 status command로 member home의 login을 읽는다([check](spec/room.md#check)). Red: `src/room/check.test.ts`의 `reads the login of the homes of the members before it lists their problems`가 실패했다. Green: `src/room/check.test.ts`가 4개 중 4개 통과하고 `pnpm run typecheck`가 통과한다.
 - [o] C164 — P0, C131 다음: C131, C132, C133을 게시하는 0.0.31을 release하고, 설치하는 application에 저장된 방 tab state를 백업한 뒤 `conversations: {}`가 있는 format 4로 고친다. Green: release 실행이 success로 끝났고 v0.0.31은 그 release를 나열한다. mygo application의 방 tab state 하나를 백업한 뒤 고쳤고, 백업과 비교하면 format과 `conversations`만 다르며, 0.0.31을 쓰는 application의 방은 오류 없이 view status를 보인다.
