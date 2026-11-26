@@ -2,6 +2,7 @@
 
 [English](features.md)
 
+- [ ] C168 — P0, core F1216 다음: 클럽하우스는 터미널을 필요로 하며, 어느 터미널 plugin이든 된다. Input: 터미널 plugin이 설치되지 않은 application. Behavior: `plugin.json`이 agents plugin만 적어서, 방이 member session을 열지 못하고 이유도 보이지 않는다. Expected: `plugin.json`이 core F1216의 선언으로 터미널이 필요하다고 적고, 방은 터미널을 제공하는 plugin에서만 member를 시작한다.
 - [ ] C167 — P0: 방의 그룹 선택은 그룹이 없는 이유를 보인다. Input: agents 데이터에 그룹이 없는 project의 방. Behavior: 선택에는 항목도 이유도 없이 `그룹 선택`만 보였다. Expected: 선택은 project에 그룹이 없고 agents sidebar에서 그룹을 만든다는 것을 보이고, agents sidebar가 나열하는 maker 그룹도 선택의 그룹이다. Finding: agents plugin은 정의 섹션이 실행되는 동안에만 maker 그룹을 저장한다. 그래서 sidebar에 그 섹션이 없는 창은 maker 그룹을 저장하지 않고, 방은 그룹을 나열하지 않는다.
 - [o] C166 — P0, C165 다음: C165를 게시하는 0.0.32를 release한다.
 - [o] C165 — P0: `room.check`는 실행할 때 각 home의 login을 읽는다. Input: 계정 `claude`에 login이 없는 application에서 `room.check`는 member 11명 모두 문제 없음으로 답했고, 이어서 `message.send`는 member를 `the account claude has no login`으로 거절했다. Behavior: check는 마지막 open이 읽은 login을 주었고, 시작 뒤에는 빈 집합이었다. Expected: check는 problem을 나열하기 전에 CLI의 status command로 member home의 login을 읽는다([check](spec/room.md#check)). Red: `src/room/check.test.ts`의 `reads the login of the homes of the members before it lists their problems`가 실패했다. Green: `src/room/check.test.ts`가 4개 중 4개 통과하고 `pnpm run typecheck`가 통과한다.
