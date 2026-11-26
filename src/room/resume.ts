@@ -3,16 +3,16 @@
 // --session-id and continues it with --resume; Codex sets no identifier, so it continues the most recent conversation of the folder with
 // `resume --last`, which only the own worktree of a member keeps apart from the conversations of other members.
 
-// The recorded conversation of a member: the home of its account or null, the folder it starts in, and the identifier or null.
+// The recorded conversation of a member: the home folder of its account, the folder it starts in, and the identifier or null.
 export interface ConversationRecord {
-  home: string | null;
+  home: string;
   folder: string;
   id: string | null;
 }
 
 export interface MemberStart {
   program: string;
-  home: string | null;
+  home: string;
   folder: string;
   // Whether the folder is the own worktree of the member, which no other member starts in.
   ownWorktree: boolean;

@@ -279,8 +279,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       await loginGate.startable(definitions.filter((one) => ids.includes(one.id)));
     },
     loginProblem: (id) => {
-      const home = definitions.find((one) => one.id === id)?.home;
-      return loginGate.needs(id) && home ? `the home ${home.folder} has no login` : null;
+      const definition = definitions.find((one) => one.id === id);
+      return definition !== undefined && loginGate.needs(id) ? `the home ${definition.home.folder} has no login` : null;
     },
     session: (id) => {
       const session = memberSessions.get(id);
@@ -305,7 +305,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   // Whether the isolation table isolates the CLI of the member (docs/spec/room.md#isolation).
   const isolatedMember = (id: string): boolean => {
     const definition = definitions.find((entry) => entry.id === id);
-    return definition !== undefined && memberLaunch(definition.program, definition.args).isolated;
+    return definition !== undefined && memberLaunch(definition.program, definition.launch?.args ?? []).isolated;
   };
   const arrangement = createArrangementStatus();
   const state = (): RoomState => ({
@@ -572,7 +572,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     }).catch(reject);
   });
   // Whether the program of a definition is Claude Code, which takes --session-id, --resume and --agent.
-  const isClaude = (id: string): boolean => (definitions.find((one) => one.id === id)?.program.split("/").at(-1) ?? "") === "claude";
+  const isClaude = (id: string): boolean => definitions.find((one) => one.id === id)?.program === "claude";
   // The agent name of a definition: the frontmatter name of the agent file of its role in core.roles, read with the declared program
   // agent-file, or null when core.roles lists no file for it (docs/spec/room.md#group).
   const agentFileOf = (id: string): string | null => roleFileOf(id, rolesValue);
@@ -586,8 +586,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   // The agents of the open members whose program takes no --agent, by member id, which their agent line states (docs/spec/room.md#agent-line).
   const memberAgents = new Map<string, AgentPlace>();
   // Before a Claude Code member starts in folder, its configuration file holds the answers of the questions of a first start: member-start
-  // ends the first-start steps and trusts each folder of the member in the home of its account, and project-trust trusts each folder in the
-  // configuration file of the person for a definition without a home (docs/spec/room.md#first-start).
+  // ends the first-start steps and trusts each folder of the member in the home of its account (docs/spec/room.md#first-start).
   // Runs a command of the first start program and reads its JSON answer; a refusal fails with the member and the error of the program.
   const firstStart = async (name: string, args: string[], id: string): Promise<Record<string, unknown>> => {
     const reply = await bridge!.runtime.program.run(name, args);
@@ -597,9 +596,9 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   const prepareStart = async (definition: AgentDefinition, folder: string): Promise<void> => {
     if (!isClaude(definition.id)) return;
     for (const one of startFolders(definition, folder)) {
-      const [name, args] = definition.home === null ? ["project-trust", ["trust", one]] : ["member-start", ["start", definition.home.folder, one]];
-      const reply = await bridge!.runtime.program.run(name, args);
-      if (reply.code !== 0) throw new Error(`${name} ${args.join(" ")} exited with ${reply.code}: ${reply.stderr.trim()}`);
+      const args = ["start", definition.home.folder, one];
+      const reply = await bridge!.runtime.program.run("member-start", args);
+      if (reply.code !== 0) throw new Error(`member-start ${args.join(" ")} exited with ${reply.code}: ${reply.stderr.trim()}`);
     }
   };
   // login.check summons the members again, which reads the login of their homes, after the person logs in to an account in the agents
@@ -689,7 +688,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
         if (!starting.includes(definition.id) || memberSessions.has(definition.id)) continue;
         const folder = folders.get(definition.id) ?? definition.cwd;
         const start = resumeStart(
-          { program: definition.program, home: definition.home?.folder ?? null, folder, ownWorktree: worktrees.get(definition.id)?.worktree === folder },
+          { program: definition.program, home: definition.home.folder, folder, ownWorktree: worktrees.get(definition.id)?.worktree === folder },
           conversations.get(definition.id),
           crypto.randomUUID(),
         );

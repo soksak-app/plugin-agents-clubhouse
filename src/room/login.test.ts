@@ -8,30 +8,24 @@ import { createLoginGate, loginCheck, loginOf, membersWithoutLogin } from "./log
 
 const CLAUDE_HOME = { variable: "CLAUDE_CONFIG_DIR", folder: "/c/plugin-data/agents/accounts/claude-main" };
 const CODEX_HOME = { variable: "CODEX_HOME", folder: "/c/plugin-data/agents/accounts/codex-main" };
-const base = { plugin: "terminal", args: [], launch: null, role: "", cwd: "/work" };
+const base = { plugin: "terminal", launch: null, role: "", cwd: "/work" };
 const REVIEWER: AgentDefinition = { ...base, id: "reviewer", name: "Reviewer", account: "claude-main", program: "claude", home: CLAUDE_HOME };
 const DESIGNER: AgentDefinition = { ...base, id: "designer", name: "Designer", account: "claude-main", program: "claude", home: CLAUDE_HOME };
-const WRITER: AgentDefinition = { ...base, id: "writer", name: "Writer", account: "codex-main", program: "/opt/bin/codex", home: CODEX_HOME };
-const PLAIN: AgentDefinition = { ...base, id: "plain", name: "Plain", account: "gemini", program: "gemini", home: null };
+const WRITER: AgentDefinition = { ...base, id: "writer", name: "Writer", account: "codex-main", program: "codex", home: CODEX_HOME };
 
 // The reply of a declared program, and the status JSON that claude auth status --json prints for a home (claude 2.1.331).
 const reply = (code: number, stdout = "") => ({ code, stdout, stderr: "", truncated: { stdout: false, stderr: false } });
 const claudeStatus = (loggedIn: boolean, configDirectory = CLAUDE_HOME.folder) => JSON.stringify({ loggedIn, authMethod: loggedIn ? "claude.ai" : "none", configDirectory, loginExpiresAt: null });
 
 describe("loginCheck", () => {
-  it("runs the documented status command of the CLI in the home of the account, and nothing for an account without a home", () => {
+  it("runs the documented status command of the CLI in the home of the account", () => {
     expect(loginCheck(REVIEWER)).toEqual({ program: "claude-status", args: ["CLAUDE_CONFIG_DIR=/c/plugin-data/agents/accounts/claude-main", "claude", "auth", "status", "--json"] });
-    expect(loginCheck(WRITER)).toEqual({ program: "codex-status", args: ["CODEX_HOME=/c/plugin-data/agents/accounts/codex-main", "/opt/bin/codex", "login", "status"] });
-    expect(loginCheck(PLAIN)).toBeNull();
-  });
-
-  it("refuses a home of a cli that is neither claude nor codex", () => {
-    expect(() => loginCheck({ ...PLAIN, home: CLAUDE_HOME })).toThrow("member plain: the cli gemini has no login status command");
+    expect(loginCheck(WRITER)).toEqual({ program: "codex-status", args: ["CODEX_HOME=/c/plugin-data/agents/accounts/codex-main", "codex", "login", "status"] });
   });
 
   it("gives arguments that the declared status programs accept", () => {
     const programs = (manifest as { programs: Record<string, { program: string; args: (string | { pattern: string })[] }> }).programs;
-    for (const check of [loginCheck(REVIEWER)!, loginCheck(WRITER)!]) {
+    for (const check of [loginCheck(REVIEWER), loginCheck(WRITER)]) {
       const program = programs[check.program];
       expect(program.program).toBe("/usr/bin/env");
       expect(check.args).toHaveLength(program.args.length);
@@ -69,7 +63,7 @@ describe("membersWithoutLogin", () => {
       runs.push({ program, args });
       return program === "claude-status" ? reply(1, claudeStatus(false)) : reply(0);
     };
-    expect(await membersWithoutLogin([REVIEWER, DESIGNER, WRITER, PLAIN], run)).toEqual(new Set(["reviewer", "designer"]));
+    expect(await membersWithoutLogin([REVIEWER, DESIGNER, WRITER], run)).toEqual(new Set(["reviewer", "designer"]));
     expect(runs).toEqual([loginCheck(REVIEWER), loginCheck(WRITER)]);
   });
 
@@ -79,22 +73,22 @@ describe("membersWithoutLogin", () => {
 });
 
 describe("createLoginGate", () => {
-  const NO_LOGIN = { [loginCheck(REVIEWER)!.args[0]]: 1, [loginCheck(WRITER)!.args[0]]: 0 };
+  const NO_LOGIN = { [loginCheck(REVIEWER).args[0]]: 1, [loginCheck(WRITER).args[0]]: 0 };
   const gateOf = (codes: Record<string, number>) =>
     createLoginGate({ run: async (_program, args) => (codes[args[0]] === 0 ? reply(0, claudeStatus(true)) : reply(codes[args[0]], claudeStatus(false))) });
 
   it("keeps the members of a home without a login out of the summon and names them as needing a login", async () => {
     const gate = gateOf(NO_LOGIN);
-    expect(await gate.startable([REVIEWER, WRITER, PLAIN])).toEqual(["writer", "plain"]);
+    expect(await gate.startable([REVIEWER, WRITER])).toEqual(["writer"]);
     expect(gate.needs("reviewer")).toBe(true);
     expect(gate.needs("writer")).toBe(false);
   });
 
   it("reads the logins again at each summon, so a member starts after its account logs in through the agents plugin", async () => {
-    const codes = { ...NO_LOGIN };
+    const codes: Record<string, number> = { ...NO_LOGIN };
     const gate = gateOf(codes);
     expect(await gate.startable([REVIEWER])).toEqual([]);
-    codes[loginCheck(REVIEWER)!.args[0]] = 0;
+    codes[loginCheck(REVIEWER).args[0]] = 0;
     expect(await gate.startable([REVIEWER])).toEqual(["reviewer"]);
     expect(gate.needs("reviewer")).toBe(false);
   });

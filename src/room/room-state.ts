@@ -141,10 +141,10 @@ export function parseRoomState(value: unknown): RoomState | null {
     const one = entry as Record<string, unknown> | null;
     const valid =
       typeof one === "object" && one !== null && !Array.isArray(one) && Object.keys(one).sort().join() === "folder,home,id" &&
-      (one.home === null || absolute(one.home)) && absolute(one.folder) && (one.id === null || (typeof one.id === "string" && UUID.test(one.id)));
+      absolute(one.home) && absolute(one.folder) && (one.id === null || (typeof one.id === "string" && UUID.test(one.id)));
     if (!valid) {
       throw new Error(
-        `room tab state: conversation ${member} must be {home, folder, id} with an absolute home or null, an absolute folder and a UUID or null, got ${JSON.stringify(entry)}`,
+        `room tab state: conversation ${member} must be {home, folder, id} with an absolute home, an absolute folder and a UUID or null, got ${JSON.stringify(entry)}`,
       );
     }
   }

@@ -1,6 +1,5 @@
-// The first start program of the room (docs/spec/room.md#first-start), which the page runs as the declared programs `project-trust` and
+// The first start program of the room (docs/spec/room.md#first-start), which the page runs as the declared programs `member-*`, such as
 // `member-start`.
-//   first-start trust <folder>          trusts the folder for Claude Code in the configuration file of the person
 //   first-start start <home> <folder>   ends the first-start steps and trusts the folder in the configuration file of an account home
 //   first-start worktree <folder> <room> <member>                creates the worktree of a member of a room (docs/spec/room.md#worktrees)
 //   first-start memory <folder>                                   creates the memory of the project in the folder (docs/spec/room.md#memory)
@@ -46,11 +45,6 @@ export function repositoryRoot(directory: string): string {
   return basename(common) === ".git" ? dirname(common) : git(directory, ["rev-parse", "--show-toplevel"]);
 }
 
-// The configuration file of Claude Code: $CLAUDE_CONFIG_DIR/.claude.json, else <home>/.claude.json.
-export function claudeConfigFile(home: string, env: NodeJS.ProcessEnv): string {
-  return join(env.CLAUDE_CONFIG_DIR || home, ".claude.json");
-}
-
 // The answers of the first-start questions of an account home: the first-start steps are done, and a member keeps browser tools off,
 // the answer that the question gives without a choice, because a member uses the browser tab of soksak (docs/spec/room.md#first-start).
 const FIRST_START: Array<[string, (value: unknown) => boolean, unknown]> = [
@@ -58,9 +52,9 @@ const FIRST_START: Array<[string, (value: unknown) => boolean, unknown]> = [
   ["claudeInChromeDefaultEnabled", (value) => typeof value === "boolean", false],
 ];
 
-// Writes the trust of root, and with onboarding the answers of the first-start questions, into the configuration file, each only when it
-// is missing. Answers whether the file changed.
-export async function prepare(file: string, root: string, onboarding: boolean): Promise<boolean> {
+// Writes the trust of root and the answers of the first-start questions into the configuration file, each only when it is missing.
+// Answers whether the file changed.
+export async function prepare(file: string, root: string): Promise<boolean> {
   if (!existsSync(file)) writeFileSync(file, "{}\n", { flag: "wx" });
   const release = await lockfile.lock(file, { retries: { retries: 20, minTimeout: 50, maxTimeout: 500 }, realpath: false });
   try {
@@ -71,7 +65,7 @@ export async function prepare(file: string, root: string, onboarding: boolean): 
     if (typeof projects !== "object" || Array.isArray(projects)) throw new Error(`${file}: projects is not an object`);
     const key = root.normalize("NFC");
     const trusted = projects[key]?.hasTrustDialogAccepted === true;
-    const missing = onboarding ? FIRST_START.filter(([key, answered]) => !answered(config[key])) : [];
+    const missing = FIRST_START.filter(([key, answered]) => !answered(config[key]));
     if (trusted && missing.length === 0) return false;
     for (const [key, , answer] of missing) config[key] = answer;
     if (!trusted) projects[key] = { ...(projects[key] ?? {}), hasTrustDialogAccepted: true };
@@ -182,14 +176,10 @@ function absolute(name: string, value: string | undefined): string {
 
 export async function run(args: string[], home: string, env: NodeJS.ProcessEnv): Promise<Record<string, unknown>> {
   const [command] = args;
-  if (command === "trust" && args.length === 2) {
-    const key = trustKey(absolute("folder", args[1]));
-    return { root: key, trusted: await prepare(claudeConfigFile(home, env), key, false) };
-  }
   if (command === "start" && args.length === 3) {
     const config = absolute("configuration folder", args[1]);
     const key = trustKey(absolute("folder", args[2]));
-    return { root: key, changed: await prepare(join(config, ".claude.json"), key, true) };
+    return { root: key, changed: await prepare(join(config, ".claude.json"), key) };
   }
   if (command === "worktree" && args.length === 4) {
     return addWorktree(home, absolute("folder", args[1]), segment("room", args[2]), segment("member", args[3]));
@@ -203,7 +193,7 @@ export async function run(args: string[], home: string, env: NodeJS.ProcessEnv):
     const folder = absolute("folder", args[1]);
     return { root: insideGit(folder) ? repositoryRoot(folder) : null };
   }
-  throw new Error(`command must be trust, start, worktree, root, memory or check, got ${JSON.stringify(command)}`);
+  throw new Error(`command must be start, worktree, root, memory or check, got ${JSON.stringify(command)}`);
 }
 
 if (process.argv[1] !== undefined && /first-start(\.mjs)?$/.test(process.argv[1])) {

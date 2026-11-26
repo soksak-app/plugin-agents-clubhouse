@@ -25,26 +25,6 @@ function setup() {
 
 const config = (home: string) => JSON.parse(readFileSync(join(home, ".claude.json"), "utf8"));
 
-describe("first-start trust", () => {
-  it("trusts the root of the main checkout for a folder inside the repository, under CLAUDE_CONFIG_DIR when it is set", async () => {
-    const { home, repo } = setup();
-    mkdirSync(join(repo, "sub"));
-    const dir = join(home, "cfg");
-    mkdirSync(dir);
-    expect(await run(["trust", join(repo, "sub")], home, { CLAUDE_CONFIG_DIR: dir })).toEqual({ root: repo, trusted: true });
-    expect(JSON.parse(readFileSync(join(dir, ".claude.json"), "utf8"))).toEqual({ projects: { [repo]: { hasTrustDialogAccepted: true } } });
-  });
-
-  it("trusts a folder outside every git repository by its own path and refuses a relative folder", async () => {
-    const { home } = setup();
-    const plain = join(home, "plain");
-    mkdirSync(plain);
-    expect(await run(["trust", plain], home, {})).toEqual({ root: plain, trusted: true });
-    expect(config(home).projects[plain]).toEqual({ hasTrustDialogAccepted: true });
-    await expect(run(["trust", "plain"], home, {})).rejects.toThrow("folder must be an absolute path");
-  });
-});
-
 describe("first-start start", () => {
   // The configuration folder of an account home as the agents plugin creates it: an empty folder (agents docs/spec/definitions.md#account-homes).
   function accountHome(base: string): string {
@@ -128,7 +108,7 @@ describe("first-start worktree and remove", () => {
 
   it("has no remove command, because the leader cleans up a member through the conversation (C155)", async () => {
     const { repo, home } = setup();
-    await expect(run(["remove", repo, "tab-1", "dev-1", "main"], home, {})).rejects.toThrow('command must be trust, start, worktree, root, memory or check, got "remove"');
+    await expect(run(["remove", repo, "tab-1", "dev-1", "main"], home, {})).rejects.toThrow('command must be start, worktree, root, memory or check, got "remove"');
   });
 
 });
@@ -213,6 +193,6 @@ describe("first-start check", () => {
 describe("first-start commands", () => {
   it("refuses another command", async () => {
     const { home, repo } = setup();
-    await expect(run(["add", repo, "dev-1"], home, {})).rejects.toThrow('command must be trust, start, worktree, root, memory or check, got "add"');
+    await expect(run(["add", repo, "dev-1"], home, {})).rejects.toThrow('command must be start, worktree, root, memory or check, got "add"');
   });
 });

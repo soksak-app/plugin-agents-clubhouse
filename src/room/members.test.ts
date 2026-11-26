@@ -1,8 +1,9 @@
 // The members of a room are the members of its assigned group of the agents plugin (docs/spec/room.md#group).
 import { describe, expect, it } from "vitest";
+import type { AgentDefinition } from "./definitions";
 import { groupMembers, readGroups } from "./members";
 
-const definition = (id: string, name: string) => ({ id, name, account: "a", plugin: "terminal", program: "claude", args: [], home: null, launch: null, role: id, cwd: "/w" });
+const definition = (id: string, name: string): AgentDefinition => ({ id, name, account: "a", plugin: "terminal", program: "claude", home: { variable: "CLAUDE_CONFIG_DIR", folder: "/h/a" }, launch: null, role: id, cwd: "/w" });
 
 describe("readGroups (docs/spec/room.md#group)", () => {
   it("reads each group with its name, members and leader, and an absent value as no groups", () => {

@@ -22,10 +22,9 @@ describe("core range", () => {
 
 describe("first start program", () => {
   // pnpm pack keeps the execute bit only of a file that bin names, and core installs a plugin: program only with that bit (C104).
-  it("declares bin/first-start.mjs as the program of member-start and project-trust, ships it and names it in bin", () => {
+  it("declares bin/first-start.mjs as the program of member-start, ships it and names it in bin", () => {
     const programs = (manifest as unknown as { programs: Record<string, { program: string }> }).programs;
     expect(programs["member-start"]!.program).toBe("plugin:bin/first-start.mjs");
-    expect(programs["project-trust"]!.program).toBe("plugin:bin/first-start.mjs");
     expect(programs["team-worktree"]).toBeUndefined();
     // C148 (docs/spec/room.md#worktrees): the worktree commands of the same program.
     expect(programs["member-worktree-remove"]).toBeUndefined();

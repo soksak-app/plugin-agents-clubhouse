@@ -2,6 +2,7 @@
 
 [English](features.md)
 
+- [o] C169 — P0, agents A70 다음: room은 core 형식의 계정을 읽는다. Input: 계정 `{id, name, kind}`와 plugin key `accountFolder`를 가진 agents data. Behavior: room은 계정 `{id, cli, args, env, home}`를 읽고 새 형식을 거부했으며, program `project-trust`가 home 없는 definition을 맡았다. Expected: room은 각 definition을 계정의 kind와 home `<accountFolder>/<id>`로 해석하고, 계정이 정의되지 않은 definition만 report로 거부하며, home 없는 definition이나 대화의 경로를 두지 않는다. Result: 변경 전 코드에서 바뀐 테스트 86개 중 22개가 실패했다. 전체 테스트 397개와 type check가 통과한다.
 - [ ] C168 — P0, core F1216 다음: 클럽하우스는 터미널을 필요로 하며, 어느 터미널 plugin이든 된다. Input: 터미널 plugin이 설치되지 않은 application. Behavior: `plugin.json`이 agents plugin만 적어서, 방이 member session을 열지 못하고 이유도 보이지 않는다. Expected: `plugin.json`이 core F1216의 선언으로 터미널이 필요하다고 적고, 방은 터미널을 제공하는 plugin에서만 member를 시작한다.
 - [ ] C167 — P0: 방의 그룹 선택은 그룹이 없는 이유를 보인다. Input: agents 데이터에 그룹이 없는 project의 방. Behavior: 선택에는 항목도 이유도 없이 `그룹 선택`만 보였다. Expected: 선택은 project에 그룹이 없고 agents sidebar에서 그룹을 만든다는 것을 보이고, agents sidebar가 나열하는 maker 그룹도 선택의 그룹이다. Finding: agents plugin은 정의 섹션이 실행되는 동안에만 maker 그룹을 저장한다. 그래서 sidebar에 그 섹션이 없는 창은 maker 그룹을 저장하지 않고, 방은 그룹을 나열하지 않는다.
 - [o] C166 — P0, C165 다음: C165를 게시하는 0.0.32를 release한다.

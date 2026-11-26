@@ -84,12 +84,15 @@ describe("parseRoomState", () => {
   it("refuses a conversation that is not {home, folder, id} with absolute paths and a UUID or null", () => {
     const { conversations: _c, ...without } = state;
     expect(() => parseRoomState(without)).toThrow("room tab state: conversations must be an object of member identifier to conversation, got undefined");
-    expect(parseRoomState({ ...state, conversations: { a: { home: null, folder: "/w", id: null } } })?.conversations).toEqual({ a: { home: null, folder: "/w", id: null } });
-    expect(() => parseRoomState({ ...state, conversations: { a: { home: "h", folder: "/w", id: null } } })).toThrow(
-      'room tab state: conversation a must be {home, folder, id} with an absolute home or null, an absolute folder and a UUID or null, got {"home":"h","folder":"/w","id":null}',
+    expect(parseRoomState({ ...state, conversations: { a: { home: "/h", folder: "/w", id: null } } })?.conversations).toEqual({ a: { home: "/h", folder: "/w", id: null } });
+    expect(() => parseRoomState({ ...state, conversations: { a: { home: null, folder: "/w", id: null } } })).toThrow(
+      'room tab state: conversation a must be {home, folder, id} with an absolute home, an absolute folder and a UUID or null, got {"home":null,"folder":"/w","id":null}',
     );
-    expect(() => parseRoomState({ ...state, conversations: { a: { home: null, folder: "/w", id: "x" } } })).toThrow(
-      'room tab state: conversation a must be {home, folder, id} with an absolute home or null, an absolute folder and a UUID or null, got {"home":null,"folder":"/w","id":"x"}',
+    expect(() => parseRoomState({ ...state, conversations: { a: { home: "h", folder: "/w", id: null } } })).toThrow(
+      'room tab state: conversation a must be {home, folder, id} with an absolute home, an absolute folder and a UUID or null, got {"home":"h","folder":"/w","id":null}',
+    );
+    expect(() => parseRoomState({ ...state, conversations: { a: { home: "/h", folder: "/w", id: "x" } } })).toThrow(
+      'room tab state: conversation a must be {home, folder, id} with an absolute home, an absolute folder and a UUID or null, got {"home":"/h","folder":"/w","id":"x"}',
     );
   });
 

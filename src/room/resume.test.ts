@@ -19,7 +19,7 @@ describe("conversation resume (docs/spec/room.md#conversation-resume)", () => {
     expect(start.record).toEqual({ home: "/h/b", folder: "/w/m", id: fresh });
   });
   it("starts a new Claude Code conversation for another folder", () => {
-    const start = resumeStart({ program: "claude", home: null, folder: "/w/n", ownWorktree: true }, { home: null, folder: "/w/m", id }, fresh);
+    const start = resumeStart({ program: "claude", home: "/h/a", folder: "/w/n", ownWorktree: true }, { home: "/h/a", folder: "/w/m", id }, fresh);
     expect(start.args).toEqual(["--session-id", fresh]);
   });
   it("resumes the last conversation of a Codex member in its own worktree", () => {
@@ -35,7 +35,7 @@ describe("conversation resume (docs/spec/room.md#conversation-resume)", () => {
     expect(start).toEqual({ args: [], record: null, resuming: null });
   });
   it("starts another CLI with a new conversation and no record", () => {
-    expect(resumeStart({ program: "gemini", home: null, folder: "/w/m", ownWorktree: true }, undefined, fresh)).toEqual({ args: [], record: null, resuming: null });
+    expect(resumeStart({ program: "gemini", home: "/h/d", folder: "/w/m", ownWorktree: true }, undefined, fresh)).toEqual({ args: [], record: null, resuming: null });
   });
 });
 

@@ -2,6 +2,7 @@
 
 ## 미출시
 
+- C169: room은 agents plugin의 계정 `{id, name, kind}`를 key `accountFolder`와 함께 읽고, 각 member를 계정의 home에서 시작하며, 계정이 정의되지 않은 definition만 error display로 거부한다. program `project-trust`를 지웠다.
 - C166: 버전은 0.0.32이고, C165를 release한다.
 - C165: `room.check`는 실행할 때 각 home의 login을 읽으므로, 메시지가 거절되기 전에 login 없는 home을 나열한다.
 - C164: 버전은 0.0.31이고, C131, C132, C133을 release한다.

@@ -2,21 +2,14 @@
 // start and answers no line of the room, so the room reads the login of each home with the status command of the CLI before it starts a
 // member. The room opens no login: the agents plugin logs in to an account, and a member uses the login of its account
 // (agents docs/spec/definitions.md#account-homes).
-import type { AgentDefinition } from "./definitions";
+import type { AgentDefinition, Kind } from "./definitions";
 
 // The declared status program and the status arguments of each CLI, by the last path segment of its program: claude auth status --json
 // prints {loggedIn, configDirectory, loginExpiresAt}, and codex login status exits 0 or 1 (agents docs/spec/definitions.md#account-homes).
-const CLIS: Record<string, { program: string; status: string[] }> = {
+const CLIS: Record<Kind, { program: string; status: string[] }> = {
   claude: { program: "claude-status", status: ["auth", "status", "--json"] },
   codex: { program: "codex-status", status: ["login", "status"] },
 };
-
-function cliOf(definition: AgentDefinition): { program: string; status: string[] } {
-  const name = definition.program.split("/").at(-1) ?? "";
-  const cli = CLIS[name];
-  if (cli === undefined) throw new Error(`member ${definition.id}: the cli ${name} has no login status command`);
-  return cli;
-}
 
 // The reply of a declared program that the room reads.
 export interface ProgramReply {
@@ -26,17 +19,16 @@ export interface ProgramReply {
   truncated: { stdout: boolean; stderr: boolean };
 }
 
-// The declared status program and its arguments for the home of the member, or null for an account without a home.
-export function loginCheck(definition: AgentDefinition): { program: string; args: string[] } | null {
-  if (definition.home === null) return null;
-  const cli = cliOf(definition);
+// The declared status program and its arguments for the home of the member.
+export function loginCheck(definition: AgentDefinition): { program: string; args: string[] } {
+  const cli = CLIS[definition.program];
   return { program: cli.program, args: [`${definition.home.variable}=${definition.home.folder}`, definition.program, ...cli.status] };
 }
 
 // The login of the home of the member from the reply of its status program. claude exits 0 with loggedIn true and 1 with loggedIn false
 // and names its configuration folder, which must be the home, because the CLI otherwise reads another login; codex exits 0 or 1.
 export function loginOf(definition: AgentDefinition, reply: ProgramReply): boolean {
-  const cli = cliOf(definition);
+  const cli = CLIS[definition.program];
   const where = `member ${definition.id}: ${cli.program}`;
   if (reply.truncated.stdout || reply.truncated.stderr) throw new Error(`${where} output was truncated`);
   if (reply.code !== 0 && reply.code !== 1) throw new Error(`${where} ended with status ${reply.code}: ${reply.stderr.trim()}`);
@@ -52,8 +44,8 @@ export function loginOf(definition: AgentDefinition, reply: ProgramReply): boole
     throw new Error(`${where} printed no status JSON: ${JSON.stringify(reply.stdout.slice(0, 200))}`);
   }
   if (fields.loggedIn !== (reply.code === 0)) throw new Error(`${where} ended with status ${reply.code} and loggedIn ${fields.loggedIn}`);
-  if (fields.configDirectory !== definition.home!.folder) {
-    throw new Error(`member ${definition.id}: claude reports the configuration folder ${fields.configDirectory}, not the home ${definition.home!.folder}`);
+  if (fields.configDirectory !== definition.home.folder) {
+    throw new Error(`member ${definition.id}: claude reports the configuration folder ${fields.configDirectory}, not the home ${definition.home.folder}`);
   }
   return fields.loggedIn;
 }
@@ -67,8 +59,7 @@ export async function membersWithoutLogin(
   const without = new Set<string>();
   for (const definition of definitions) {
     const check = loginCheck(definition);
-    if (check === null) continue;
-    const folder = definition.home!.folder;
+    const folder = definition.home.folder;
     if (!logins.has(folder)) logins.set(folder, loginOf(definition, await run(check.program, check.args)));
     if (!logins.get(folder)) without.add(definition.id);
   }
