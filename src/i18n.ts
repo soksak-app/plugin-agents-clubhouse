@@ -58,6 +58,10 @@ const strings = {
     en: "Choose a group",
     ko: "그룹 선택",
   },
+  groupNone: {
+    en: "The project has no group. Add a group in the agents sidebar.",
+    ko: "그룹이 없습니다. 에이전트 사이드바에서 그룹을 추가하세요.",
+  },
   foldButton: {
     en: "Fold",
     ko: "접기",

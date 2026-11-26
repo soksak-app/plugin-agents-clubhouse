@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C167: The group select of a room states that the project has no group and that the agents sidebar adds one, while the agents plugin stores no group.
 - C169: The room reads the accounts `{id, name, kind}` of the agents plugin with the key `accountFolder`, starts each member in the home of its account, and refuses through the error display only a definition whose account is not defined; the program `project-trust` is removed.
 - C166: The version is 0.0.32, which releases C165.
 - C165: `room.check` reads the login of each home when it runs, so a home without a login is listed before a message is refused.

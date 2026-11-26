@@ -84,11 +84,18 @@ describe("first line and status bar", () => {
   it("lists the groups by identifier with their names, selects the assigned group and shows the placeholder without one (C140)", () => {
     const h = header();
     const groups = { g2: { name: "Two", members: [], leader: null }, g1: { name: "One", members: ["a"], leader: "a" } };
-    fillGroupSelect(h.group, groups, null, "그룹 선택");
+    fillGroupSelect(h.group, groups, null, "그룹 선택", "");
     expect([...h.group.options].map((option) => [option.value, option.textContent, option.disabled])).toEqual([["", "그룹 선택", true], ["g1", "One", false], ["g2", "Two", false]]);
     expect(h.group.value).toBe("");
-    fillGroupSelect(h.group, groups, "g2", "그룹 선택");
+    fillGroupSelect(h.group, groups, "g2", "그룹 선택", "");
     expect(h.group.value).toBe("g2");
+  });
+
+  it("states in the one disabled entry that the project has no group and that the agents sidebar creates one (C167)", () => {
+    const h = header();
+    fillGroupSelect(h.group, {}, null, "그룹 선택", "그룹이 없습니다. 에이전트 사이드바에서 그룹을 추가하세요.");
+    expect([...h.group.options].map((option) => [option.value, option.textContent, option.disabled])).toEqual([["", "그룹이 없습니다. 에이전트 사이드바에서 그룹을 추가하세요.", true]]);
+    expect(h.group.value).toBe("");
   });
 
   it("holds the group select, the mode buttons and the transport status in the status bar, in that order (C154)", () => {

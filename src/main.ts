@@ -407,7 +407,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   // group runs group.set with it (docs/spec/room.md#header).
   header.group.dataset.expose = `${EXPOSE}.group`;
   bound(expose.bind(header.group, `${EXPOSE}.group.set`, () => ({ group: header.group.value }), { event: "change", failed: failed("group.set") }), "group.set");
-  const showGroups = (): void => fillGroupSelect(header.group, groups, group, t("groupChoose", lang));
+  const showGroups = (): void => fillGroupSelect(header.group, groups, group, t("groupChoose", lang), t("groupNone", lang));
   // The fold button runs members.fold with the toggled fold (docs/spec/room.md#header).
   header.fold.dataset.expose = `${EXPOSE}.fold`;
   bound(expose.bind(header.fold, `${EXPOSE}.members.fold`, () => ({ folded: !folded }), { failed: failed("members.fold") }), "members.fold");
