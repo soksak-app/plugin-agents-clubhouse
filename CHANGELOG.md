@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C173: The first start tests remove the `first-start-` folder of each test when the test ends, also when an assertion fails. Red: `temp-folders.test.mjs` found the folders left by the run.
 - C172: The room opens each starting member's session with the values of `agents.definition.launch`, which resolves the plugin, the params and the folder, and passes `isolation: true` for claude. The room's own argument mapping (`toMemberDefinition`, `homeLaunch`, `acceptAllArgs`) is removed; `isolatedProgram` replaces `memberLaunch`. The plugin requires agents 0.0.13, which carries `agents.definition.launch` with `directory`.
 - C170: The room reads the agents plugin key `account-folder`, and its messages and tests name the same key; the room tests fail with the key `accountFolder` before the change, 11 tests, and 21 of 21 pass after it.
 - C168: A room starts a member only in a plugin of the terminal category. A member whose plugin is not one is refused before its session opens, and the refusal shows through the error display.

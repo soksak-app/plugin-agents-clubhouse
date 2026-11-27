@@ -2,14 +2,21 @@
 // configuration file in a temporary folder.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { run } from "./first-start";
+
+// The folders that the tests created; each test removes its folder when it ends, also when an assertion fails.
+const folders: string[] = [];
+afterEach(() => {
+  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+});
 
 function setup() {
   const base = realpathSync(mkdtempSync(join(tmpdir(), "first-start-")));
+  folders.push(base);
   const home = join(base, "home");
   const repo = join(base, "project");
   mkdirSync(home);
