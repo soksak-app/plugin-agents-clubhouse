@@ -15,7 +15,7 @@
     "ink": "--fg"
   },
   "dependencies": {
-    "@soksak/plugin-agents": ">=0.0.10"
+    "@soksak/plugin-agents": ">=0.0.13"
   },
   "settings": {
     "kibitzDefault": {

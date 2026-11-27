@@ -75,9 +75,9 @@ describe("message.send declaration (C159, docs/spec/room.md#mood)", () => {
 
 describe("ACP removal", () => {
   // The only dependency is the package of the agents plugin, whose data the room reads (core F1074); no ACP plugin is named. The room
-  // reads the leader of a group, which the stored groups hold from agents 0.0.10 (A54, C157).
+  // reads the leader of a group, which the stored groups hold from agents 0.0.10 (A54, C157); the launch of a member needs agents 0.0.13 (C172).
   it("declares the agents plugin with group leaders as its only dependency and no ACP package", () => {
-    expect(manifest.dependencies ?? {}).toEqual({ "@soksak/plugin-agents": ">=0.0.10" });
+    expect(manifest.dependencies ?? {}).toEqual({ "@soksak/plugin-agents": ">=0.0.13" });
     expect(Object.keys(pkg.devDependencies)).not.toContain("@agentclientprotocol/sdk");
   });
 

@@ -3,7 +3,7 @@
 // the agents plugin. Reads of the other plugin go through F1075 (runtime.data.get with plugin agents); the reader gets the reads.
 import { describe, expect, it } from "vitest";
 import manifest from "../../plugin.json";
-import { readAgentDefinitions, startFolders, toMemberDefinition, type AgentDefinition } from "./definitions";
+import { readAgentDefinitions, startFolders, type AgentDefinition } from "./definitions";
 
 const DEFINITIONS = {
   writer: { name: "Writer", account: "codex-main", plugin: "terminal", role: "writer", cwd: "/work/docs" },
@@ -15,7 +15,6 @@ const ACCOUNTS = [
   { id: "codex-main", name: "Codex", kind: "codex" },
 ];
 const CLAUDE_HOME = { variable: "CLAUDE_CONFIG_DIR", folder: "/c/plugin-data/agents/accounts/claude-main" };
-const HOME_ARG = "CLAUDE_CONFIG_DIR=/c/plugin-data/agents/accounts/claude-main";
 
 // A stored value of the agents plugin per key; a missing key reads as null, as runtime.data.get answers the default of an absent key.
 function storeOf(values: Record<string, unknown>) {
@@ -32,7 +31,7 @@ const fail = (text: string): void => { throw new Error(text); };
 
 describe("plugin.json lists the agents plugin in dependencies", () => {
   it("declares the package of agents, whose project data the room reads", () => {
-    expect(manifest.dependencies).toEqual({ "@soksak/plugin-agents": ">=0.0.10" });
+    expect(manifest.dependencies).toEqual({ "@soksak/plugin-agents": ">=0.0.13" });
   });
 });
 
@@ -118,65 +117,6 @@ describe("readAgentDefinitions", () => {
     await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: {}, "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
       "agents project data accounts: the value is not a list of accounts",
     );
-  });
-});
-
-describe("toMemberDefinition", () => {
-  it("starts the CLI through env in the home of the account, so the member uses the login of the account (A36)", async () => {
-    const [definition] = await readAgentDefinitions(roomOf({ reviewer: DEFINITIONS.reviewer }).get, fail);
-    expect(toMemberDefinition(definition!)).toEqual({
-      id: "reviewer",
-      name: "Reviewer",
-      plugin: "terminal",
-      params: { program: "env", args: ["CLAUDE_CONFIG_DIR=/c/plugin-data/agents/accounts/claude-main", "claude", "--setting-sources", "project,local", "--settings", '{"env":{"CLAUDE_CODE_SHELL":"/bin/bash"}}'], directory: "/work/project", role: "reviewer" },
-      cwd: "/work/project",
-    });
-  });
-
-  it("starts a maker member with the variables of its launch after the home variable and its arguments after the CLI (A35)", async () => {
-    const launch = { args: ["--plugin-dir", "/m/plugin", "--add-dir", "/m/plugin"], env: { MOAI_PLUGIN: "/m/plugin", A_FIRST: "1" } };
-    const [definition] = await readAgentDefinitions(roomOf({ reviewer: { ...DEFINITIONS.reviewer, maker: "moai", launch } }).get, fail);
-    expect(toMemberDefinition(definition!, "manager-lead").params).toMatchObject({
-      program: "env",
-      args: [
-        "CLAUDE_CONFIG_DIR=/c/plugin-data/agents/accounts/claude-main", "A_FIRST=1", "MOAI_PLUGIN=/m/plugin", "claude",
-        "--plugin-dir", "/m/plugin", "--add-dir", "/m/plugin", "--setting-sources", "project,local", "--settings", '{"env":{"CLAUDE_CODE_SHELL":"/bin/bash"}}', "--agent", "manager-lead",
-      ],
-    });
-  });
-
-  it("starts a member with its resume arguments after every other argument (C131, docs/spec/room.md#conversation-resume)", async () => {
-    const [definition] = await readAgentDefinitions(roomOf({ reviewer: DEFINITIONS.reviewer }).get, fail);
-    expect((toMemberDefinition(definition!, "manager-lead", false, ["--resume", "6f1c2b9e-1d2a-4c3b-9e8f-0a1b2c3d4e5f"]).params.args as string[]).slice(-4)).toEqual([
-      "--agent", "manager-lead", "--resume", "6f1c2b9e-1d2a-4c3b-9e8f-0a1b2c3d4e5f",
-    ]);
-  });
-
-  it("starts a member with the agent of its definition when one is given (C101, docs/spec/room.md#group)", async () => {
-    const [definition] = await readAgentDefinitions(roomOf({ reviewer: DEFINITIONS.reviewer }).get, fail);
-    expect(toMemberDefinition(definition!, "manager-lead").params.args).toEqual([
-      "CLAUDE_CONFIG_DIR=/c/plugin-data/agents/accounts/claude-main", "claude", "--setting-sources", "project,local", "--settings", '{"env":{"CLAUDE_CODE_SHELL":"/bin/bash"}}', "--agent", "manager-lead",
-    ]);
-  });
-});
-
-// C111 (docs/spec/room.md#accept-all): the setting acceptAll starts each member with the flag of its program that accepts every request.
-describe("acceptAll", () => {
-  const base = { id: "w", name: "W", account: "a", plugin: "terminal", role: "", cwd: "/p", home: CLAUDE_HOME, launch: null };
-  it("adds --dangerously-skip-permissions to Claude Code and --yolo to Codex", () => {
-    expect(toMemberDefinition({ ...base, program: "claude" }, null, true).params.args).toContain("--dangerously-skip-permissions");
-    expect(toMemberDefinition({ ...base, program: "codex" }, null, true).params.args).toEqual([HOME_ARG, "codex", "--yolo"]);
-  });
-
-  it("adds no flag that the launch arguments already hold, because Codex refuses a repeated --yolo", () => {
-    const launch = (args: string[]) => ({ args, env: {} });
-    expect(toMemberDefinition({ ...base, program: "codex", launch: launch(["--yolo"]) }, null, true).params.args).toEqual([HOME_ARG, "codex", "--yolo"]);
-    expect(toMemberDefinition({ ...base, program: "codex", launch: launch(["--dangerously-bypass-approvals-and-sandbox"]) }, null, true).params.args)
-      .toEqual([HOME_ARG, "codex", "--dangerously-bypass-approvals-and-sandbox"]);
-  });
-
-  it("adds nothing while the setting is off", () => {
-    expect(toMemberDefinition({ ...base, program: "codex" }).params.args).toEqual([HOME_ARG, "codex"]);
   });
 });
 

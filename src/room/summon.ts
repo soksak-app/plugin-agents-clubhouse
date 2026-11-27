@@ -13,9 +13,15 @@ export interface MemberDefinition {
   name: string;
   // The plugin whose sessions open the member (core.session.open {plugin}). Refused by core while it declares no sessions.
   plugin: string;
-  // Passed unchanged to the plugin's sidecar as the params of the session.
-  params: Record<string, unknown>;
   // The project folder in which the member works; recorded with its session.
+  cwd: string;
+}
+
+// The session of a member as agents resolves it (agents docs/spec/definitions.md#soul-sessions, agents.definition.launch): the plugin,
+// the params of core.session.open and the working folder. The room opens the session itself, so it stays the owner of the session.
+export interface LaunchValues {
+  plugin: string;
+  params: Record<string, unknown>;
   cwd: string;
 }
 
@@ -65,6 +71,8 @@ export interface SummonRequest {
   starting: string[];
   // The measured card size; read only before the first session that opens, so a reattach needs no laid-out card.
   size: () => Promise<SessionSize>;
+  // The session of a member that opens; called only for a member whose stored session is not reused.
+  launch: (definition: MemberDefinition) => Promise<LaunchValues>;
 }
 
 export interface SummonedMember {
@@ -104,9 +112,13 @@ export async function summonMembers(deps: SummonDeps, request: SummonRequest): P
     // A member starts only in a plugin of the terminal category, so the refusal comes before core.session.open.
     terminals ??= new Set(await deps.terminalPlugins());
     if (!terminals.has(definition.plugin)) throw new Error(`member ${definition.id}: plugin ${definition.plugin} is not a terminal plugin`);
+    const launch = await request.launch(definition);
+    if (launch.plugin !== definition.plugin || launch.cwd !== definition.cwd) {
+      throw new Error(`member ${definition.id}: agents resolved plugin ${launch.plugin} in ${launch.cwd}, not ${definition.plugin} in ${definition.cwd}`);
+    }
     const reply = await deps.room.commands.execute("core.session.open", {
-      plugin: definition.plugin,
-      params: definition.params,
+      plugin: launch.plugin,
+      params: launch.params,
       size: await measured(),
     });
     const session = (reply as { session?: unknown } | null | undefined)?.session;

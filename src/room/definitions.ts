@@ -4,7 +4,6 @@
 // kind of its account, started through env in the home of the account, so the CLI uses the login of that account
 // (agents docs/spec/definitions.md#resolution). The room names no plugin in its code; plugin comes from each definition. A stored value of
 // another form is refused with an explicit error that names the agents project data and the key.
-import { memberLaunch } from "./isolation";
 import type { MemberDefinition } from "./summon";
 
 // The kinds of account and the program of each, which is also the name of the CLI.
@@ -116,45 +115,6 @@ export async function readAgentDefinitions(get: AgentDataGet, report: (text: str
     if (reserved !== undefined) report(`${WHERE} definitions: definition ${definition.id} uses the reserved name ${reserved}`);
     return reserved === undefined;
   });
-}
-
-// The flag of each program that accepts every request without asking, with the flags of the same meaning: the room starts a program
-// without a shell, so an alias or a shell function of the person that adds such a flag does not apply, and Codex refuses a repeated
-// --yolo (docs/spec/room.md#accept-all).
-const ACCEPT_ALL: Record<Kind, { add: string; same: string[] }> = {
-  claude: { add: "--dangerously-skip-permissions", same: ["--dangerously-skip-permissions"] },
-  codex: { add: "--yolo", same: ["--yolo", "--dangerously-bypass-approvals-and-sandbox"] },
-};
-
-// The arguments that the setting acceptAll adds for the program: none when the arguments hold a flag of the same meaning.
-function acceptAllArgs(program: Kind, args: readonly string[]): string[] {
-  const flag = ACCEPT_ALL[program];
-  return flag.same.some((one) => args.includes(one)) ? [] : [flag.add];
-}
-
-// The program and arguments that start the CLI with args: through env, with the home variable of the account first, so the member uses its
-// login, then the variables of the launch of a maker definition sorted by name (agents docs/spec/definitions.md#resolution).
-function homeLaunch(definition: AgentDefinition, args: string[]): { program: string; args: string[] } {
-  const env = definition.launch?.env ?? {};
-  const variables = [`${definition.home.variable}=${definition.home.folder}`, ...Object.keys(env).sort().map((name) => `${name}=${env[name]}`)];
-  return { program: "env", args: [...variables, definition.program, ...args] };
-}
-
-// The member of the room for a definition: the session opens with the terminal's start values of the definition (program, arguments,
-// the directory of the definition and its role), and the plugin that runs the session is the one of the definition. A Claude Code member
-// whose definition has an agent file starts with `--agent <agent>`, so it runs with the instructions and tools of that agent (C101). The
-// resume arguments come last, so `resume --last` of Codex follows every option (docs/spec/room.md#conversation-resume).
-export function toMemberDefinition(definition: AgentDefinition, agent: string | null = null, acceptAll = false, resume: readonly string[] = []): MemberDefinition {
-  // The arguments of the launch of a maker definition (agents docs/spec/definitions.md#resolution).
-  const launched = memberLaunch(definition.program, definition.launch?.args ?? []).args;
-  const args = acceptAll ? [...launched, ...acceptAllArgs(definition.program, launched)] : launched;
-  return {
-    id: definition.id,
-    name: definition.name,
-    plugin: definition.plugin,
-    params: { ...homeLaunch(definition, [...(agent === null ? args : [...args, "--agent", agent]), ...resume]), directory: definition.cwd, role: definition.role },
-    cwd: definition.cwd,
-  };
 }
 
 // The folders that a Claude Code member works in, each once: the folder it starts in and each folder that --add-dir names in the arguments

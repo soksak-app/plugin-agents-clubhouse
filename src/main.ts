@@ -16,14 +16,14 @@ import type { RoomPort } from "./room/port";
 import { createRoomReport } from "./room/report";
 import { closeEndedTabs, createArrangementStatus, endedRoomSession } from "./room/arrangement";
 import { HEADER_CSS, createRoomHeader, fillGroupSelect } from "./room/header";
-import { memberLaunch } from "./room/isolation";
+import { isolatedProgram } from "./room/isolation";
 import { conversationView, elapsedLabel, nextLabelChange } from "./room/bubbles";
 import { createFollow, type FollowState } from "./room/follow";
 import { createStopState } from "./room/stop-state";
-import { readAgentDefinitions, startFolders, toMemberDefinition, type AgentDataGet, type AgentDefinition } from "./room/definitions";
+import { readAgentDefinitions, startFolders, type AgentDataGet, type AgentDefinition } from "./room/definitions";
 import { createMemberSessionStore } from "./room/session-store";
 import { serialRunner, summonAndArrange, type TriggerDeps } from "./room/trigger";
-import { createOpenedSessions } from "./room/summon";
+import { createOpenedSessions, type LaunchValues, type MemberDefinition } from "./room/summon";
 import { createTerminalPlugins } from "./room/terminal-plugins";
 import { conversationTurnsOf, relayMessage as relayToReceivers, type RelayPorts, type RoomMode } from "./room/room-relay";
 import { createSubmitQueue } from "./room/submit-queue";
@@ -51,6 +51,8 @@ import { ANSWER_COMMAND, createAnswerChannel } from "./room/answer";
 const EXPOSE = "soksak-plugin-agents-clubhouse";
 // The plugin whose stored definitions and accounts the room reads (agents docs/spec/definitions.md, dependencies in plugin.json).
 const AGENTS_PLUGIN = "agents";
+// The command of agents that resolves the session of a definition, which the room opens itself (agents docs/spec/definitions.md#soul-sessions).
+const AGENTS_LAUNCH = "agents.definition.launch";
 
 // The number of member colors; a member takes the color of its place in the group modulo this number.
 const MEMBER_COLORS = 6;
@@ -306,7 +308,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   // Whether the isolation table isolates the CLI of the member (docs/spec/room.md#isolation).
   const isolatedMember = (id: string): boolean => {
     const definition = definitions.find((entry) => entry.id === id);
-    return definition !== undefined && memberLaunch(definition.program, definition.launch?.args ?? []).isolated;
+    return definition !== undefined && isolatedProgram(definition.program);
   };
   const arrangement = createArrangementStatus();
   const state = (): RoomState => ({
@@ -716,18 +718,38 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
         if (start.resuming === null) resuming.delete(definition.id);
         else resuming.set(definition.id, start.resuming);
       }
-      // A starting Claude Code member starts with the agent of its definition (C101).
-      const memberDefinitions = await Promise.all(
-        definitions.map(async (definition) =>
-          toMemberDefinition(
-            { ...definition, cwd: folders.get(definition.id) ?? definition.cwd },
-            starting.includes(definition.id) && isClaude(definition.id) ? await agentOf(definition.id) : null,
-            acceptAll,
-            resumeArgs.get(definition.id) ?? [],
-          ),
-        ),
-      );
-      await summonAndArrange(trigger, memberDefinitions, starting);
+      // The session of a starting member is resolved by agents (agents.definition.launch) from its group, its definition, the accept-all
+      // setting, the agent of a Claude Code definition (C101), the resume arguments of its CLI and its folder; the room opens the session
+      // and stays its owner (docs/spec/room.md#summon).
+      const memberDefinitions: MemberDefinition[] = definitions.map((definition) => ({
+        id: definition.id,
+        name: definition.name,
+        plugin: definition.plugin,
+        cwd: folders.get(definition.id) ?? definition.cwd,
+      }));
+      const launchOf = async (member: MemberDefinition): Promise<LaunchValues> => {
+        if (group === null) throw new Error(`member ${member.id}: the room has no assigned group`);
+        const project = window.sokSurface?.project?.root;
+        if (typeof project !== "string" || project === "") throw new Error(`member ${member.id}: the start values of the room name no project root`);
+        const agent = isClaude(member.id) ? await agentOf(member.id) : null;
+        const reply = await room.commands.execute(AGENTS_LAUNCH, {
+          group,
+          definition: member.id,
+          project,
+          acceptAll,
+          isolation: isolatedMember(member.id),
+          directory: member.cwd,
+          resume: resumeArgs.get(member.id) ?? [],
+          ...(agent === null ? {} : { agent }),
+        });
+        const launch = reply as LaunchValues | null;
+        if (launch === null || typeof launch !== "object" || typeof launch.plugin !== "string" || typeof launch.cwd !== "string" ||
+            launch.params === null || typeof launch.params !== "object") {
+          throw new Error(`member ${member.id}: ${AGENTS_LAUNCH} answered no session values`);
+        }
+        return launch;
+      };
+      await summonAndArrange(trigger, memberDefinitions, starting, launchOf);
       // The room forgets an ended session only after it closed every tab of the grid that shows it, also a tab that no plan names, so
       // no member tab of the room stays without its session (docs/spec/room.md#restart, C145).
       await closeEndedTabs(room.commands, await readGrid(), ended);

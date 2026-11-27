@@ -6,7 +6,7 @@ import { summonAndArrange, serialRunner } from "./trigger";
 import { createArrangementStatus } from "./arrangement";
 import { createMemberSessionStore } from "./session-store";
 import type { RoomDataApi } from "./session-store";
-import { createOpenedSessions, type MemberDefinition } from "./summon";
+import { createOpenedSessions, type LaunchValues, type MemberDefinition } from "./summon";
 
 const SIZE = { width: 480, height: 320, scale: 2 };
 
@@ -47,9 +47,18 @@ function fakeRoom(options: { feasible?: boolean; refuseOpen?: string } = {}) {
 }
 
 const DEFINITIONS: MemberDefinition[] = [
-  { id: "reviewer", name: "harness", plugin: "terminal", params: { program: "claude", args: [], directory: "/a", role: "reviewer" }, cwd: "/a" },
-  { id: "writer", name: "manager-lead", plugin: "terminal", params: { program: "codex", args: [], directory: "/b", role: "writer" }, cwd: "/b" },
+  { id: "reviewer", name: "harness", plugin: "terminal", cwd: "/a" },
+  { id: "writer", name: "manager-lead", plugin: "terminal", cwd: "/b" },
 ];
+
+// The values that agents.definition.launch answers for each definition.
+const LAUNCHES: Record<string, LaunchValues> = {
+  reviewer: { plugin: "terminal", params: { program: "claude", args: [], directory: "/a", role: "reviewer" }, cwd: "/a" },
+  writer: { plugin: "terminal", params: { program: "codex", args: [], directory: "/b", role: "writer" }, cwd: "/b" },
+};
+const launchOf = async (definition: MemberDefinition): Promise<LaunchValues> => LAUNCHES[definition.id]!;
+const arrange = (d: Parameters<typeof summonAndArrange>[0], definitions: MemberDefinition[], starting: string[]) =>
+  summonAndArrange(d, definitions, starting, launchOf);
 
 function deps(room: ReturnType<typeof fakeRoom>["room"]) {
   return {
@@ -72,10 +81,10 @@ describe("summonAndArrange", () => {
   it("summons only the starting members in definition order and arranges the members that opened", async () => {
     const fake = fakeRoom();
     const d = deps(fake.room);
-    const result = await summonAndArrange(d, DEFINITIONS, ["writer", "reviewer"]);
+    const result = await arrange(d, DEFINITIONS, ["writer", "reviewer"]);
     expect(result).toEqual({ state: "group" });
     const opens = fake.calls.filter((call) => call.name === "core.session.open");
-    expect(opens.map((call) => call.params.params)).toEqual([DEFINITIONS[0]!.params, DEFINITIONS[1]!.params]);
+    expect(opens.map((call) => call.params.params)).toEqual([LAUNCHES.reviewer!.params, LAUNCHES.writer!.params]);
     expect(opens[0]!.params).toMatchObject({ plugin: "terminal", size: SIZE });
     const apply = fake.calls.find((call) => call.name === "core.layout.apply");
     expect(apply).toBeDefined();
@@ -88,7 +97,7 @@ describe("summonAndArrange", () => {
   it("opens each member as a tab with the reason when the plan is not feasible", async () => {
     const fake = fakeRoom({ feasible: false });
     const d = deps(fake.room);
-    expect(await summonAndArrange(d, DEFINITIONS, ["reviewer"])).toEqual({ state: "tabs", reason: "no room" });
+    expect(await arrange(d, DEFINITIONS, ["reviewer"])).toEqual({ state: "tabs", reason: "no room" });
     const tabs = fake.calls.filter((call) => call.name === "core.layout.open");
     expect(tabs).toEqual([{ name: "core.layout.open", params: { card: "current", plugin: "terminal", params: { session: "s-1", title: "harness" } } }]);
   });
@@ -96,14 +105,14 @@ describe("summonAndArrange", () => {
   it("with no starting member, summons nothing and leaves the arrangement idle", async () => {
     const fake = fakeRoom();
     const d = deps(fake.room);
-    expect(await summonAndArrange(d, DEFINITIONS, [])).toEqual({ state: "idle" });
+    expect(await arrange(d, DEFINITIONS, [])).toEqual({ state: "idle" });
     expect(fake.calls).toEqual([]);
   });
 
   it("rejects with the refusal of core and arranges nothing when a summon is refused", async () => {
     const fake = fakeRoom({ refuseOpen: "terminal" });
     const d = deps(fake.room);
-    await expect(summonAndArrange(d, DEFINITIONS, ["reviewer"])).rejects.toThrow("plugin terminal declares no sessions");
+    await expect(arrange(d, DEFINITIONS, ["reviewer"])).rejects.toThrow("plugin terminal declares no sessions");
     expect(fake.calls.some((call) => call.name === "core.layout.plan")).toBe(false);
   });
 });

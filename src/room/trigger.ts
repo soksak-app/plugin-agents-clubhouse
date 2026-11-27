@@ -1,7 +1,7 @@
 // The summon trigger of the room (C3-1) and the arrangement after it (C4). A change of the members summons the starting members with
 // summonMembers, then arranges the members that opened with arrangeMembers. The plugin of each member is the plugin of its definition.
 import { arrangeMembers, type ArrangementPort, type ArrangementState, type ArrangementStatus, type Member } from "./arrangement";
-import { summonMembers, type MemberDefinition, type SessionSize, type SummonDeps } from "./summon";
+import { summonMembers, type LaunchValues, type MemberDefinition, type SessionSize, type SummonDeps } from "./summon";
 
 export interface TriggerDeps {
   summon: SummonDeps;
@@ -17,8 +17,9 @@ export async function summonAndArrange(
   deps: TriggerDeps,
   definitions: MemberDefinition[],
   starting: string[],
+  launch: (definition: MemberDefinition) => Promise<LaunchValues>,
 ): Promise<ArrangementState> {
-  const summoned = await summonMembers(deps.summon, { definitions, starting, size: deps.size });
+  const summoned = await summonMembers(deps.summon, { definitions, starting, size: deps.size, launch });
   const members: Member[] = summoned.map((member) => {
     const definition = definitions.find((entry) => entry.id === member.id);
     if (definition === undefined) throw new Error(`summoned member ${member.id} has no definition`);
