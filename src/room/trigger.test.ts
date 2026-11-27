@@ -57,6 +57,7 @@ function deps(room: ReturnType<typeof fakeRoom>["room"]) {
       room,
       sessions: createMemberSessionStore(fakeData(), "room-1"),
       now: () => 1,
+      terminalPlugins: async () => ["terminal"],
       openSessions: async () => [],
       opened: createOpenedSessions(),
     },

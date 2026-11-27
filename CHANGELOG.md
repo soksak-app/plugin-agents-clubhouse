@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C168: A room starts a member only in a plugin of the terminal category. A member whose plugin is not one is refused before its session opens, and the refusal shows through the error display.
 - C167: The group select of a room states that the project has no group and that the agents sidebar adds one, while the agents plugin stores no group.
 - C169: The room reads the accounts `{id, name, kind}` of the agents plugin with the key `accountFolder`, starts each member in the home of its account, and refuses through the error display only a definition whose account is not defined; the program `project-trust` is removed.
 - C166: The version is 0.0.32, which releases C165.

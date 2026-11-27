@@ -25,6 +25,8 @@ export interface SummonDeps {
   now: () => number;
   // The identifiers of the sessions that core.sessions lists as open.
   openSessions: () => Promise<string[]>;
+  // The plugins of the terminal category that core.plugin-categories lists (core docs/spec/plugins.md#plugin-categories).
+  terminalPlugins: () => Promise<string[]>;
   // The sessions that a summon opened and that core.sessions has not listed yet.
   opened: OpenedSessions;
 }
@@ -90,6 +92,8 @@ export async function summonMembers(deps: SummonDeps, request: SummonRequest): P
 
   const summoned: SummonedMember[] = [];
   const open = new Set([...(await deps.openSessions()), ...deps.opened.unlisted()]);
+  // The terminal plugins are read at the first member that opens, so a reattached member never waits for core.plugin-categories.
+  let terminals: Set<string> | null = null;
   for (const definition of request.definitions) {
     if (!request.starting.includes(definition.id)) continue;
     const stored = await deps.sessions.get(definition.id);
@@ -97,6 +101,9 @@ export async function summonMembers(deps: SummonDeps, request: SummonRequest): P
       summoned.push({ id: definition.id, session: stored.sessionId, opened: false });
       continue;
     }
+    // A member starts only in a plugin of the terminal category, so the refusal comes before core.session.open.
+    terminals ??= new Set(await deps.terminalPlugins());
+    if (!terminals.has(definition.plugin)) throw new Error(`member ${definition.id}: plugin ${definition.plugin} is not a terminal plugin`);
     const reply = await deps.room.commands.execute("core.session.open", {
       plugin: definition.plugin,
       params: definition.params,

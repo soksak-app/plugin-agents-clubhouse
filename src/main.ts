@@ -24,6 +24,7 @@ import { readAgentDefinitions, startFolders, toMemberDefinition, type AgentDataG
 import { createMemberSessionStore } from "./room/session-store";
 import { serialRunner, summonAndArrange, type TriggerDeps } from "./room/trigger";
 import { createOpenedSessions } from "./room/summon";
+import { createTerminalPlugins } from "./room/terminal-plugins";
 import { conversationTurnsOf, relayMessage as relayToReceivers, type RelayPorts, type RoomMode } from "./room/room-relay";
 import { createSubmitQueue } from "./room/submit-queue";
 import { CLAIM_COMMAND, RELEASE_COMMAND, REPORT_COMMAND, createWorkReports, type WorkReports } from "./room/work-reports";
@@ -540,10 +541,28 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     refreshReported();
   })).catch((error: unknown) => report("core.sessions", `status watch: ${String((error as Error)?.message ?? error)}`));
 
+  // The terminal plugins of core.plugin-categories, which a member may start in (docs/spec/room.md#manifest). The status watch of the page
+  // reports a refused watch only to the application log, so a second call of the same watch receives the refusal: a watch that is
+  // already registered replies null, and a refused one rejects (docs/spec/native-surfaces.md#view-surfaces).
+  const terminalPlugins = createTerminalPlugins(
+    (onValue, onFail) => {
+      bridge!.runtime.status.watch("core.plugin-categories", onValue);
+      bridge!.calls.request("runtime.status.watch", { name: "core.plugin-categories" }).then(() => undefined, onFail);
+    },
+    (text) => report("core.plugin-categories", text),
+  );
+
   // A change of the members summons them and arranges the opened ones (C3-1, C4). Each run waits for the previous one, and the member
   // sessions are read again after it.
   const trigger: TriggerDeps = {
-    summon: { room, sessions, now: () => Date.now(), openSessions: async () => [...openSessionIds], opened: openedSessions },
+    summon: {
+      room,
+      sessions,
+      now: () => Date.now(),
+      openSessions: async () => [...openSessionIds],
+      terminalPlugins,
+      opened: openedSessions,
+    },
     arrange: { commands: room.commands, report, shownBy: (session) => shownByOf(sessionsValue, session) },
     status: arrangement,
     size: () =>
