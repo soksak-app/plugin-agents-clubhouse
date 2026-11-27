@@ -31,7 +31,7 @@ describe("the start of the room page (C96)", () => {
             data: {
               definitions: { schema: { type: "object" }, default: {} },
               accounts: { schema: { type: "array" }, default: [] },
-              accountFolder: { schema: { type: "string" }, default: null },
+              "account-folder": { schema: { type: "string" }, default: null },
               groups: { schema: { type: "object" }, default: {} },
             },
             values: {
@@ -40,7 +40,7 @@ describe("the start of the room page (C96)", () => {
                 reviewer: { name: "reviewer", account: "claude-main", plugin: "terminal", role: "reviewer", cwd: "/work" },
               },
               accounts: [{ id: "claude-main", name: "Claude", kind: "claude" }],
-              accountFolder: "/c/plugin-data/agents/accounts",
+              "account-folder": "/c/plugin-data/agents/accounts",
               groups: { g1: { name: "Team", members: ["harness"], leader: "harness" } },
             },
           },

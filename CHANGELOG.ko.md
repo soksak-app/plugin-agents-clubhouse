@@ -2,6 +2,7 @@
 
 ## 미출시
 
+- C170: room은 agents plugin key `account-folder`를 읽고, 메시지와 test가 같은 key를 쓴다. key `accountFolder`를 쓰던 room test는 변경 전 11개가 실패했고 변경 후 21개 중 21개가 통과한다.
 - C168: room은 terminal category의 plugin에서만 member를 시작한다. terminal plugin이 아닌 plugin의 member는 session을 열기 전에 거절되며, 거절은 error display로 보인다.
 - C168: room은 두 번째 core.plugin-categories watch를 시작하지 않는다. core F1223이 배포되기 전까지 거절된 watch는 view error line에만 쓰이며, 그 summon 이유는 C168-2로 보류한다.
 - C167: agents plugin이 그룹을 저장하지 않은 동안 room의 그룹 select는 project에 그룹이 없고 에이전트 사이드바가 그룹을 더한다고 알린다.

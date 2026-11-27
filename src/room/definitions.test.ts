@@ -1,4 +1,4 @@
-// The agent definitions that the room reads from the stored data of the agents plugin: the keys definitions, accounts and accountFolder
+// The agent definitions that the room reads from the stored data of the agents plugin: the keys definitions, accounts and account-folder
 // (agents docs/spec/definitions.md). The room resolves the program and the home of each definition from its account, with the same rule as
 // the agents plugin. Reads of the other plugin go through F1075 (runtime.data.get with plugin agents); the reader gets the reads.
 import { describe, expect, it } from "vitest";
@@ -25,7 +25,7 @@ function storeOf(values: Record<string, unknown>) {
 
 // The stored values of a room with the definitions given.
 const roomOf = (definitions: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
-  storeOf({ definitions, accounts: ACCOUNTS, accountFolder: ACCOUNT_FOLDER, ...extra });
+  storeOf({ definitions, accounts: ACCOUNTS, "account-folder": ACCOUNT_FOLDER, ...extra });
 
 // A report fails a test that expects no refused definition.
 const fail = (text: string): void => { throw new Error(text); };
@@ -46,32 +46,32 @@ describe("readAgentDefinitions", () => {
 
   it("refuses an account of the form before the kinds, naming the account", async () => {
     const old = [{ id: "claude-main", cli: "claude", args: [], env: [], home: null }];
-    await expect(readAgentDefinitions(storeOf({ definitions: DEFINITIONS, accounts: old, accountFolder: ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
+    await expect(readAgentDefinitions(storeOf({ definitions: DEFINITIONS, accounts: old, "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
       "agents project data accounts: account 0 must have the members id, kind and name only",
     );
   });
 
   it("refuses an account whose kind is neither claude nor codex, and accounts that repeat an identifier or a name", async () => {
-    await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: [{ id: "a", name: "A", kind: "gemini" }], accountFolder: ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
+    await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: [{ id: "a", name: "A", kind: "gemini" }], "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
       "agents project data accounts: account 0 kind must be claude or codex",
     );
-    await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: [ACCOUNTS[0], { id: "claude-main", name: "Other", kind: "codex" }], accountFolder: ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
+    await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: [ACCOUNTS[0], { id: "claude-main", name: "Other", kind: "codex" }], "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
       "agents project data accounts: account 1 repeats the id claude-main",
     );
-    await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: [ACCOUNTS[0], { id: "other", name: "Claude", kind: "codex" }], accountFolder: ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
+    await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: [ACCOUNTS[0], { id: "other", name: "Claude", kind: "codex" }], "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
       "agents project data accounts: account 1 repeats the name Claude",
     );
   });
 
-  it("refuses a null or relative accountFolder for a definition, and reads no folder while no definition needs one", async () => {
-    await expect(readAgentDefinitions(storeOf({ definitions: DEFINITIONS, accounts: ACCOUNTS, accountFolder: null }).get, fail)).rejects.toThrow(
-      "agents project data accountFolder: the value is null, so definition reviewer cannot resolve the home of account claude-main",
+  it("refuses a null or relative account-folder for a definition, and reads no folder while no definition needs one", async () => {
+    await expect(readAgentDefinitions(storeOf({ definitions: DEFINITIONS, accounts: ACCOUNTS, "account-folder": null }).get, fail)).rejects.toThrow(
+      "agents project data account-folder: the value is null, so definition reviewer cannot resolve the home of account claude-main",
     );
     await expect(readAgentDefinitions(storeOf({ definitions: DEFINITIONS, accounts: ACCOUNTS }).get, fail)).rejects.toThrow(
-      "agents project data accountFolder: the value is null, so definition reviewer cannot resolve the home of account claude-main",
+      "agents project data account-folder: the value is null, so definition reviewer cannot resolve the home of account claude-main",
     );
-    await expect(readAgentDefinitions(storeOf({ definitions: DEFINITIONS, accounts: ACCOUNTS, accountFolder: "accounts" }).get, fail)).rejects.toThrow(
-      "agents project data accountFolder: the value is not an absolute folder or null",
+    await expect(readAgentDefinitions(storeOf({ definitions: DEFINITIONS, accounts: ACCOUNTS, "account-folder": "accounts" }).get, fail)).rejects.toThrow(
+      "agents project data account-folder: the value is not an absolute folder or null",
     );
     expect(await readAgentDefinitions(storeOf({ accounts: ACCOUNTS }).get, fail)).toEqual([]);
   });
@@ -79,7 +79,7 @@ describe("readAgentDefinitions", () => {
   it("reads only the three keys of the agents project data, and an absent key gives no definitions", async () => {
     const store = storeOf({});
     expect(await readAgentDefinitions(store.get, fail)).toEqual([]);
-    expect(store.asked.sort()).toEqual(["accountFolder", "accounts", "definitions"]);
+    expect(store.asked.sort()).toEqual(["account-folder", "accounts", "definitions"]);
   });
 
   it("refuses through report only a definition whose account is not defined, naming the definition and the account", async () => {
@@ -91,7 +91,7 @@ describe("readAgentDefinitions", () => {
   });
 
   it("refuses definitions of another form, naming the agents project data and the key", async () => {
-    await expect(readAgentDefinitions(storeOf({ definitions: [], accounts: ACCOUNTS, accountFolder: ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
+    await expect(readAgentDefinitions(storeOf({ definitions: [], accounts: ACCOUNTS, "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
       "agents project data definitions: the value is not an object of definition identifier to {name, account, plugin, role, cwd}",
     );
     await expect(readAgentDefinitions(roomOf({ a: { name: "A" } }).get, fail)).rejects.toThrow(
@@ -115,7 +115,7 @@ describe("readAgentDefinitions", () => {
   });
 
   it("refuses accounts of another form, naming the agents project data and the key", async () => {
-    await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: {}, accountFolder: ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
+    await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: {}, "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
       "agents project data accounts: the value is not a list of accounts",
     );
   });

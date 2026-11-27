@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C170: The room reads the agents plugin key `account-folder`, and its messages and tests name the same key; the room tests fail with the key `accountFolder` before the change, 11 tests, and 21 of 21 pass after it.
 - C168: A room starts a member only in a plugin of the terminal category. A member whose plugin is not one is refused before its session opens, and the refusal shows through the error display.
 - C168: The room no longer starts a second watch of core.plugin-categories. A refused watch is written to the view error line only until core F1223 ships, and C168-2 holds the summon reason.
 - C167: The group select of a room states that the project has no group and that the agents sidebar adds one, while the agents plugin stores no group.

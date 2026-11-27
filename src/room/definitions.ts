@@ -1,6 +1,6 @@
 // The agent definitions of the room, read from the stored data of the agents plugin (agents docs/spec/definitions.md): the key
 // definitions holds each definition with {name, account, plugin, role, cwd}, the key accounts holds each account with {id, name, kind},
-// and the key accountFolder holds the folder of the account homes. Program and arguments are not stored: each definition resolves to the
+// and the key account-folder holds the folder of the account homes. Program and arguments are not stored: each definition resolves to the
 // kind of its account, started through env in the home of the account, so the CLI uses the login of that account
 // (agents docs/spec/definitions.md#resolution). The room names no plugin in its code; plugin comes from each definition. A stored value of
 // another form is refused with an explicit error that names the agents project data and the key.
@@ -19,7 +19,7 @@ export interface AgentDefinition {
   plugin: string;
   // The kind of the account, which is the program of the session.
   program: Kind;
-  // The configuration home of the account, {variable, folder}, with folder <accountFolder>/<account id>.
+  // The configuration home of the account, {variable, folder}, with folder <account-folder>/<account id>.
   home: { variable: string; folder: string };
   // The launch of a definition that a maker group listed: the arguments and variables of a session of the maker folder, or null.
   launch: { args: string[]; env: Record<string, string> } | null;
@@ -63,11 +63,11 @@ const RESERVED = ["all", "owner", "clubhouse"];
 export async function readAgentDefinitions(get: AgentDataGet, report: (text: string) => void): Promise<AgentDefinition[]> {
   const stored = (await get("definitions")) ?? {};
   const accounts = (await get("accounts")) ?? [];
-  const accountFolder = (await get("accountFolder")) ?? null;
+  const accountFolder = (await get("account-folder")) ?? null;
   if (!isRecord(stored)) throw new Error(`${WHERE} definitions: the value is not an object of definition identifier to {name, account, plugin, role, cwd}`);
   if (!Array.isArray(accounts)) throw new Error(`${WHERE} accounts: the value is not a list of accounts`);
   if (accountFolder !== null && (typeof accountFolder !== "string" || !accountFolder.startsWith("/"))) {
-    throw new Error(`${WHERE} accountFolder: the value is not an absolute folder or null`);
+    throw new Error(`${WHERE} account-folder: the value is not an absolute folder or null`);
   }
   const ids = new Set<string>();
   const names = new Set<string>();
@@ -97,7 +97,7 @@ export async function readAgentDefinitions(get: AgentDataGet, report: (text: str
       report(`${WHERE}: definition ${id} uses account ${String(record.account)} that is not defined`);
       return null;
     }
-    if (accountFolder === null) throw new Error(`${WHERE} accountFolder: the value is null, so definition ${id} cannot resolve the home of account ${String(record.account)}`);
+    if (accountFolder === null) throw new Error(`${WHERE} account-folder: the value is null, so definition ${id} cannot resolve the home of account ${String(record.account)}`);
     const kind = account.kind as Kind;
     return {
       id,
