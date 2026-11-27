@@ -541,13 +541,12 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     refreshReported();
   })).catch((error: unknown) => report("core.sessions", `status watch: ${String((error as Error)?.message ?? error)}`));
 
-  // The terminal plugins of core.plugin-categories, which a member may start in (docs/spec/room.md#manifest). The status watch of the page
-  // reports a refused watch only to the application log, so a second call of the same watch receives the refusal: a watch that is
-  // already registered replies null, and a refused one rejects (docs/spec/native-surfaces.md#view-surfaces).
+  // The terminal plugins of core.plugin-categories, which a member may start in (docs/spec/room.md#manifest). A refused watch is written
+  // to the error line of the view only, and the view does not pass the refusal to this callback before C168-2 (F1223) ships, so a summon
+  // that waits for a refused watch waits without a reason until then.
   const terminalPlugins = createTerminalPlugins(
-    (onValue, onFail) => {
+    (onValue) => {
       bridge!.runtime.status.watch("core.plugin-categories", onValue);
-      bridge!.calls.request("runtime.status.watch", { name: "core.plugin-categories" }).then(() => undefined, onFail);
     },
     (text) => report("core.plugin-categories", text),
   );
