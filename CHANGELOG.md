@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C174: The setting acceptAll declares warnIf `accept` and warn `모든 member가 확인 없이 명령을 실행한다.`, so core draws the warning line under its control while its value is accept.
 - C177: The room reads the accounts of agents as `{id, kind}` and refuses a record with `name` and accounts that repeat an identifier.
 - C176: `plugin.json` declares `maker` `soksak` and its settings as the page `clubhouse`, section `room`: `kibitzDefault` and `acceptAll` are Segmented controls with the labels 순차/동시 and 묻기/수락, and `conversationTurns` is a Number from 0 to 64. The keys and defaults are unchanged, and the manifest tests read the declared items.
 - C173: The first start tests remove the `first-start-` folder of each test when the test ends, also when an assertion fails. Red: `temp-folders.test.mjs` found the folders left by the run.

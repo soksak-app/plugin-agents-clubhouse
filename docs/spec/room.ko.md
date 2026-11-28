@@ -136,7 +136,7 @@ Room이 메시지를 전달하는 동안 owner가 보낸 메시지는 바로 own
 
 ## Accept all
 
-설정 `acceptAll`은 `ask` 또는 `accept`이고 기본값은 `ask`다. `accept`이면 member의 launch가 그 program이 모든 요청을 묻지 않고 수락하는 flag를 더한다. Claude Code는 `--dangerously-skip-permissions`, Codex는 `--yolo`다. 방은 shell 없이 program을 시작하므로 사람이 그런 flag를 더하는 alias나 shell 함수는 member에 적용되지 않는다. 이 설정이 그 선택을 선언하는 자리다. Account의 인자에 같은 뜻의 flag(Codex는 `--yolo` 또는 `--dangerously-bypass-approvals-and-sandbox`)가 있으면 더하지 않는다. Codex는 `--yolo`가 반복되면 거부하기 때문이다. 알려진 flag가 없는 program은 `settings.acceptAll: program <name> has no known flag that accepts every request`로 시작에 실패하므로, `accept`는 여전히 묻는 member를 시작하지 않는다.
+설정 `acceptAll`은 `ask` 또는 `accept`이고 기본값은 `ask`이며, 값이 `accept`인 동안 컨트롤 아래에 경고 줄 `모든 member가 확인 없이 명령을 실행한다.`를 보인다(`warnIf`와 `warn`, [declarations](https://github.com/soksak-app/core/blob/main/docs/spec/settings.ko.md#선언)). `accept`이면 member의 launch가 그 program이 모든 요청을 묻지 않고 수락하는 flag를 더한다. Claude Code는 `--dangerously-skip-permissions`, Codex는 `--yolo`다. 방은 shell 없이 program을 시작하므로 사람이 그런 flag를 더하는 alias나 shell 함수는 member에 적용되지 않는다. 이 설정이 그 선택을 선언하는 자리다. Account의 인자에 같은 뜻의 flag(Codex는 `--yolo` 또는 `--dangerously-bypass-approvals-and-sandbox`)가 있으면 더하지 않는다. Codex는 `--yolo`가 반복되면 거부하기 때문이다. 알려진 flag가 없는 program은 `settings.acceptAll: program <name> has no known flag that accepts every request`로 시작에 실패하므로, `accept`는 여전히 묻는 member를 시작하지 않는다.
 
 ## Agent line
 

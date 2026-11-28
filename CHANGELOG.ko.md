@@ -2,6 +2,7 @@
 
 ## 미출시
 
+- C174: 설정 acceptAll이 warnIf `accept`와 warn `모든 member가 확인 없이 명령을 실행한다.`를 선언해, 값이 accept인 동안 core가 컨트롤 아래에 경고 줄을 그린다.
 - C177: room은 agents의 계정을 `{id, kind}`로 읽고, `name`이 있는 record와 식별자가 겹치는 계정을 거부한다.
 - C176: `plugin.json`이 `maker` `soksak`을 선언하고 settings를 page `clubhouse`, section `room`으로 선언한다. `kibitzDefault`와 `acceptAll`은 label 순차/동시와 묻기/수락을 가진 Segmented control이고, `conversationTurns`는 0부터 64까지의 Number다. key와 기본값은 그대로이며, manifest test는 선언된 item을 읽는다.
 - C173: first start 시험은 각 시험의 `first-start-` 폴더를 시험이 끝날 때 지운다. assertion이 실패해도 그렇다. Red: `temp-folders.test.mjs`가 실행이 남긴 폴더를 찾았다.

@@ -51,6 +51,8 @@
               "description": "accept면 각 member가 모든 요청을 묻지 않고 수락하는 flag로 시작한다(Claude Code --dangerously-skip-permissions, Codex --yolo). 방은 shell 없이 시작하므로 alias는 적용되지 않는다.",
               "key": "acceptAll",
               "default": "ask",
+              "warnIf": "accept",
+              "warn": "모든 member가 확인 없이 명령을 실행한다.",
               "values": [{ "value": "ask", "label": "묻기" }, { "value": "accept", "label": "수락" }]
             }
           ]
