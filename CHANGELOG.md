@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C178: The plugin description and the group `설정` of the settings take the texts and the controls of the design: `모두 수락` (묻기, 모두 수락), `대화 turn 한도` as a slider from 1 to 96 and `대화 기본 모드`, in that order, and the room reads conversationTurns as an integer from 1 to 96.
 - C174: The setting acceptAll declares warnIf `accept` and warn `모든 member가 확인 없이 명령을 실행한다.`, so core draws the warning line under its control while its value is accept.
 - C177: The room reads the accounts of agents as `{id, kind}` and refuses a record with `name` and accounts that repeat an identifier.
 - C176: `plugin.json` declares `maker` `soksak` and its settings as the page `clubhouse`, section `room`: `kibitzDefault` and `acceptAll` are Segmented controls with the labels 순차/동시 and 묻기/수락, and `conversationTurns` is a Number from 0 to 64. The keys and defaults are unchanged, and the manifest tests read the declared items.

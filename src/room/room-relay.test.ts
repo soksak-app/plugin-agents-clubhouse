@@ -512,11 +512,11 @@ describe("the turn line names no roles (C140, docs/spec/room.md#group)", () => {
 });
 
 describe("conversationTurnsOf", () => {
-  it("accepts an integer from 0 to 64 and refuses any other value with the setting named", () => {
-    expect(conversationTurnsOf(0)).toBe(0);
-    expect(conversationTurnsOf(64)).toBe(64);
-    for (const value of [65, -1, 2.5, "8", undefined]) {
-      expect(() => conversationTurnsOf(value)).toThrow(`settings.conversationTurns must be an integer from 0 to 64, got ${JSON.stringify(value)}`);
+  it("accepts an integer from 1 to 96 and refuses any other value with the setting named", () => {
+    expect(conversationTurnsOf(1)).toBe(1);
+    expect(conversationTurnsOf(96)).toBe(96);
+    for (const value of [0, 97, -1, 2.5, "8", undefined]) {
+      expect(() => conversationTurnsOf(value)).toThrow(`settings.conversationTurns must be an integer from 1 to 96, got ${JSON.stringify(value)}`);
     }
   });
 });

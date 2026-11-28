@@ -15,3 +15,40 @@ describe("plugin.json settings", () => {
     expect(accept?.warn).toBe("모든 member가 확인 없이 명령을 실행한다.");
   });
 });
+
+// The texts, the order and the controls of the design settings-36 11.html (C178): the plugin row, the group 설정 and its three settings.
+const page = JSON.parse(readFileSync(join(process.cwd(), "plugin.json"), "utf8")) as {
+  description: string;
+  settings: { sections: { label: string; description?: string; items: Record<string, unknown>[] }[] }[];
+};
+
+describe("plugin.json settings of the design", () => {
+  it("has the description of the design", () => {
+    expect(page.description).toBe("여러 coding agent가 한 대화에 참여하는 방. 고른 member가 owned terminal session으로 시작하고, @이름으로 부른 member와 leader에게 메시지를 전한다.");
+  });
+
+  it("declares the group 설정 with the settings of the design in its order", () => {
+    expect(page.settings).toHaveLength(1);
+    expect(page.settings[0].sections).toHaveLength(1);
+    const section = page.settings[0].sections[0];
+    expect(section.label).toBe("설정");
+    expect(section.description).toBe("플러그인이 선언한 설정.");
+    expect(section.items).toEqual([
+      {
+        component: "Segmented", label: "모두 수락", key: "acceptAll", default: "ask",
+        description: "accept면 각 member가 요청을 묻지 않고 수락하는 flag로 시작한다 (Claude Code --dangerously-skip-permissions, Codex --yolo).",
+        warnIf: "accept", warn: "모든 member가 확인 없이 명령을 실행한다.",
+        values: [{ value: "ask", label: "묻기" }, { value: "accept", label: "모두 수락" }],
+      },
+      {
+        component: "Slider", label: "대화 turn 한도", key: "conversationTurns", default: 48, min: 1, max: 96, step: 1, unit: "",
+        description: "owner 메시지 하나에서 시작되는 turn의 최대 수. 48은 member 세 명이 16 round를 도는 값이다.",
+      },
+      {
+        component: "Segmented", label: "대화 기본 모드", key: "kibitzDefault", default: "turn",
+        description: "순차는 부른 member가 차례로, 동시는 함께 받는다. leader는 그 뒤에 받는다.",
+        values: [{ value: "turn", label: "순차" }, { value: "simul", label: "동시" }],
+      },
+    ]);
+  });
+});

@@ -224,12 +224,13 @@ export class TurnStopped extends Error {
   }
 }
 
-const LIMIT_MAX = 64;
+const LIMIT_MIN = 1;
+const LIMIT_MAX = 96;
 
-// Reads the plugin setting conversationTurns, an integer from 0 to 64, and refuses any other value.
+// Reads the plugin setting conversationTurns, an integer from 1 to 96, and refuses any other value.
 export function conversationTurnsOf(value: unknown): number {
-  if (!Number.isInteger(value) || (value as number) < 0 || (value as number) > LIMIT_MAX) {
-    throw new Error(`settings.conversationTurns must be an integer from 0 to ${LIMIT_MAX}, got ${JSON.stringify(value)}`);
+  if (!Number.isInteger(value) || (value as number) < LIMIT_MIN || (value as number) > LIMIT_MAX) {
+    throw new Error(`settings.conversationTurns must be an integer from ${LIMIT_MIN} to ${LIMIT_MAX}, got ${JSON.stringify(value)}`);
   }
   return value as number;
 }
