@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C177: The room reads the accounts of agents as `{id, kind}` and refuses a record with `name` and accounts that repeat an identifier.
 - C176: `plugin.json` declares `maker` `soksak` and its settings as the page `clubhouse`, section `room`: `kibitzDefault` and `acceptAll` are Segmented controls with the labels 순차/동시 and 묻기/수락, and `conversationTurns` is a Number from 0 to 64. The keys and defaults are unchanged, and the manifest tests read the declared items.
 - C173: The first start tests remove the `first-start-` folder of each test when the test ends, also when an assertion fails. Red: `temp-folders.test.mjs` found the folders left by the run.
 - C172: The room opens each starting member's session with the values of `agents.definition.launch`, which resolves the plugin, the params and the folder, and passes `isolation: true` for claude. The room's own argument mapping (`toMemberDefinition`, `homeLaunch`, `acceptAllArgs`) is removed; `isolatedProgram` replaces `memberLaunch`. The plugin requires agents 0.0.13, which carries `agents.definition.launch` with `directory`.

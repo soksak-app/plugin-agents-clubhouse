@@ -11,8 +11,8 @@ const DEFINITIONS = {
 };
 const ACCOUNT_FOLDER = "/c/plugin-data/agents/accounts";
 const ACCOUNTS = [
-  { id: "claude-main", name: "Claude", kind: "claude" },
-  { id: "codex-main", name: "Codex", kind: "codex" },
+  { id: "claude-main", kind: "claude" },
+  { id: "codex-main", kind: "codex" },
 ];
 const CLAUDE_HOME = { variable: "CLAUDE_CONFIG_DIR", folder: "/c/plugin-data/agents/accounts/claude-main" };
 
@@ -43,22 +43,20 @@ describe("readAgentDefinitions", () => {
     ]);
   });
 
-  it("refuses an account of the form before the kinds, naming the account", async () => {
-    const old = [{ id: "claude-main", cli: "claude", args: [], env: [], home: null }];
-    await expect(readAgentDefinitions(storeOf({ definitions: DEFINITIONS, accounts: old, "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
-      "agents project data accounts: account 0 must have the members id, kind and name only",
-    );
+  it("refuses an account of an earlier form, naming the account", async () => {
+    for (const old of [[{ id: "claude-main", cli: "claude", args: [], env: [], home: null }], [{ id: "claude-main", name: "Claude", kind: "claude" }]]) {
+      await expect(readAgentDefinitions(storeOf({ definitions: DEFINITIONS, accounts: old, "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
+        "agents project data accounts: account 0 must have the members id and kind only",
+      );
+    }
   });
 
-  it("refuses an account whose kind is neither claude nor codex, and accounts that repeat an identifier or a name", async () => {
-    await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: [{ id: "a", name: "A", kind: "gemini" }], "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
+  it("refuses an account whose kind is neither claude nor codex, and accounts that repeat an identifier", async () => {
+    await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: [{ id: "a", kind: "gemini" }], "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
       "agents project data accounts: account 0 kind must be claude or codex",
     );
-    await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: [ACCOUNTS[0], { id: "claude-main", name: "Other", kind: "codex" }], "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
+    await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: [ACCOUNTS[0], { id: "claude-main", kind: "codex" }], "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
       "agents project data accounts: account 1 repeats the id claude-main",
-    );
-    await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: [ACCOUNTS[0], { id: "other", name: "Claude", kind: "codex" }], "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
-      "agents project data accounts: account 1 repeats the name Claude",
     );
   });
 

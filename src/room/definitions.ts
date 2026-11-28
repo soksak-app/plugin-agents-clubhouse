@@ -1,5 +1,5 @@
 // The agent definitions of the room, read from the stored data of the agents plugin (agents docs/spec/definitions.md): the key
-// definitions holds each definition with {name, account, plugin, role, cwd}, the key accounts holds each account with {id, name, kind},
+// definitions holds each definition with {name, account, plugin, role, cwd}, the key accounts holds each account with {id, kind},
 // and the key account-folder holds the folder of the account homes. Program and arguments are not stored: each definition resolves to the
 // kind of its account, started through env in the home of the account, so the CLI uses the login of that account
 // (agents docs/spec/definitions.md#resolution). The room names no plugin in its code; plugin comes from each definition. A stored value of
@@ -33,7 +33,7 @@ const WHERE = "agents project data";
 const DEFINITION_MEMBERS = ["account", "cwd", "name", "plugin", "role"];
 // The agents plugin stores maker with launch on a definition that the listing of a maker group stored (agents docs/spec/definitions.md).
 const DEFINITION_OPTIONAL = ["maker", "launch"];
-const ACCOUNT_MEMBERS = ["id", "kind", "name"];
+const ACCOUNT_MEMBERS = ["id", "kind"];
 const KINDS = Object.keys(HOME_VARIABLE);
 const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 
@@ -69,15 +69,12 @@ export async function readAgentDefinitions(get: AgentDataGet, report: (text: str
     throw new Error(`${WHERE} account-folder: the value is not an absolute folder or null`);
   }
   const ids = new Set<string>();
-  const names = new Set<string>();
   accounts.forEach((account, index) => {
-    if (!isRecord(account) || !sameMembers(account, ACCOUNT_MEMBERS)) throw new Error(`${WHERE} accounts: account ${index} must have the members id, kind and name only`);
-    if (typeof account.id !== "string" || typeof account.name !== "string") throw new Error(`${WHERE} accounts: account ${index} id and name must be text`);
+    if (!isRecord(account) || !sameMembers(account, ACCOUNT_MEMBERS)) throw new Error(`${WHERE} accounts: account ${index} must have the members id and kind only`);
+    if (typeof account.id !== "string") throw new Error(`${WHERE} accounts: account ${index} id must be text`);
     if (typeof account.kind !== "string" || !KINDS.includes(account.kind)) throw new Error(`${WHERE} accounts: account ${index} kind must be claude or codex`);
     if (ids.has(account.id)) throw new Error(`${WHERE} accounts: account ${index} repeats the id ${account.id}`);
-    if (names.has(account.name)) throw new Error(`${WHERE} accounts: account ${index} repeats the name ${account.name}`);
     ids.add(account.id);
-    names.add(account.name);
   });
   const definitions = Object.keys(stored).sort().map((id) => {
     const record = stored[id];

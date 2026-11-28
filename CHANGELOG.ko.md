@@ -2,6 +2,7 @@
 
 ## 미출시
 
+- C177: room은 agents의 계정을 `{id, kind}`로 읽고, `name`이 있는 record와 식별자가 겹치는 계정을 거부한다.
 - C176: `plugin.json`이 `maker` `soksak`을 선언하고 settings를 page `clubhouse`, section `room`으로 선언한다. `kibitzDefault`와 `acceptAll`은 label 순차/동시와 묻기/수락을 가진 Segmented control이고, `conversationTurns`는 0부터 64까지의 Number다. key와 기본값은 그대로이며, manifest test는 선언된 item을 읽는다.
 - C173: first start 시험은 각 시험의 `first-start-` 폴더를 시험이 끝날 때 지운다. assertion이 실패해도 그렇다. Red: `temp-folders.test.mjs`가 실행이 남긴 폴더를 찾았다.
 - C172: 방은 시작하는 member마다 session을 `agents.definition.launch`의 값으로 연다. 이 명령은 plugin, params, 폴더를 정하며, claude에는 `isolation: true`를 준다. 방의 인자 매핑(`toMemberDefinition`, `homeLaunch`, `acceptAllArgs`)은 제거했고, `memberLaunch` 대신 `isolatedProgram`을 쓴다. Plugin은 agents 0.0.13 이상을 요구한다. 이 버전에 `directory`를 받는 `agents.definition.launch`가 있다.

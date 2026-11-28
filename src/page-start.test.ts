@@ -44,7 +44,7 @@ describe("the start of the room page (C96)", () => {
                 harness: { name: "harness", account: "claude-main", plugin: "terminal", role: "harness", cwd: "/work" },
                 reviewer: { name: "reviewer", account: "claude-main", plugin: "terminal", role: "reviewer", cwd: "/work" },
               },
-              accounts: [{ id: "claude-main", name: "Claude", kind: "claude" }],
+              accounts: [{ id: "claude-main", kind: "claude" }],
               "account-folder": "/c/plugin-data/agents/accounts",
               groups: { g1: { name: "Team", members: ["harness"], leader: "harness" } },
             },
