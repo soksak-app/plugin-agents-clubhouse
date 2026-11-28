@@ -1,5 +1,9 @@
 # 변경 기록
 
+## Unreleased
+
+- C179: package.json의 repository 필드는 registry가 요구하는 https://github.com/soksak-app/plugin-agents-clubhouse 형식이다.
+
 ## 미출시
 
 - C178: plugin 설명과 설정의 묶음 `설정`이 디자인의 문구와 컨트롤을 따른다. `모두 수락`(묻기, 모두 수락), 1에서 96의 slider인 `대화 turn 한도`, `대화 기본 모드`가 그 순서이며, 방은 conversationTurns를 1에서 96의 정수로 읽는다.

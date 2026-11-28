@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- C179: The package.json repository field is https://github.com/soksak-app/plugin-agents-clubhouse, the form that the registry requires.
+
 - C178: The plugin description and the group `설정` of the settings take the texts and the controls of the design: `모두 수락` (묻기, 모두 수락), `대화 turn 한도` as a slider from 1 to 96 and `대화 기본 모드`, in that order, and the room reads conversationTurns as an integer from 1 to 96.
 - C174: The setting acceptAll declares warnIf `accept` and warn `모든 member가 확인 없이 명령을 실행한다.`, so core draws the warning line under its control while its value is accept.
 - C177: The room reads the accounts of agents as `{id, kind}` and refuses a record with `name` and accounts that repeat an identifier.
