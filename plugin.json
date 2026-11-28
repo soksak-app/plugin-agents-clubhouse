@@ -2,6 +2,7 @@
   "id": "soksak-plugin-agents-clubhouse",
   "name": "에이전트 클럽하우스",
   "description": "여러 coding agent가 한 대화에 참여하는 방. agents plugin의 정의에서 고른 member가 owned terminal session으로 시작하고, 방은 화자 label과 turn 규칙을 알린 뒤 @이름 mention된 member와 group의 leader에게 메시지를 전달한다.",
+  "maker": "soksak",
   "mark": "방",
   "icon": "<path d=\"M2 3h12v8H7l-3 2v-2H2z\"/>",
   "surface": {
@@ -17,30 +18,46 @@
   "dependencies": {
     "@soksak/plugin-agents": ">=0.0.13"
   },
-  "settings": {
-    "kibitzDefault": {
-      "label": "대화 기본 모드",
-      "description": "새 방의 대화 방식. 순차는 한 메시지나 답이 부른 member가 차례로, 동시는 함께 받는다. leader는 그 뒤에 받는다.",
-      "type": "enum",
-      "default": "turn",
-      "values": ["turn", "simul"]
-    },
-    "conversationTurns": {
-      "label": "대화 turn 한도",
-      "description": "owner 메시지 하나에서 mention과 continue round가 시작하는 turn의 최대 수. 기본값 48은 member 세 명의 round 16번으로, 계획 합의, 구현, 검증 보고를 거치는 개발 작업 하나에 맞춘 값이다. 한도만큼 진행되면 수렴하지 못했다고 적고 끝낸다.",
-      "type": "integer",
-      "default": 48,
-      "minimum": 0,
-      "maximum": 64
-    },
-    "acceptAll": {
-      "label": "모두 수락",
-      "description": "accept면 각 member가 모든 요청을 묻지 않고 수락하는 flag로 시작한다(Claude Code --dangerously-skip-permissions, Codex --yolo). 방은 shell 없이 시작하므로 alias는 적용되지 않는다.",
-      "type": "enum",
-      "default": "ask",
-      "values": ["ask", "accept"]
+  "settings": [
+    {
+      "id": "clubhouse",
+      "label": "클럽하우스",
+      "description": "방의 대화 방식과 member가 시작하는 방식을 정한다.",
+      "sections": [
+        {
+          "id": "room",
+          "label": "방",
+          "items": [
+            {
+              "component": "Segmented",
+              "label": "대화 기본 모드",
+              "description": "새 방의 대화 방식. 순차는 한 메시지나 답이 부른 member가 차례로, 동시는 함께 받는다. leader는 그 뒤에 받는다.",
+              "key": "kibitzDefault",
+              "default": "turn",
+              "values": [{ "value": "turn", "label": "순차" }, { "value": "simul", "label": "동시" }]
+            },
+            {
+              "component": "Number",
+              "label": "대화 turn 한도",
+              "description": "owner 메시지 하나에서 mention과 continue round가 시작하는 turn의 최대 수. 기본값 48은 member 세 명의 round 16번으로, 계획 합의, 구현, 검증 보고를 거치는 개발 작업 하나에 맞춘 값이다. 한도만큼 진행되면 수렴하지 못했다고 적고 끝낸다.",
+              "key": "conversationTurns",
+              "default": 48,
+              "min": 0,
+              "max": 64
+            },
+            {
+              "component": "Segmented",
+              "label": "모두 수락",
+              "description": "accept면 각 member가 모든 요청을 묻지 않고 수락하는 flag로 시작한다(Claude Code --dangerously-skip-permissions, Codex --yolo). 방은 shell 없이 시작하므로 alias는 적용되지 않는다.",
+              "key": "acceptAll",
+              "default": "ask",
+              "values": [{ "value": "ask", "label": "묻기" }, { "value": "accept", "label": "수락" }]
+            }
+          ]
+        }
+      ]
     }
-  },
+  ],
   "data": {
     "member-sessions": {
       "schema": { "type": "array", "items": { "type": "object" } },

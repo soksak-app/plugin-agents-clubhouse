@@ -104,7 +104,8 @@ describe("ACP removal", () => {
 describe("the conversation bound (docs/spec/room.md#conversation)", () => {
   it("declares the setting conversationTurns, the stop command and the stop button", () => {
     const full = JSON.parse(read("plugin.json"));
-    expect(full.settings.conversationTurns).toMatchObject({ type: "integer", default: 48, minimum: 0, maximum: 64 });
+    const items = full.settings.flatMap((page: { sections: { items: { key?: string }[] }[] }) => page.sections.flatMap((section) => section.items));
+    expect(items.find((item: { key?: string }) => item.key === "conversationTurns")).toMatchObject({ component: "Number", default: 48, min: 0, max: 64 });
     expect(manifest.exposes.commands.map((c) => c.name)).toContain("soksak-plugin-agents-clubhouse.conversation.stop");
     expect(manifest.exposes.element.map((e) => e.name)).toContain("soksak-plugin-agents-clubhouse.stop");
   });

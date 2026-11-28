@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 const manifest = JSON.parse(readFileSync(join(process.cwd(), "plugin.json"), "utf8")) as {
   description: string;
-  settings?: Record<string, { label: string; description?: string }>;
+  settings?: { sections: { items: { key?: string; label: string; description?: string }[] }[] }[];
 };
 const length = (text: string) => [...text].length;
 
@@ -18,7 +18,9 @@ describe("plugin.json length rules", () => {
   });
 
   it("has setting labels of 1 to 40 characters and setting descriptions of 1 to 200 characters", () => {
-    for (const [key, setting] of Object.entries(manifest.settings ?? {})) {
+    const items = (manifest.settings ?? []).flatMap((page) => page.sections.flatMap((section) => section.items));
+    for (const setting of items) {
+      const key = setting.key ?? setting.label;
       expect(length(setting.label), key).toBeGreaterThanOrEqual(1);
       expect(length(setting.label), key).toBeLessThanOrEqual(40);
       if (setting.description !== undefined) {

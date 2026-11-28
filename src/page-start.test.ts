@@ -7,7 +7,12 @@ import { openView, turn } from "@soksak/plugin-api/testing";
 
 const manifest = JSON.parse(readFileSync(new URL("../plugin.json", import.meta.url), "utf8"));
 const html = readFileSync(new URL("../ui/clubhouse.html", import.meta.url), "utf8");
-const settings = Object.fromEntries(Object.entries(manifest.settings as Record<string, { default: unknown }>).map(([key, entry]) => [key, entry.default]));
+// The default of each declared item, by its key: the settings are pages of sections of items (core docs/spec/settings.md#declarations).
+type Item = { key?: string; default?: unknown };
+const settings = Object.fromEntries((manifest.settings as { sections: { items: Item[] }[] }[])
+  .flatMap((page) => page.sections.flatMap((section) => section.items))
+  .filter((item) => item.key !== undefined)
+  .map((item) => [item.key, item.default]));
 
 describe("the start of the room page (C96)", () => {
   it("starts with a sessions value at the first watch without an error and shows the members of the assigned group (C140)", async () => {
