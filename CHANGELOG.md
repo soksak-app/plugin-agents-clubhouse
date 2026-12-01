@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C181: The engines range is `^0.0.61`, the first core release that reads the member `maker` of plugin.json; the range `^0.0.52` and core 0.0.60 refuse a manifest with `maker`.
 - C179: The package.json repository field is https://github.com/soksak-app/plugin-agents-clubhouse, the form that the registry requires.
 
 - C178: The plugin description and the group `설정` of the settings take the texts and the controls of the design: `모두 수락` (묻기, 모두 수락), `대화 turn 한도` as a slider from 1 to 96 and `대화 기본 모드`, in that order, and the room reads conversationTurns as an integer from 1 to 96.
