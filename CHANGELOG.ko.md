@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C183: version은 0.0.34이고, `conversationTurns`의 slider는 core의 sok이 요구하는 단위 `turn`을 가진다.
 - C182: version 0.0.33가 릴리즈됐다.
 - C182: version은 0.0.33이다.
 - C168, C180: `plugin.json`이 `terminal` category의 plugin을 요구하고, plugin API는 `maker`, `settings`의 page 형식, `requires`를 받는 core v0.0.61의 release 파일에서 온다.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C183: The version is 0.0.34, and the slider of `conversationTurns` has the unit `turn`, which the sok of core requires.
 - C182: Version 0.0.33 is released.
 - C182: The version is 0.0.33.
 - C168, C180: `plugin.json` requires a plugin of the `terminal` category, and the plugin API comes from the release file of core v0.0.61, which accepts `maker`, the page form of `settings` and `requires`.

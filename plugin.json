@@ -49,7 +49,7 @@
               "min": 1,
               "max": 96,
               "step": 1,
-              "unit": ""
+              "unit": "turn"
             },
             {
               "component": "Segmented",

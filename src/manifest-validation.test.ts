@@ -17,4 +17,13 @@ describe("plugin.json", () => {
   it("requires a plugin of the terminal category (C168)", () => {
     expect(manifest.requires).toEqual(["terminal"]);
   });
+
+  // The Go and Rust readers of sok refuse a Slider whose unit is empty with `component Slider needs an integer step and a unit`, which
+  // the JS reader of the plugin API accepts, so `sok plugin install` refused 0.0.33 (C183).
+  it("gives each Slider a unit that is not empty (C183)", () => {
+    const sliders = manifest.settings.flatMap((page: { sections: { items: { component: string; unit?: string }[] }[] }) =>
+      page.sections.flatMap((section) => section.items.filter((item) => item.component === "Slider")));
+    expect(sliders.length).toBeGreaterThan(0);
+    for (const slider of sliders) expect(slider.unit).toMatch(/^.+$/);
+  });
 });
