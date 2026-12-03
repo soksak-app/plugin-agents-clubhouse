@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C182: Version 0.0.33 is released.
 - C182: The version is 0.0.33.
 - C168, C180: `plugin.json` requires a plugin of the `terminal` category, and the plugin API comes from the release file of core v0.0.61, which accepts `maker`, the page form of `settings` and `requires`.
 - C181: The engines range is `^0.0.61`, the first core release that reads the member `maker` of plugin.json; the range `^0.0.52` and core 0.0.60 refuse a manifest with `maker`.
