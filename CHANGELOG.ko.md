@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C168, C180: `plugin.json`이 `terminal` category의 plugin을 요구하고, plugin API는 `maker`, `settings`의 page 형식, `requires`를 받는 core v0.0.61의 release 파일에서 온다.
 - C181: engines 범위는 `^0.0.61`이며, 이는 plugin.json의 member `maker`를 읽는 첫 core release다. 범위 `^0.0.52`와 core 0.0.60은 `maker`가 있는 manifest를 거부한다.
 - C179: package.json의 repository 필드는 registry가 요구하는 https://github.com/soksak-app/plugin-agents-clubhouse 형식이다.
 

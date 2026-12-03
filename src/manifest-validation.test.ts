@@ -13,4 +13,8 @@ describe("plugin.json", () => {
   it("passes validateManifest of core", () => {
     expect(() => validateManifest(manifest)).not.toThrow();
   });
+
+  it("requires a plugin of the terminal category (C168)", () => {
+    expect(manifest.requires).toEqual(["terminal"]);
+  });
 });

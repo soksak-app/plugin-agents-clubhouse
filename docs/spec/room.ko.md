@@ -8,7 +8,7 @@
 
 `sok plugin install`이 같은 text로 manifest를 거부하므로, `plugin.json`은 plugin이 설치되는 core version의 release인 `@soksak/plugin-api`의 `validateManifest`를 통과한다. Test `src/manifest-validation.test.ts`가 이를 호출한다. Status와 command schema는 core exposure schema subset의 keyword `type`, `properties`, `required`, `items`, `enum`만 쓰고, `minimum` 같은 범위는 description에 적는다. Manifest는 `@soksak/plugin-agents` `>=0.0.10`에 의존한다. 저장된 group이 leader를 가지는 첫 release이므로([group](#group)), 설치가 leader 없는 group과 방을 함께 두지 않는다.
 
-방은 core의 `terminal` category plugin에서만 member를 시작한다. Session을 열기 전에 상태 `core.plugin-categories`의 `terminal` 목록에 없는 plugin의 member를 `member <id>: plugin <plugin> is not a terminal plugin`으로 거절한다. Summon은 열어야 할 첫 member 전에 `core.plugin-categories`의 첫 값을 기다리므로, open session만 다시 연결하는 summon은 기다리지 않는다. 첫 값 전에 끝난 watch는 기다리는 각 summon을 `core.plugin-categories watch failed: <reason>`으로 거절하며, 다음 summon은 새 watch를 시작한다. 거절된 watch는 core F1223이 배포될 때까지 방에 callback을 주지 않는다(view가 거절을 error line으로 쓴다). 그래서 그 watch를 기다리는 summon은 이유 없이 기다리며, 이 빈틈은 C168-2다. Session이 열린 member는 이 검사 없이 다시 연결된다.
+`plugin.json`은 `requires` `["terminal"]`을 선언하므로, core는 core의 `terminal` category plugin이 있을 때만 방을 설치하고 시작한다. 방은 그 category의 plugin에서만 member를 시작한다. Session을 열기 전에 상태 `core.plugin-categories`의 `terminal` 목록에 없는 plugin의 member를 `member <id>: plugin <plugin> is not a terminal plugin`으로 거절한다. Summon은 열어야 할 첫 member 전에 `core.plugin-categories`의 첫 값을 기다리므로, open session만 다시 연결하는 summon은 기다리지 않는다. 첫 값 전에 끝난 watch는 기다리는 각 summon을 `core.plugin-categories watch failed: <reason>`으로 거절하며, 다음 summon은 새 watch를 시작한다. 거절된 watch는 core F1223이 배포될 때까지 방에 callback을 주지 않는다(view가 거절을 error line으로 쓴다). 그래서 그 watch를 기다리는 summon은 이유 없이 기다리며, 이 빈틈은 C168-2다. Session이 열린 member는 이 검사 없이 다시 연결된다.
 
 ## Group
 
