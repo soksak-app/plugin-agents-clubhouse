@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C185: version은 0.0.35이다.
 - C184: 노출에 `agents.session.choices`와 `agents.session.answer`가 있으면 방의 질문 패널은 기다리는 member의 선택지를 agents에서 받아 보이고 `agents.session.answer {tab, index, text}`로 답한다. 없으면 자기 화면 읽기를 유지한다.
 - C183: version은 0.0.34이고, `conversationTurns`의 slider는 core의 sok이 요구하는 단위 `turn`을 가진다.
 - C182: version 0.0.33가 릴리즈됐다.
