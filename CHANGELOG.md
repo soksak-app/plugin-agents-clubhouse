@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C185: Version 0.0.35 is released.
 - C185: The version is 0.0.35.
 - C184: When the exposure lists `agents.session.choices` and `agents.session.answer`, the question panel of a room shows the choices of a waiting member from agents and answers through `agents.session.answer {tab, index, text}`; without them it keeps its own read of the screen.
 - C183: The version is 0.0.34, and the slider of `conversationTurns` has the unit `turn`, which the sok of core requires.

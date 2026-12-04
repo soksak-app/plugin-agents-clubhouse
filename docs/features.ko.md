@@ -2,7 +2,7 @@
 
 [English](features.md)
 
-- [~] C185 — P0, C184 다음: C184를 게시하는 0.0.35를 릴리즈한다. 남은 것: push와 release 실행.
+- [o] C185 — P0, C184 다음: C184를 게시하는 0.0.35를 릴리즈한다. 결과: release 실행이 `soksak-plugin-agents-clubhouse-0.0.35.tgz`와 함께 v0.0.35를 게시했다. registry index는 그 publish 실행이 release를 다시 읽을 때까지 0.0.34를 가장 새 version으로 나열한다.
 - [o] C184 — P1: 방의 질문 패널은 `agents.session.answer`가 노출돼 있으면 그것으로 대기 중인 멤버에게 답한다. 입력: 멤버가 CLI의 권한이나 질문에서 기다리는데 방은 cursor 목록을 스스로 화면에서만 읽고 답한다. 기대: 노출에 `agents.session.choices`와 `agents.session.answer`가 있으면 패널은 `agents.session.choices {tab}`의 선택지를 보이고, 그 명령이 선언한 매개변수인 `agents.session.answer {tab, index, text}`로 답한다. core가 `agents.session.choices`를 선언되지 않은 명령으로 거부하면 패널은 자기 화면 읽기와 tab에서 답하기를 유지한다([질문](spec/room.ko.md#questions)). Red: `src/room/question.test.ts`의 `createQuestionReader` 테스트 다섯 개가 `createQuestionReader is not a function`으로 실패했다. Verified: `src/room/question.test.ts`가 16개 중 16개를 통과하고, `make test`와 `make check`가 통과한다.
 - [o] C183 — P0: `conversationTurns`의 Slider는 단위 `turn`을 가지며, plugin은 이를 0.0.34로 낸다. 입력: release 0.0.33으로 core 0.0.62와 0.0.63의 `sok plugin install soksak-plugin-agents-clubhouse`. 동작: sok의 Go와 Rust reader가 JS reader가 받는 빈 단위를 거부하므로 설치가 `page clubhouse, section room, item 1: component Slider needs an integer step and a unit`으로 실패했다. 기대: 모든 Slider는 비지 않은 단위를 가진다. Red: 시험 `gives each Slider a unit that is not empty (C183)`이 단위 `""`에서 실패했다. Green: 단위 `turn`으로 통과한다.
 - [o] C182 — P0, C180과 C168 다음: C168, C180, C181을 게시하는 0.0.33을 릴리즈한다. 결과: v0.0.33 release가 게시됐고, registry가 이를 올린다.
