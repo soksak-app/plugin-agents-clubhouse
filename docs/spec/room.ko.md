@@ -236,9 +236,13 @@ program은 첫 시작 folder에서 Claude Code의 folder-trust prompt나 permiss
 
 cursor 목록이 있는 질문은 그 선택지를 element `soksak-plugin-agents-clubhouse.question.choice`인 button으로도 보여 주고, 그 글자를 질문의 `choices`로 나열한다. cursor 목록이 없는 질문의 `choices`는 비어 있다. 선택지는 cursor 표시(Claude Code의 `❯`, Codex의 `›`, 또는 `>`) 뒤에 글자가 오는 행과, 그 주변에서 공백만 앞에 두고 같은 column에서 글자가 시작하는 행이다. button은 `question.answer {member, choice}`를 실행한다. 이 명령은 화면을 다시 읽고, 화면에 더는 없는 선택은 `member <member>: the question of session <session> no longer shows the choice <choice>`로 거부하며 그때는 아무것도 입력하지 않고, 아니면 `core.session.input`으로 cursor에서 선택까지의 아래 또는 위 화살표 key와 Enter를 입력한다. 질문이 없는 member는 `member <member> has no question`으로 거부된다.
 
+노출에 agents plugin의 명령 `agents.session.choices`와 `agents.session.answer`가 있으면, 방은 `core.sessions`에서 member의 session을 보이는 tab으로 그 명령을 통해 선택지를 읽고 답한다. 화면을 읽은 뒤 방은 `agents.session.choices {tab}`를 실행하고, 응답의 각 `{index, text}`의 `text`를 질문의 `choices`로 삼는다. `question.answer {member, choice}`는 그 선택의 index와 text로 `agents.session.answer {tab, index, text}`를 실행한다. agents는 화면을 다시 읽어 더는 보이지 않는 선택을 거부하고, 방은 그 거부를 그대로 전하며 스스로 아무것도 입력하지 않는다. 읽은 목록에 없는 선택은 `member <member>: the question of session <session> shows no choice <choice>`로 거부된다. view는 dependency의 명령이 노출에 있는지를 core의 거부 `view call agents.session.choices is not a declared command`로만 안다. 그 거부 뒤에 방은 위처럼 화면에서 선택지를 읽고, view가 사는 동안 그 명령을 다시 실행하지 않는다. 노출은 workbench가 새로 시작할 때만 바뀌고, 그때 view도 다시 시작하기 때문이다. 어떤 tab도 보이지 않는 session도 화면의 선택지를 쓴다. `agents.session.choices`의 다른 거부는 `room question: member <member>: <text>`로 보고되고, 그 질문은 선택 button 없이 tab에서 답하는 button만 보인다.
+
 ### Decision
 
 방은 program의 key로 질문에 답한다. member는 아무도 보지 않는 terminal에서 일하고, tab에서만 답할 수 있는 질문은 사람이 그곳에 갈 때까지 작업을 멈추기 때문이다. core는 session 화면이 바뀔 때 event를 게시하지 않으므로 방의 선택지는 화면보다 오래되었을 수 있다. 방은 선택하는 순간 화면을 읽고, 그 화면에서 선택을 판정하며, 그 cursor에서 key를 계산하므로 읽지 않은 화면에는 아무것도 입력하지 않고, timer로 읽지 않는다. cursor 목록이 없는 질문에는 session tab에서 답하는 길이 그대로 남는다.
+
+session과 그 adapter는 agents plugin이 가지므로 agent CLI의 cursor 목록을 읽는 일은 agents의 것이다. 방은 노출에 그 명령이 있으면 그것을 쓰고, 그 명령이 없는 agents plugin에서는 자기 화면 읽기를 유지한다.
 
 ## Conversation view
 

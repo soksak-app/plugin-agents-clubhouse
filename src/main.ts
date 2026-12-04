@@ -38,7 +38,7 @@ import { MEMORY_INDEX_LIMIT, createProtocolInjector, type AgentPlace, type Membe
 import { failedResume, resumeStart, type ConversationRecord } from "./room/resume";
 import { parseRoomState, serializedRoomState, type RoomState as RoomTabState } from "./room/room-state";
 import { ownedSessionIds, sessionProgram, shownByOf } from "./room/session-channel";
-import { answerQuestion, questionChoices, readQuestion, showMember } from "./room/question";
+import { createQuestionReader, type MemberQuestion, showMember } from "./room/question";
 import { insertMention, mentionCandidates, mentionQuery } from "./room/mention-hint";
 import { groupMembers, readGroups, type AgentGroup, type RoomMember } from "./room/members";
 import { initialsOf, memberState } from "./room/member-card";
@@ -992,11 +992,18 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       };
     });
   // The questions of the blocked members by session, and the sessions whose screen the room reads (docs/spec/room.md#questions).
-  const questions = new Map<string, { member: string; rows: string[]; choices: string[] }>();
+  const questions = new Map<string, { member: string; question: MemberQuestion }>();
   const questionReads = new Set<string>();
+  const questionReader = createQuestionReader(room, (text) => report("room question", text));
   const conversationStatus = createConversationStatus(conversation, () => sessionsValue, () => deliveryEntries(), (entry) =>
     entry.speaker === "owner" || entry.speaker === "clubhouse" ? [] : answerSections(entry.text, members),
-    () => [...questions.entries()].map(([session, entry]) => ({ member: entry.member, session, rows: entry.rows, choices: entry.choices })),
+    () =>
+      [...questions.entries()].map(([session, entry]) => ({
+        member: entry.member,
+        session,
+        rows: entry.question.rows,
+        choices: entry.question.choices.map((one) => one.text),
+      })),
   );
   conversationStatus.subscribe(() => showConversation());
   // The member cards show answering while the room waits for an answer of the member (docs/spec/room.md#header).
@@ -1011,10 +1018,11 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     for (const [session, member] of blocked) {
       if (questions.has(session) || questionReads.has(session)) continue;
       questionReads.add(session);
-      readQuestion(room, session)
-        .then((rows) => {
+      questionReader
+        .read(sessionsValue, member, session)
+        .then((question) => {
           if (!conversationStatus.read().waiting.some((wait) => wait.session === session && wait.program === "blocked")) return;
-          questions.set(session, { member, rows, choices: questionChoices(rows).map((one) => one.text) });
+          questions.set(session, { member, question });
           conversationStatus.changed();
         })
         .catch((error: unknown) => report("room question", `member ${member}: ${String((error as Error)?.message ?? error)}`))
@@ -1274,7 +1282,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
         if (typeof choice !== "string" || choice === "") throw new Error("question.answer choice must be a non-empty text");
         const question = [...questions.entries()].find(([, entry]) => entry.member === member);
         if (question === undefined) throw new Error(`member ${member} has no question`);
-        return answerQuestion(room, member, question[0], choice);
+        return questionReader.answer(sessionsValue, member, question[0], question[1].question, choice);
       },
       [`${EXPOSE}.member.show`]: async (params: unknown) => {
         const member = (params as { member?: unknown } | null)?.member;
