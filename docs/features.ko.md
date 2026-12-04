@@ -2,6 +2,7 @@
 
 [English](features.md)
 
+- [ ] C184 — P1: 방의 질문 패널은 `agents.session.answer`가 노출돼 있으면 그것으로 대기 중인 멤버에게 답한다. 입력: 멤버가 CLI의 권한이나 질문에서 기다리는데 방은 터미널만 보여줄 수 있다. 기대: 노출에 `agents.session.answer`가 있으면 패널은 `agents.session.choices {tab}`의 선택지를 보이고 `agents.session.answer {tab, choice}`로 답한다. 없으면 터미널을 그대로 둔다.
 - [o] C183 — P0: `conversationTurns`의 Slider는 단위 `turn`을 가지며, plugin은 이를 0.0.34로 낸다. 입력: release 0.0.33으로 core 0.0.62와 0.0.63의 `sok plugin install soksak-plugin-agents-clubhouse`. 동작: sok의 Go와 Rust reader가 JS reader가 받는 빈 단위를 거부하므로 설치가 `page clubhouse, section room, item 1: component Slider needs an integer step and a unit`으로 실패했다. 기대: 모든 Slider는 비지 않은 단위를 가진다. Red: 시험 `gives each Slider a unit that is not empty (C183)`이 단위 `""`에서 실패했다. Green: 단위 `turn`으로 통과한다.
 - [o] C182 — P0, C180과 C168 다음: C168, C180, C181을 게시하는 0.0.33을 릴리즈한다. 결과: v0.0.33 release가 게시됐고, registry가 이를 올린다.
 - [o] C181 — P0, C180 다음: engines 범위는 `^0.0.61`이며, 이는 `plugin.json`의 member `maker`를 읽는 첫 core release다. 입력: `plugin.json`이 `maker`를 선언하는데, 범위 `^0.0.52`는 core 0.0.52만 받아들이고 이것은 `plugin.json: unknown field maker`로 거부한다. core 0.0.60도 같은 방식으로 거부한다. 동작: `package.json`은 `engines.soksak`을 `^0.0.52`로 선언한다. 기대: `engines.soksak`은 `^0.0.61`이고, `src/pack.test.ts`가 그 범위를 적는다. 검증: `src/pack.test.ts`가 통과하고, `sok-check docs`와 `sok-check commands`가 통과한다. C180이 기록한 대로 이 저장소에서 두 manifest test 파일은 로드되지 않으므로 `make test`는 통과하지 않는다.
