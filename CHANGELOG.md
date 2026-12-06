@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C186: A push to main runs only the checks; a person starts a release with `gh workflow run release.yml -R soksak-app/plugin-agents-clubhouse --ref main`.
 - C185: Version 0.0.35 is released.
 - C185: The version is 0.0.35.
 - C184: When the exposure lists `agents.session.choices` and `agents.session.answer`, the question panel of a room shows the choices of a waiting member from agents and answers through `agents.session.answer {tab, index, text}`; without them it keeps its own read of the screen.
