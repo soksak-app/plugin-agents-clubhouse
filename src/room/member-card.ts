@@ -19,13 +19,16 @@ export interface RowFacts {
   asking: ReadonlySet<string>;
   problemOf: (id: string) => string | null;
   progress: ReadonlyMap<string, string>;
+  // The members whose last report reached its total (C239).
+  finished: ReadonlySet<string>;
   shown: (id: string) => boolean;
 }
 
 const WORDS = { work: "stateWorking", wait: "stateAsks", idle: "stateIdle", none: "stateNone" } as const;
 
 // The row of each member in the order of the group. Its Badge is the problem of the last check (docs/spec/room.md#check), else the
-// question of its program, else the leader, else the work with the progress of its open report (C204).
+// question of its program, else the leader, else the work with the progress of its open report (C204), else 끝 for an idle member
+// whose last report reached its total (C239); an idle row draws no Badge, as the board `Room — 탭으로` shows.
 export function memberRows(members: readonly { id: string; name: string; leader: boolean }[], facts: RowFacts, lang: "en" | "ko"): MemberRowProps[] {
   return members.map((entry) => {
     const state = memberRowState(facts.open(entry.id), facts.waited.has(entry.id), facts.asking.has(entry.id));
@@ -35,7 +38,9 @@ export function memberRows(members: readonly { id: string; name: string; leader:
       : state === "wait" ? { text: t("stateAsks", lang), tone: "warn" }
       : entry.leader ? { text: t("leader", lang), tone: state === "work" ? "acc" : "neutral" }
       : state === "work" ? { text: facts.progress.get(entry.id) ?? t("stateWorking", lang), tone: "acc" }
+      : state === "idle" && facts.finished.has(entry.id) ? { text: t("stateDone", lang), tone: "ok" }
       : null;
-    return { id: entry.id, name: entry.name, state, badge, shown: facts.shown(entry.id), title: `${entry.name} · ${problem ?? t(WORDS[state], lang)}` };
+    const word = state === "idle" && facts.finished.has(entry.id) ? t("stateDone", lang) : t(WORDS[state], lang);
+    return { id: entry.id, name: entry.name, state, badge, shown: facts.shown(entry.id), title: `${entry.name} · ${problem ?? word}` };
   });
 }

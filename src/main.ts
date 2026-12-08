@@ -392,6 +392,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   let conversationStartAt: () => number | null = () => null;
   // The progress done/total of the open report of each member, which its row shows while it works (C204).
   let memberProgress = new Map<string, string>();
+  // The members whose last report reached its total, which the member section shows as 끝 while they are idle (C239).
+  let memberFinished = new Set<string>();
   // Choosing a group runs group.set with it (docs/spec/room.md#header).
   groupSelect.dataset.expose = `${EXPOSE}.group`;
   bound(expose.bind(groupSelect, `${EXPOSE}.group.set`, () => ({ group: groupSelect.value }), { event: "change", failed: failed("group.set") }), "group.set");
@@ -431,7 +433,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     const asking = askingMembers();
     const rows: MemberRowProps[] = memberRows(
       members,
-      { open: (id) => memberSessions.has(id), waited, asking, problemOf: (id) => roomCheck.problemOf(id), progress: memberProgress, shown: shownSession },
+      { open: (id) => memberSessions.has(id), waited, asking, problemOf: (id) => roomCheck.problemOf(id), progress: memberProgress, finished: memberFinished, shown: shownSession },
       lang,
     );
     const working = rows.filter((row) => row.state === "work").length;
@@ -921,6 +923,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     const mention = (to: string): string => (to === "owner" ? `@${owner}` : to === "all" ? "@all" : `@${memberName(to)}`);
     const timeOf = (index: number): string | null => lineTime(value.entries[index]?.at ?? null, now, lang);
     const progress = new Map<string, string>();
+    const finished = new Set<string>();
     const leaderId = members.find((entry) => entry.leader)?.id ?? null;
     const noteLine = (note: { kind: NoteKind; text: string }): string => noteText(note, lang);
     // Each entry is a Bubble or a room line (docs/spec/room.md#conversation-view).
@@ -947,6 +950,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       // component of the kit (core F1985).
       if (item.kind === "report") {
         if (item.open && item.total !== null) progress.set(item.speaker, `${item.done}/${item.total}`);
+        if (item.total !== null && item.done === item.total) finished.add(item.speaker);
+        else finished.delete(item.speaker);
         const time = timeOf(item.last);
         const before = item.previous === null ? null : timeOf(item.previous);
         const bubble = components.Bubble({
@@ -983,6 +988,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       return indexed(bubble, item.index);
     });
     memberProgress = progress;
+    memberFinished = finished;
     // A waiting member shows the time since the room began to wait for it, which tickWaits writes at each change of its label.
     const waitRows = value.waiting.map((wait) => {
       const key = `${wait.member}/${wait.session}/${wait.step}`;

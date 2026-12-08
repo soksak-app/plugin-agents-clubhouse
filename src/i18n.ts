@@ -93,8 +93,12 @@ const strings = {
     ko: "확인 필요",
   },
   stateProblem: {
-    en: "problem",
-    ko: "문제",
+    en: "failed",
+    ko: "실패",
+  },
+  stateDone: {
+    en: "done",
+    ko: "끝",
   },
   leader: {
     en: "leader",
