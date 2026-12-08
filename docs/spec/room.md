@@ -134,6 +134,8 @@ A waiting line also ends, without a reply, when its session leaves `core.session
 
 ## Mood
 
+The message input of the composer is two lines high and shows the placeholder `메시지… (Enter 전송, @이름 지목, @all 모두)`, in a page whose language is not Korean `Message… (Enter to send, @name to mention, @all for everyone)`, which fits those two lines whole (C226).
+
 The composer has an optional mood choice left of the message input: no mood, or one of `glad` 😊, `fine` 🙂, `worried` 😟, `upset` 😠, `thankful` 🙏 and `excited` 🤩. `message.send` takes the choice as `mood` and puts its emoji and a space before the text, so the room record, the turn line and each member hold the feeling of the owner with the message; an absent or empty `mood` sends the text alone, and another value is refused with its value. The send resets the choice to no mood. The send button and the input run `message.send` with `{text, mood}`; `message.send` shows each of its refusals and failures through the error display of the window, and the binding of the button and the input shows every other rejection, such as a refusal of the registry before `message.send` runs, as `message.send: <reason>`, so no send ends without a visible result. Decision: the room carries the mood as an emoji in the text and not as a separate field, because every member CLI reads the text of the turn line and an emoji needs no rule in the room protocol.
 
 ## Conversation

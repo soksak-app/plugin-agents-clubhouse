@@ -3,8 +3,8 @@
 
 const strings = {
   placeholder: {
-    en: "Message… (Enter to send, Shift+Enter for newline, @ to mention a model, @all for everyone)",
-    ko: "메시지… (Enter 전송, Shift+Enter 줄바꿈, @로 모델 지목, @all은 모두)",
+    en: "Message… (Enter to send, @name to mention, @all for everyone)",
+    ko: "메시지… (Enter 전송, @이름 지목, @all 모두)",
   },
   moodNone: {
     en: "Mood",

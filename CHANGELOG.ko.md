@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C226: 메시지 입력의 placeholder는 `메시지… (Enter 전송, @이름 지목, @all 모두)`, 영어로 `Message… (Enter to send, @name to mention, @all for everyone)`이고, 두 줄 입력에 잘리지 않고 다 보인다.
 - C224: `message.send`는 전체 대화 뒤의 `{answers}` 대신, core가 relay의 submit을 받아들이면 conversation status에서 owner 줄의 위치인 `{entry}`로 답한다. 답은 status `soksak-plugin-agents-clubhouse.conversation`에서 읽는다.
 - C223: agents plugin이 아직 읽지 않은 member session은 delivery error가 아니다. 방은 아무것도 기록하지 않고 `agents.session.list`의 다음 값에서 다시 읽는다.
 - C222: `claude-status`, `codex-status`, `member-start` program은 core가 정하는 account home `<shared root>/agents/<id>`(core F2002)를 받고, 이전 folder `plugin-data/agents/accounts`는 거부한다.

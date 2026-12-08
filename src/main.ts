@@ -48,6 +48,7 @@ import { createLoginGate } from "./room/login";
 import { roomTitle } from "./room/title";
 import { measuredCardSize } from "./room/card-size";
 import { createRoomOperations, shownByRoom } from "./room/operations";
+import { createMessageInput } from "./room/composer";
 
 const EXPOSE = "soksak-plugin-agents-clubhouse";
 // The plugin whose stored definitions and accounts the room reads (agents docs/spec/definitions.md, dependencies in plugin.json).
@@ -125,7 +126,7 @@ const CSS = `
 .st-mention-item.on{background:rgba(127,127,127,.2)}
 .st-mention-at{opacity:.6}
 .st-mention-nm{font-weight:600;color:var(--fg,#ddd)}
-.st-in textarea{flex:1;resize:none;background:rgba(127,127,127,.1);color:inherit;border:1px solid rgba(127,127,127,.25);border-radius:7px;padding:7px 9px;font:inherit;min-height:20px;max-height:120px}
+.st-in textarea{flex:1;resize:none;background:rgba(127,127,127,.1);color:inherit;border:1px solid rgba(127,127,127,.25);border-radius:7px;padding:7px 9px;font:inherit;max-height:120px}
 .st-in select.st-mood{background:rgba(127,127,127,.1);color:inherit;border:1px solid rgba(127,127,127,.25);border-radius:7px;padding:0 6px;font:inherit}
 .st-in button{background:var(--acc,#2d6cdf);color:#fff;border:0;border-radius:7px;padding:0 14px;cursor:pointer;font:inherit;font-weight:600}
 .st-in button:disabled{opacity:.4;cursor:default}
@@ -359,8 +360,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   );
   let drawnEntries = 0;
   const composer = el("div", "st-in");
-  const input = document.createElement("textarea");
-  input.placeholder = t("placeholder", lang);
+  const input = createMessageInput(document, t("placeholder", lang));
   input.disabled = true;
   input.title = transport.reason;
   const send = document.createElement("button");
