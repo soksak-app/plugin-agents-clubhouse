@@ -89,7 +89,7 @@ describe("the start of the room page (C96)", () => {
     // C155 (docs/spec/room.md#worktrees): a member row has no button 끝내기; the leader cleans up a member through the conversation. C205: the
     // row itself is the button that shows the terminal of the member, disabled while no tab shows its session.
     expect(document.querySelectorAll(".ch-mrow button")).toHaveLength(0);
-    expect([...document.querySelectorAll<HTMLButtonElement>(".ch-mrow")].map((row) => row.disabled)).toEqual([true]);
+    expect([...(document.querySelectorAll(".ch-mrow") as NodeListOf<HTMLButtonElement>)].map((row) => row.disabled)).toEqual([true]);
     // C115 (docs/spec/room.md#group): a member that the agents plugin adds to the group reaches the room through the data changes of
     // the agents plugin, which runtime.data.on follows only with {plugin}.
     view.change!.dependencyData("agents", "groups", { g1: { name: "Team", members: ["harness", "reviewer"], leader: "harness" } });
