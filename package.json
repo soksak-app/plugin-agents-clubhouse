@@ -20,6 +20,8 @@
     "plugin.json",
     "ui/clubhouse.html",
     "ui/clubhouse.js",
+    "ui/members.html",
+    "ui/members.js",
     "bin/first-start.mjs"
   ],
   "scripts": {

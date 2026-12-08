@@ -136,7 +136,7 @@ describe("ACP removal", () => {
     expect(existsSync(join(root, "src/room/acp-shapes.ts"))).toBe(false);
   });
 
-  it("exposes no ask, converse or send command, and declares the arrangement, check, conversation, view and transport statuses", () => {
+  it("exposes no ask, converse or send command, and declares the arrangement, check, conversation, members, view and transport statuses", () => {
     const names = manifest.exposes.commands.map((c) => c.name);
     for (const removed of ["ask", "converse", "send"]) {
       expect(names).not.toContain(`soksak-plugin-agents-clubhouse.${removed}`);
@@ -145,6 +145,7 @@ describe("ACP removal", () => {
       "soksak-plugin-agents-clubhouse.arrangement",
       "soksak-plugin-agents-clubhouse.check",
       "soksak-plugin-agents-clubhouse.conversation",
+      "soksak-plugin-agents-clubhouse.members",
       "soksak-plugin-agents-clubhouse.view",
       "soksak-plugin-agents-clubhouse.transport",
     ]);

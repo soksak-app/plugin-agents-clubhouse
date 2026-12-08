@@ -9,6 +9,8 @@ interface Window {
     // The params of the surface; a dialog page receives the params of its open call (core docs/spec/plugins.md#dialogs).
     params?: unknown;
     declarations: unknown;
+    // The section {id, sidebar, card} of a section surface (core docs/spec/plugins.md#sections), null for a tab.
+    section?: unknown;
   };
   webkit: { messageHandlers: Record<string, { postMessage(message: unknown): void }> };
 }

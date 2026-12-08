@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C230: The members are the card sidebar section `멤버` of the room card (`ui/members.html`), in the right sidebar of the room cards by default; it follows the room tab of its card through the new status `members`, and a press on a row shows the terminal of the member. The member section of the room view, its fold, the command `members.fold` and the element `fold` are removed.
 - C229: The working Badge of the head shows `<n>명 작업 · <m>분`, the whole minutes since the first owner line of the running conversation, written again at each change of the minute.
 - C228: The mood is the setting `기분` (`mood`) of the room on the settings page, applied to each message; the composer has no mood choice and the element `mood` is removed. `message.send {mood}` still sets the mood of one message.
 - C227: The conversation draws no round dividers; the bubbles follow each other as in the room design v19.

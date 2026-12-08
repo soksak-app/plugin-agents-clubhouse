@@ -72,24 +72,24 @@ describe("the start of the room page (C96)", () => {
     const state = (await view.request("soksak-plugin-agents-clubhouse.state", {})) as State;
     expect({ group: state.group, members: state.members, transport: state.transport.state }).toEqual({ group: null, members: [], transport: "unavailable" });
     const document = view.window.document;
+    // C230: the room view draws no member row; the member section of the room card draws the rows of the status members, whose rows
+    // memberRows gives (src/room/member-card.test.ts).
     expect(document.querySelectorAll(".ch-mrow").length).toBe(0);
+    expect(view.registered("status")).toContain("soksak-plugin-agents-clubhouse.members");
+    expect(view.registered("element")).not.toContain("soksak-plugin-agents-clubhouse.member");
     const select = document.querySelector(".ch-group") as HTMLSelectElement;
     expect([...select.options].map((option) => option.textContent)).toEqual(["그룹 선택", "Team"]);
     // C119 (docs/spec/room.md#header): a room without a member reports the plugin name as its tab title.
     expect(view.observed.tab.title).toBe(manifest.name);
-    // group.set assigns the group: the row of its leader shows the Badge 리더 (C205).
+    // group.set assigns the group and its members.
     expect(await view.request("soksak-plugin-agents-clubhouse.group.set", { group: "g1" })).toEqual({ group: "g1" });
     const assigned = (await view.request("soksak-plugin-agents-clubhouse.state", {})) as State;
     expect({ group: assigned.group, members: assigned.members }).toEqual({ group: "g1", members: [{ id: "harness", leader: true }] });
     // C142 (docs/spec/room.md#header): the composer takes input while the group has a member, before any member session is open.
     expect(assigned.transport.state).toBe("ready");
     expect((view.window.document.querySelector("textarea") as HTMLTextAreaElement).disabled).toBe(false);
-    expect([...document.querySelectorAll(".ch-mrow")].map((row) => [row.querySelector(".n")!.textContent, row.querySelector(".set-badge")?.textContent])).toEqual([["harness", "리더"]]);
     expect(select.value).toBe("g1");
-    // C155 (docs/spec/room.md#worktrees): a member row has no button 끝내기; the leader cleans up a member through the conversation. C205: the
-    // row itself is the button that shows the terminal of the member, disabled while no tab shows its session.
-    expect(document.querySelectorAll(".ch-mrow button")).toHaveLength(0);
-    expect([...(document.querySelectorAll(".ch-mrow") as NodeListOf<HTMLButtonElement>)].map((row) => row.disabled)).toEqual([true]);
+    expect(document.querySelectorAll(".ch-mrow")).toHaveLength(0);
     // C115 (docs/spec/room.md#group): a member that the agents plugin adds to the group reaches the room through the data changes of
     // the agents plugin, which runtime.data.on follows only with {plugin}.
     view.change!.dependencyData("agents", "groups", { g1: { name: "Team", members: ["harness", "reviewer"], leader: "harness" } });

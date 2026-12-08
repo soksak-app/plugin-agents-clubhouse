@@ -10,9 +10,6 @@ export interface OperationDeps {
   setGroup: (group: string) => void;
   // Whether the agents plugin stores the group.
   groupDefined: (group: string) => Promise<boolean>;
-  // Whether the member grid of the header is folded, and its change (docs/spec/room.md#header).
-  folded: () => boolean;
-  setFolded: (folded: boolean) => void;
   // Redraws the members after a change.
   changed: () => void;
   // Summons the members that have no open session.
@@ -60,15 +57,6 @@ export function createRoomOperations(deps: OperationDeps): Record<string, (param
       deps.changed();
       deps.summon();
       return { group };
-    },
-    [`${P}.members.fold`]: async (params) => {
-      const folded = params?.folded;
-      if (typeof folded !== "boolean") throw new Error(`folded must be true or false, got ${JSON.stringify(folded)}`);
-      if (deps.folded() !== folded) {
-        deps.setFolded(folded);
-        deps.changed();
-      }
-      return { folded };
     },
     // conversation.stop ends the relay and its waiting lines and the waits of the lines typed before a restart; a second call changes nothing.
     [`${P}.conversation.stop`]: async () => {

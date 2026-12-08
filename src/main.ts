@@ -44,7 +44,7 @@ import { ownedSessionIds, sessionProgram, shownByOf } from "./room/session-chann
 import { createQuestionReader, type MemberQuestion, showMember } from "./room/question";
 import { insertMention, mentionCandidates, mentionQuery } from "./room/mention-hint";
 import { groupMembers, readGroups, type AgentGroup, type RoomMember } from "./room/members";
-import { memberRowState } from "./room/member-card";
+import { memberRows } from "./room/member-card";
 import { createLoginGate } from "./room/login";
 import { roomTitle } from "./room/title";
 import { measuredCardSize } from "./room/card-size";
@@ -142,8 +142,6 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     .catch((error: unknown) => report("room settings", String((error as Error)?.message ?? error)));
   // The state of this room tab, which core keeps per tab across a restart (docs/spec/room.md#restart).
   const saved = parseRoomState(await bridge!.calls.request("tab.state.read", null));
-  // default: a room tab without a state shows its member grid unfolded (docs/spec/room.md#restart).
-  let folded = saved?.folded ?? false;
   // The worktree of each member that has one (docs/spec/room.md#worktrees).
   const worktrees = new Map<string, MemberWorktree>(Object.entries(saved?.worktrees ?? {}));
   // The conversation of each member whose session opened, and the conversation that each opening member resumes, which the report of a
@@ -178,7 +176,6 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     showTitle();
     const value: RoomTabState = {
       group,
-      folded,
       conversation,
       sessions: [...roomSessions],
       protocolSessions: [...taughtSessions],
@@ -291,11 +288,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   const failed = (where: string) => (error: unknown) => report(where, String((error as Error)?.message ?? error));
   // A binding is refused only for an undeclared command; the refusal is reported.
   const bound = (binding: Promise<unknown>, where: string): void => void binding.catch(failed(`bind ${where}`));
-  // A press on a member row shows the terminal of the member: member.show makes the tab of its session active (docs/spec/room.md#header).
-  const components = createRoomComponents(document, kit, (row, member) => {
-    row.dataset.expose = `${EXPOSE}.member`;
-    bound(expose.bind(row, `${EXPOSE}.member.show`, { member }, { failed: failed("member.show") }), "member.show");
-  });
+  // The room view draws Bubbles; the MemberRows are drawn by the member section of the room card (C230, src/members.ts).
+  const components = createRoomComponents(document, kit, () => {});
   const style = document.createElement("style");
   style.textContent = ROOM_CSS + CSS;
   const root = el("div", "st");
@@ -375,12 +369,11 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     send.title = transport.reason;
     for (const listener of [...transportListeners]) listener({ ...transport });
   };
-  // The member section beside the conversation (docs/spec/room.md#header): a folded kit Section of one MemberRow per member.
-  const membersBox = el("aside", "ch-members");
+  // The members are drawn by the member section of the room card, a card sidebar section (C230, docs/spec/room.md#member-section).
   const talk = el("div", "ch-talk");
   talk.append(head, msgsBox, statusLine, composer);
   const roomBox = el("div", "ch-room");
-  roomBox.append(talk, membersBox);
+  roomBox.append(talk);
   root.append(roomBox);
   document.head.append(style);
   document.body.style.cssText = "margin:0;height:100%";
@@ -413,8 +406,11 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       return false;
     }
   };
-  // The member rows and the summary Badges, drawn again only when a row or a text changed.
-  let drawnMembers = "";
+  // The summary Badges, drawn again only when a text changed, and the member rows of the status members with its listeners (C230).
+  let drawnSummary = "";
+  let publishedMembers = "";
+  let memberRowsValue: MemberRowProps[] = [];
+  const membersListeners = new Set<(value: unknown) => void>();
   let summaryTimer: ReturnType<typeof setTimeout> | null = null;
   addEventListener("pagehide", () => {
     if (summaryTimer !== null) clearTimeout(summaryTimer);
@@ -423,19 +419,11 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   function showStates(): void {
     const waited = waitedMembers();
     const asking = askingMembers();
-    const rows: MemberRowProps[] = members.map((entry) => {
-      const state = memberRowState(memberSessions.has(entry.id), waited.has(entry.id), asking.has(entry.id));
-      // A member with a problem of the last check shows it as its Badge (docs/spec/room.md#check).
-      const problem = roomCheck.problemOf(entry.id);
-      const badge: MemberRowProps["badge"] =
-        problem !== null ? { text: t("stateProblem", lang), tone: "err", title: problem }
-        : state === "wait" ? { text: t("stateAsks", lang), tone: "warn" }
-        : entry.leader ? { text: t("leader", lang), tone: state === "work" ? "acc" : "neutral" }
-        : state === "work" ? { text: memberProgress.get(entry.id) ?? t("stateWorking", lang), tone: "acc" }
-        : null;
-      const words = { work: "stateWorking", wait: "stateAsks", idle: "stateIdle", none: "stateNone" } as const;
-      return { id: entry.id, name: entry.name, state, badge, shown: shownSession(entry.id), title: `${entry.name} · ${problem ?? t(words[state], lang)}` };
-    });
+    const rows: MemberRowProps[] = memberRows(
+      members,
+      { open: (id) => memberSessions.has(id), waited, asking, problemOf: (id) => roomCheck.problemOf(id), progress: memberProgress, shown: shownSession },
+      lang,
+    );
     const working = rows.filter((row) => row.state === "work").length;
     const waiting = rows.filter((row) => row.state === "wait").length;
     // The working Badge carries the whole minutes since the conversation started (C229); one timer draws the summary again at the next
@@ -446,25 +434,20 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     const elapsed = start === null ? null : Date.now() - start;
     if (elapsed !== null) summaryTimer = setTimeout(showStates, nextMinuteChange(elapsed));
     const workingText = tp("summaryWorking", lang, { count: String(working) }) + (elapsed === null ? "" : ` · ${minutesLabel(elapsed, lang)}`);
-    const key = JSON.stringify([rows, folded, workingText, waiting]);
-    if (key === drawnMembers) return;
-    drawnMembers = key;
-    summary.replaceChildren(
-      ...(working > 0 ? [kit.Badge({ text: workingText, tone: "acc" })] : []),
-      ...(waiting > 0 ? [kit.Badge({ text: tp("summaryAsks", lang, { count: String(waiting) }), tone: "warn" })] : []),
-    );
-    membersBox.hidden = rows.length === 0;
-    if (rows.length === 0) {
-      membersBox.replaceChildren();
-      return;
+    const key = JSON.stringify([workingText, waiting]);
+    if (key !== drawnSummary) {
+      drawnSummary = key;
+      summary.replaceChildren(
+        ...(working > 0 ? [kit.Badge({ text: workingText, tone: "acc" })] : []),
+        ...(waiting > 0 ? [kit.Badge({ text: tp("summaryAsks", lang, { count: String(waiting) }), tone: "warn" })] : []),
+      );
     }
-    // The head of the section runs members.fold with the toggled fold, which keeps it in the tab state.
-    const section = kit.Section({
-      label: tp("membersLabel", lang, { count: String(rows.length) }),
-      rows: rows.map((row) => components.MemberRow(row)),
-      fold: { folded, command: `${EXPOSE}.members.fold`, params: {}, expose: `${EXPOSE}.fold` },
-    });
-    membersBox.replaceChildren(section);
+    // The rows go to the member section of the room card through the status members, published only when a row changed (C230).
+    const value = JSON.stringify(rows);
+    if (value === publishedMembers) return;
+    publishedMembers = value;
+    memberRowsValue = rows;
+    for (const listener of [...membersListeners]) listener({ members: memberRowsValue });
   }
 
   renderTabs();
@@ -1266,10 +1249,6 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       setTransport(members.length > 0);
     },
     groupDefined: async (id) => id in readGroups(await agentData("groups")),
-    folded: () => folded,
-    setFolded: (next) => {
-      folded = next;
-    },
     changed: () => {
       renderTabs();
       persist();
@@ -1390,15 +1369,12 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     "message.send",
   );
 
-  const memberRows = (): object[] => [...membersBox.querySelectorAll<HTMLElement>(".ch-mrow")];
   const elements: Record<string, ElementTarget> = {
     [`${EXPOSE}.send`]: send,
     [`${EXPOSE}.stop`]: stop,
     [`${EXPOSE}.pill`]: pill,
     [`${EXPOSE}.input`]: input,
-    [`${EXPOSE}.member`]: memberRows,
     [`${EXPOSE}.group`]: groupSelect,
-    [`${EXPOSE}.fold`]: () => [...membersBox.querySelectorAll<HTMLElement>(".set-fold")],
     [`${EXPOSE}.question`]: () => [...msgs.querySelectorAll<HTMLElement>(".st-question-answer")],
     [`${EXPOSE}.question.choice`]: () => [...msgs.querySelectorAll<HTMLElement>(".st-question-choice")],
     [`${EXPOSE}.mention`]: () => [...mentionBox.querySelectorAll<HTMLElement>(".st-mention-item")],
@@ -1450,6 +1426,14 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       [`${EXPOSE}.conversation`]: {
         read: () => conversationStatus.read(),
         subscribe: (listener) => conversationStatus.subscribe(listener),
+      },
+      // The rows of the member section of the room card (C230, docs/spec/room.md#member-section).
+      [`${EXPOSE}.members`]: {
+        read: () => ({ members: memberRowsValue }),
+        subscribe: (listener) => {
+          membersListeners.add(listener);
+          return () => void membersListeners.delete(listener);
+        },
       },
       [`${EXPOSE}.view`]: {
         read: () => viewState(),

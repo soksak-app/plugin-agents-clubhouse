@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { SECTION_ELEMENTS } from "./exposure";
 import { startRoomPage } from "./page";
 
 const manifest = JSON.parse(readFileSync(join(process.cwd(), "plugin.json"), "utf8")) as {
@@ -54,7 +55,7 @@ function buildRoom() {
   const commands: Record<string, () => unknown> = {};
   for (const c of manifest.exposes.commands) commands[c.name] = () => ({ ok: true });
   const elements: Record<string, object> = {};
-  for (const e of manifest.exposes.element) elements[e.name] = { dataset: {} };
+  for (const e of manifest.exposes.element) if (!SECTION_ELEMENTS.includes(e.name)) elements[e.name] = { dataset: {} };
   const statuses: Record<string, { read: () => unknown; subscribe: () => () => void }> = {};
   for (const s of manifest.exposes.status) statuses[s.name] = { read: () => null, subscribe: () => () => {} };
   return { commands, elements, statuses };
@@ -87,8 +88,9 @@ describe("startRoomPage", () => {
     expect(expose.calls.filter((c) => c[0] === "command").map((c) => c[1]).sort()).toEqual(
       room(manifest.exposes.commands),
     );
+    // The rows of the member section are registered by the page of the section (C230).
     expect(expose.calls.filter((c) => c[0] === "element").map((c) => c[1]).sort()).toEqual(
-      room(manifest.exposes.element),
+      room(manifest.exposes.element).filter((name) => !SECTION_ELEMENTS.includes(name)),
     );
     expect(expose.calls.filter((c) => c[0] === "status").map((c) => c[1]).sort()).toEqual(
       manifest.exposes.status.map((s) => s.name).sort(),

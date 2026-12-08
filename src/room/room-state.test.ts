@@ -6,7 +6,6 @@ import { parseRoomState, serializedRoomState, type RoomState } from "./room-stat
 
 const state: RoomState = {
   group: "group-1",
-  folded: false,
   conversation: [
     { speaker: "owner", text: "한 문장씩만", at: 1700000000000, elapsedMs: null, index: null },
     { speaker: "harness-harness", text: "여러분들, 저는 harness고\n커밋하는 일을 잘해요.", at: 1700000001000, elapsedMs: 900, index: "harness가 커밋을 잘한다고 소개했다." },
@@ -114,14 +113,18 @@ describe("parseRoomState", () => {
     );
   });
 
+  // C230: the member section moved to the card sidebar and has no fold; a state written before keeps folded, which the reader ignores.
+  it("reads a state written with the fold of the member section of 0.0.36 and ignores the fold", () => {
+    expect(parseRoomState({ ...state, folded: true })).toEqual(state);
+    expect(JSON.parse(serializedRoomState(state))).not.toHaveProperty("folded");
+  });
+
   it("reads back the state that the room wrote, with an answer of several lines", () => {
     expect(parseRoomState(JSON.parse(JSON.stringify(state)))).toEqual(state);
   });
 
   it("refuses a value of another form with the field and the value it found", () => {
     expect(() => parseRoomState({ ...state, folded: "no" })).toThrow('room tab state: folded must be true or false, got "no"');
-    const { folded: _f, ...withoutFold } = state;
-    expect(() => parseRoomState(withoutFold)).toThrow("room tab state: folded must be true or false, got undefined");
     expect(() => parseRoomState({ ...state, conversation: "x" })).toThrow("room tab state: conversation must be an array of {speaker, text, at, elapsedMs, index}");
     expect(() => parseRoomState({ ...state, protocolSessions: [3] })).toThrow(
       "room tab state: protocolSessions must be an array of session identifiers",

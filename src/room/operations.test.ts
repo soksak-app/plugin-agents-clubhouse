@@ -1,4 +1,4 @@
-// The commands of the room operations (C35, C140, docs/spec/room.md#commands): group.set, members.fold, message.send and conversation.stop.
+// The commands of the room operations (C35, C140, docs/spec/room.md#commands): group.set, message.send and conversation.stop.
 import { describe, expect, it } from "vitest";
 import { createRoomOperations, shownByRoom, type OperationDeps } from "./operations";
 
@@ -6,7 +6,6 @@ const P = "soksak-plugin-agents-clubhouse";
 
 function room(overrides: Partial<OperationDeps> = {}) {
   let group: string | null = "g1";
-  let folded = false;
   const log: string[] = [];
   // The number of owner lines in the record: accept answers the index of the line that it appended.
   let accepted = 0;
@@ -16,10 +15,6 @@ function room(overrides: Partial<OperationDeps> = {}) {
       group = next;
     },
     groupDefined: async (id) => id === "g1" || id === "g2",
-    folded: () => folded,
-    setFolded: (next) => {
-      folded = next;
-    },
     changed: () => void log.push("changed"),
     summon: () => void log.push("summon"),
     accept: (text) => (log.push(`accept ${text}`), (accepted += 1) - 1),
@@ -31,7 +26,7 @@ function room(overrides: Partial<OperationDeps> = {}) {
     mood: () => "",
     ...overrides,
   };
-  return { log, group: () => group, folded: () => folded, commands: createRoomOperations(deps) };
+  return { log, group: () => group, commands: createRoomOperations(deps) };
 }
 
 describe("group.set (docs/spec/room.md#group)", () => {
@@ -66,15 +61,9 @@ describe("member.end (C155, docs/spec/room.md#worktrees)", () => {
 });
 
 describe("members.fold", () => {
-  it("folds and unfolds the member grid and redraws, and refuses a value that is not a boolean", async () => {
-    const r = room();
-    expect(await r.commands[`${P}.members.fold`]({ folded: true })).toEqual({ folded: true });
-    expect(r.folded()).toBe(true);
-    expect(await r.commands[`${P}.members.fold`]({ folded: true })).toEqual({ folded: true });
-    expect(r.log).toEqual(["changed"]);
-    await expect(r.commands[`${P}.members.fold`]({ folded: "yes" })).rejects.toThrow('folded must be true or false, got "yes"');
-    expect(await r.commands[`${P}.members.fold`]({ folded: false })).toEqual({ folded: false });
-    expect(r.folded()).toBe(false);
+  // C230: the member section is a card sidebar section without a fold, so the command is gone.
+  it("is no command of the room", () => {
+    expect(Object.keys(room().commands)).not.toContain(`${P}.members.fold`);
   });
 });
 

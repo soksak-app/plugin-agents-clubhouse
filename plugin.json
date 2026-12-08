@@ -13,6 +13,18 @@
     },
     "unload": { "format": 4, "maxBytes": 1048576 }
   },
+  "sections": [
+    {
+      "id": "soksak-plugin-agents-clubhouse.members",
+      "name": "멤버",
+      "composition": { "kind": "view", "page": "ui/members.html" },
+      "height": "fill"
+    }
+  ],
+  "sidebars": {
+    "sets": [{ "id": "room", "title": "방", "sections": ["soksak-plugin-agents-clubhouse.members"], "layout": "list" }],
+    "card": { "right": "room" }
+  },
   "preview": {
     "ink": "--fg"
   },
@@ -182,6 +194,31 @@
         }
       },
       {
+        "name": "soksak-plugin-agents-clubhouse.members",
+        "description": "The rows of the member section of the room card, in the order of the group: for each member its id, name, state (work while the room waits for its answer, wait while its program asks a question, idle while its session is open, none without one), the Badge {text, tone, title?} of a problem of the check, a question, the leader or the work, or null, shown (whether a tab shows its session) and the title of the row. {members: []} while the room has no member.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "members": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string" },
+                  "name": { "type": "string" },
+                  "state": { "type": "string", "enum": ["work", "wait", "idle", "none"] },
+                  "badge": { "type": ["object", "null"] },
+                  "shown": { "type": "boolean" },
+                  "title": { "type": "string" }
+                },
+                "required": ["id", "name", "state", "badge", "shown", "title"]
+              }
+            }
+          },
+          "required": ["members"]
+        }
+      },
+      {
         "name": "soksak-plugin-agents-clubhouse.view",
         "description": "The follow mode of the conversation view: following while the view is at the bottom and follows new entries, and unseen, the number (0 or more) of entries below the viewport that have not been visible since the person scrolled up; stopEnabled, whether the stop button is enabled, which it is only while a relay runs or a kept token is open.",
         "schema": {
@@ -300,20 +337,6 @@
         }
       },
       {
-        "name": "soksak-plugin-agents-clubhouse.members.fold",
-        "description": "Fold the member section beside the conversation to its head, or unfold it; the fold is kept in the tab state of the room.",
-        "params": {
-          "type": "object",
-          "properties": { "folded": { "type": "boolean" } },
-          "required": ["folded"]
-        },
-        "result": {
-          "type": "object",
-          "properties": { "folded": { "type": "boolean" } },
-          "required": ["folded"]
-        }
-      },
-      {
         "name": "soksak-plugin-agents-clubhouse.message.send",
         "description": "Relay a message to the members that it mentions and to the leader of the group at the same time, or to the leader alone without a mention, put the emoji of the mood before the text (the param mood, else the setting mood of the room; an empty mood sends the text alone), and let the members that replies mention take further turns until no member has a waiting line or the conversation is stopped. Answer with the entry of the owner line in the status soksak-plugin-agents-clubhouse.conversation once core accepted a submit of the relay, or when the relay ends without one, while the conversation goes on; read the replies, the waits and the end of the conversation from that status. A send during a relay adds the owner line to it and answers at once.",
         "params": {
@@ -428,16 +451,12 @@
       },
       {
         "name": "soksak-plugin-agents-clubhouse.member",
-        "description": "Member row of the member section beside the conversation: the dot of the state, the name and a Badge of the leader, the work, a question or a problem of the check; a press runs member.show, which shows the terminal of the member, and the row is disabled while no tab shows its session",
+        "description": "Member row of the member section, the card sidebar section of the room card (a surface of the section, not of the room tab): the dot of the state, the name and a Badge of the leader, the work, a question or a problem of the check; a press runs member.show on the room tab that the section follows, which shows the terminal of the member, and the row is disabled while no tab shows its session",
         "many": true
       },
       {
         "name": "soksak-plugin-agents-clubhouse.group",
         "description": "Group select at the left of the head of the conversation: shows the name of the assigned group, lists the groups of the agents plugin by name and runs group.set with the chosen group"
-      },
-      {
-        "name": "soksak-plugin-agents-clubhouse.fold",
-        "description": "Head of the member section: it runs members.fold with the toggled fold"
       },
       {
         "name": "soksak-plugin-agents-clubhouse.question",

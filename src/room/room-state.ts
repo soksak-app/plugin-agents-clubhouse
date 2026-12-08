@@ -1,8 +1,8 @@
 // The state of a room tab (docs/spec/room.md#restart). The room writes it through the tab state of its view (core
 // docs/spec/plugins.md#memory-saver, `surface.unload`), which core stores per tab and gives back after a restart, so the room shows
 // the same group and conversation without input. The reader accepts only this form and names what it found otherwise; it also reads the
-// `mode` of a state written by 0.0.36 or earlier and the `turns` of a state written by 0.0.36 or earlier, and ignores them
-// (docs/spec/room.md#restart).
+// `mode` and the `turns` of a state written by 0.0.36 or earlier and the `folded` of a state written before the member section moved to
+// the card sidebar (C230), and ignores them (docs/spec/room.md#restart).
 import type { MemberWorktree } from "./protocol";
 import type { ConversationRecord } from "./resume";
 import { LINE_STATES, type SessionCursor } from "./harvest";
@@ -10,8 +10,6 @@ import { LINE_STATES, type SessionCursor } from "./harvest";
 export interface RoomState {
   // The identifier of the assigned group of the agents plugin, or null without one (docs/spec/room.md#group).
   group: string | null;
-  // Whether the member grid of the header is folded to its first two rows (docs/spec/room.md#header).
-  folded: boolean;
   // The conversation as the room shows it: the owner or the member identifier, and the text.
   conversation: { speaker: string; text: string; at: number | null; elapsedMs: number | null; index: string | null }[];
   // The member sessions that this room opened; a tab of one of them whose session has ended is a tab of the room to close.
@@ -67,7 +65,7 @@ export function parseRoomState(value: unknown): RoomState | null {
   const group = state.group;
   if (!(group === null || isText(group))) throw new Error(`room tab state: group must be a group identifier or null, got ${JSON.stringify(group)}`);
   if ("mode" in state && !EARLIER_MODES.includes(state.mode as string)) throw new Error(`room tab state: mode must be turn or simul, got ${JSON.stringify(state.mode)}`);
-  if (typeof state.folded !== "boolean") throw new Error(`room tab state: folded must be true or false, got ${JSON.stringify(state.folded)}`);
+  if ("folded" in state && typeof state.folded !== "boolean") throw new Error(`room tab state: folded must be true or false, got ${JSON.stringify(state.folded)}`);
   const conversation = state.conversation;
   const timeOrNull = (value: unknown): boolean => value === null || (typeof value === "number" && Number.isFinite(value) && value >= 0);
   if (
@@ -168,7 +166,6 @@ export function parseRoomState(value: unknown): RoomState | null {
   }
   return {
     group,
-    folded: state.folded,
     conversation: conversation.map((entry) => ({ speaker: entry.speaker, text: entry.text, at: entry.at, elapsedMs: entry.elapsedMs, index: entry.index })),
     sessions: [...(state.sessions as string[])],
     protocolSessions: [...(state.protocolSessions as string[])],

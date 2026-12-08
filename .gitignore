@@ -9,4 +9,5 @@ node_modules/
 secret/
 dist/
 ui/clubhouse.js
+ui/members.js
 bin/first-start.mjs

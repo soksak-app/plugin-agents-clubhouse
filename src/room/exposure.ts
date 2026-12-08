@@ -36,6 +36,10 @@ export interface ExposesManifest {
   };
 }
 
+// The elements that the page of the member section registers on its section surface (C230, src/members.ts, docs/spec/room.md#member-section):
+// plugin.json declares them, and the room page has no handler for them.
+export const SECTION_ELEMENTS: readonly string[] = ["soksak-plugin-agents-clubhouse.member"];
+
 // Each declared name has one handler, and each handler names a declared entry. The check runs before any registration, so a
 // refused set registers nothing.
 function checkHandlers(kind: string, declared: string[], handlers: Record<string, unknown>): void {
@@ -54,7 +58,10 @@ export async function registerExposure(
   handlers: RoomHandlers,
 ): Promise<void> {
   const commandNames = manifest.exposes.commands.map((c) => c.name);
-  const elementNames = manifest.exposes.element.map((e) => e.name);
+  for (const name of Object.keys(handlers.elements)) {
+    if (SECTION_ELEMENTS.includes(name)) throw new Error(`element ${name} is registered by the member section, not by the room`);
+  }
+  const elementNames = manifest.exposes.element.map((e) => e.name).filter((name) => !SECTION_ELEMENTS.includes(name));
   const statusNames = manifest.exposes.status.map((s) => s.name);
   checkHandlers("command", commandNames, handlers.commands);
   checkHandlers("element", elementNames, handlers.elements);

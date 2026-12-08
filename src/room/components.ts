@@ -1,6 +1,6 @@
 // The components of the room view (C205, docs/spec/room.md#header and #conversation-view). The view draws with the component kit of core
 // (`@soksak/plugin-api/ui`: Badge, Chip, Button, Section and its stylesheet on the theme tokens of the view); the two parts that the kit
-// has not, a Bubble of the conversation and a MemberRow of the member section, are the components of this module, drawn from kit parts and
+// has not, a Bubble of the conversation and a MemberRow of the member section of the room card (C230, src/members.ts), are the components of this module, drawn from kit parts and
 // the rules of ROOM_CSS on the same theme tokens. Their shapes follow the room design v19 (artifact JgfNgdFVvFsUfem1dG6cr3, board
 // `Room — 컴포넌트`).
 import type { Kit } from "@soksak/plugin-api/ui";
@@ -19,8 +19,6 @@ export const ROOM_CSS = `
 .ch-status[hidden]{display:none}
 .ch-composer{border-top:1px solid var(--rule);padding:8px 10px;display:flex;gap:6px;align-items:flex-end;flex:0 0 auto;position:relative}
 .ch-composer textarea{flex:1;min-width:0;resize:none;max-height:120px}
-.ch-members{width:196px;flex:0 0 auto;border-left:1px solid var(--rule);padding:8px;box-sizing:border-box;background:var(--bg);overflow-y:auto;min-height:0}
-.ch-members .set-box{display:flex;flex-direction:column;gap:2px;padding:2px}
 .ch-bub{max-width:80%;display:flex;flex-direction:column;align-self:flex-start;min-width:0}
 .ch-bub.me{align-self:flex-end;align-items:flex-end}
 .ch-who{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-bottom:3px;padding:0 2px}

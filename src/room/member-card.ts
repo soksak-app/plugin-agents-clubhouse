@@ -1,5 +1,7 @@
-// The state of a member row of the member section (C205, docs/spec/room.md#header). The view draws the rows from these values.
-import type { RowState } from "./components";
+// The rows of the member section (C205, C230, docs/spec/room.md#header and #member-section). The room publishes them in the status members,
+// and the member section of the room card draws one MemberRow per row.
+import { t } from "../i18n";
+import type { MemberRowProps, RowState } from "./components";
 
 // The state of a member: none without an open session, wait while its program asks a question, work while the room waits for its
 // answer, and idle otherwise. The row shows nothing of the login of an account (docs/spec/room.md#header).
@@ -7,4 +9,33 @@ export function memberRowState(open: boolean, waited: boolean, asking: boolean):
   if (!open) return "none";
   if (asking) return "wait";
   return waited ? "work" : "idle";
+}
+
+// What the room knows of its members: whether a session is open, the members whose answer it waits for and whose program asks, the
+// problem of the last check, the progress of the open report and whether a tab shows the session.
+export interface RowFacts {
+  open: (id: string) => boolean;
+  waited: ReadonlySet<string>;
+  asking: ReadonlySet<string>;
+  problemOf: (id: string) => string | null;
+  progress: ReadonlyMap<string, string>;
+  shown: (id: string) => boolean;
+}
+
+const WORDS = { work: "stateWorking", wait: "stateAsks", idle: "stateIdle", none: "stateNone" } as const;
+
+// The row of each member in the order of the group. Its Badge is the problem of the last check (docs/spec/room.md#check), else the
+// question of its program, else the leader, else the work with the progress of its open report (C204).
+export function memberRows(members: readonly { id: string; name: string; leader: boolean }[], facts: RowFacts, lang: "en" | "ko"): MemberRowProps[] {
+  return members.map((entry) => {
+    const state = memberRowState(facts.open(entry.id), facts.waited.has(entry.id), facts.asking.has(entry.id));
+    const problem = facts.problemOf(entry.id);
+    const badge: MemberRowProps["badge"] =
+      problem !== null ? { text: t("stateProblem", lang), tone: "err", title: problem }
+      : state === "wait" ? { text: t("stateAsks", lang), tone: "warn" }
+      : entry.leader ? { text: t("leader", lang), tone: state === "work" ? "acc" : "neutral" }
+      : state === "work" ? { text: facts.progress.get(entry.id) ?? t("stateWorking", lang), tone: "acc" }
+      : null;
+    return { id: entry.id, name: entry.name, state, badge, shown: facts.shown(entry.id), title: `${entry.name} · ${problem ?? t(WORDS[state], lang)}` };
+  });
 }
