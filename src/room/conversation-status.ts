@@ -87,6 +87,8 @@ export interface ConversationStatus {
   subscribe(listener: (value: ConversationValue) => void): () => void;
   changed(): void;
   waiting: BeginWaiting;
+  // The number of values built since the start (C248, docs/spec/room.md#memory-status).
+  reads(): number;
 }
 
 function programOf(sessions: { session?: unknown }[], session: string): WaitingMember["program"] {
@@ -106,7 +108,9 @@ export function createConversationStatus(
 ): ConversationStatus {
   const listeners = new Set<(value: ConversationValue) => void>();
   const waits = new Set<{ member: string; session: string; step: WaitingStep }>();
+  let reads = 0;
   const read = (): ConversationValue => {
+    reads += 1;
     const value = sessions();
     if (!Array.isArray(value)) throw new Error("core.sessions is not a list");
     const receivers = received();
@@ -130,6 +134,7 @@ export function createConversationStatus(
       return () => void listeners.delete(listener);
     },
     changed,
+    reads: () => reads,
     waiting(member, step) {
       const wait = { member: member.id, session: member.session, step };
       waits.add(wait);

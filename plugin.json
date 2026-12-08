@@ -201,6 +201,22 @@
         }
       },
       {
+        "name": "soksak-plugin-agents-clubhouse.memory",
+        "description": "What the room keeps in memory and how often it builds and draws the conversation: lines and chars of the record lines, sessions and indexes of the addressed lists, reads the values of the conversation status built since the start, draws the draws of the conversation view since the start.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "lines": { "type": "integer" },
+            "chars": { "type": "integer" },
+            "sessions": { "type": "integer" },
+            "indexes": { "type": "integer" },
+            "reads": { "type": "integer" },
+            "draws": { "type": "integer" }
+          },
+          "required": ["lines", "chars", "sessions", "indexes", "reads", "draws"]
+        }
+      },
+      {
         "name": "soksak-plugin-agents-clubhouse.members",
         "description": "The rows of the member section of the room card, in the order of the group: for each member its id, name, state (work while the room waits for its answer, wait while its program asks a question, idle while its session is open, none without one), the Badge {text, tone, title?} of a problem of the check, a question, the leader or the work, or null, shown (whether a tab shows its session) and the title of the row. {members: []} while the room has no member.",
         "schema": {

@@ -74,6 +74,19 @@ export interface RoomRecord {
   markDelivered(session: string, count: number): void;
   // Removes the line at `index` when it is the last line of the record and no session has been sent it. Returns whether it removed the line.
   withdrawLast(index: number): boolean;
+  // The addressed list of `session` as the record keeps it, without a copy; [] for a session without one, which it does not make.
+  addressedOf(session: string): readonly number[];
+  // Forgets the addressed list, the sent and the delivered position of a session that ended (C251, docs/spec/room.md#restart).
+  forget(session: string): void;
+  // What the record keeps (C248, docs/spec/room.md#memory-status): its lines, their characters, the addressed lists and their indexes.
+  memory(): RecordMemory;
+}
+
+export interface RecordMemory {
+  lines: number;
+  chars: number;
+  sessions: number;
+  indexes: number;
 }
 
 // The members that received each record line, by line index (C198, docs/spec/room.md#conversation-view): a member received a line when the
@@ -148,6 +161,8 @@ export function createRoomRecord(
     }
   };
   const appended = new Set<() => void>();
+  // The characters of the texts of the lines, kept with each append and withdraw.
+  let chars = lines.reduce((sum, line) => sum + line.text.length, 0);
   const unsent = (session: string, self: string): number[] =>
     listOf(session).slice(sentCounts.get(session) ?? 0).filter((index) => lines[index].speaker !== self);
   return {
@@ -165,6 +180,7 @@ export function createRoomRecord(
     append(speaker, text, answer) {
       const line = { speaker, text, at: now(), elapsedMs: answer?.elapsedMs ?? null, index: answer?.index ?? null };
       lines.push(line);
+      chars += text.length;
       for (const list of lists.values()) list.push(lines.length - 1);
       changed();
       for (const listener of [...appended]) listener();
@@ -211,10 +227,17 @@ export function createRoomRecord(
         if (list.at(-1) === index && (sentCounts.get(session) ?? 0) >= list.length) throw new Error(`record line ${index} was delivered to session ${session}`);
       }
       for (const list of lists.values()) if (list.at(-1) === index) list.pop();
-      lines.pop();
+      chars -= lines.pop()!.text.length;
       changed();
       return true;
     },
+    addressedOf: (session) => lists.get(session) ?? [],
+    forget(session) {
+      const had = lists.delete(session);
+      const counted = counts.delete(session);
+      if (sentCounts.delete(session) || had || counted) changed();
+    },
+    memory: () => ({ lines: lines.length, chars, sessions: lists.size, indexes: [...lists.values()].reduce((sum, list) => sum + list.length, 0) }),
   };
 }
 

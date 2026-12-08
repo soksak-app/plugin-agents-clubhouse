@@ -171,3 +171,29 @@ describe("addressed views (docs/spec/room.md#addressed-views)", () => {
   });
 });
 
+
+// C248 (docs/spec/room.md#memory-status): the record states what it keeps, so a measure reads it without counting the page.
+describe("the kept amount of the record (C248)", () => {
+  it("counts the lines, their characters, the addressed lists and their indexes, and follows append, withdraw and forget", () => {
+    const record = createRoomRecord([{ speaker: "owner", text: "abc", at: null, elapsedMs: null, index: null }], {}, nameOf, () => {});
+    expect(record.memory()).toEqual({ lines: 1, chars: 3, sessions: 0, indexes: 0 });
+    record.length("s-a");
+    record.length("s-b");
+    record.append("a", "hello");
+    expect(record.memory()).toEqual({ lines: 2, chars: 8, sessions: 2, indexes: 4 });
+    expect(record.withdrawLast(1)).toBe(true);
+    expect(record.memory()).toEqual({ lines: 1, chars: 3, sessions: 2, indexes: 2 });
+    record.markSent("s-a", 1);
+    record.markDelivered("s-a", 1);
+    record.forget("s-a");
+    expect(record.memory()).toEqual({ lines: 1, chars: 3, sessions: 1, indexes: 1 });
+    expect({ sent: record.sent(), delivered: record.delivered(), addressed: record.addressed() }).toEqual({ sent: {}, delivered: {}, addressed: { "s-b": [0] } });
+  });
+
+  it("reads the addressed list of a session without a copy and without making one", () => {
+    const record = createRoomRecord([{ speaker: "owner", text: "abc", at: null, elapsedMs: null, index: null }], {}, nameOf, () => {}, {}, () => 0, { "s-a": [0] });
+    expect(record.addressedOf("s-a")).toBe(record.addressedOf("s-a"));
+    expect(record.addressedOf("s-b")).toEqual([]);
+    expect(record.memory().sessions).toBe(1);
+  });
+});

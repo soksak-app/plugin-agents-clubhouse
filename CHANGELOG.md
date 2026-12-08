@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C248: The status `soksak-plugin-agents-clubhouse.memory` shows the kept record lines and characters, the addressed lists, and the builds and draws of the conversation.
 - C247: A read of the items of a member writes the tab state only when it changed the reading state, so the row changes of a working agent no longer serialize and send the whole state each time.
 - C246: A kept group card still named `Room` takes the name of the assigned group with `core.group.rename`; another name stays.
 - C245: A new group card of the room is named after the assigned group, cut to the 40 characters that core takes, and `Room` without one.

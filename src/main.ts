@@ -915,6 +915,16 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   const memberName = (speaker: string): string => {
     return members.find((one) => one.id === speaker)?.name || speaker;
   };
+  // The draws of the conversation since the start, and the subscribers of the status memory, which publishes after each draw and each
+  // forget of a session (C248, docs/spec/room.md#memory-status).
+  let draws = 0;
+  const memoryListeners = new Set<(value: unknown) => void>();
+  const memoryValue = () => ({ ...record.memory(), reads: conversationStatus.reads(), draws });
+  const publishMemory = (): void => {
+    if (memoryListeners.size === 0) return;
+    const value = memoryValue();
+    for (const listener of [...memoryListeners]) listener(value);
+  };
   // Below the entries the page shows one line per member whose turn the room waits for (docs/spec/room.md#conversation-status).
   const showConversation = (): void => {
     let value;
@@ -1059,6 +1069,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     }
     drawnEntries = value.entries.length;
     follow.added(added);
+    draws += 1;
+    publishMemory();
   };
   redrawConversation = showConversation;
   const indexed = (row: HTMLElement, index: number): HTMLElement => {
@@ -1479,6 +1491,14 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       [`${EXPOSE}.conversation`]: {
         read: () => conversationStatus.read(),
         subscribe: (listener) => conversationStatus.subscribe(listener),
+      },
+      // What the room keeps in memory and how often it builds and draws the conversation (C248, docs/spec/room.md#memory-status).
+      [`${EXPOSE}.memory`]: {
+        read: () => memoryValue(),
+        subscribe: (listener) => {
+          memoryListeners.add(listener);
+          return () => void memoryListeners.delete(listener);
+        },
       },
       // The rows of the member section of the room card (C230, docs/spec/room.md#member-section).
       [`${EXPOSE}.members`]: {
