@@ -103,6 +103,26 @@ function insideGit(directory: string): boolean {
   }
 }
 
+function hasCommit(root: string, branch: string): boolean {
+  try {
+    git(root, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}^{commit}`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// The first commit of a repository whose integration branch has none, as `git init` leaves it (C237). Without a commit `git worktree
+// add` starts the first member on an orphan branch and refuses the next with `fatal: invalid reference: HEAD`, and orphan branches
+// share no history to merge. The commit holds the empty tree and is written with plumbing, so the index and the files of the person
+// stay as they are; update-ref with the empty old value refuses to replace a branch that another program started meanwhile.
+const START_HISTORY = "chore: Start the history of the repository";
+function startHistory(root: string, branch: string): void {
+  const tree = git(root, ["hash-object", "-t", "tree", "/dev/null"]);
+  const commit = git(root, ["commit-tree", tree, "-m", START_HISTORY]);
+  git(root, ["update-ref", "-m", START_HISTORY, `refs/heads/${branch}`, commit, ""]);
+}
+
 function addWorktree(home: string, folder: string, room: string, member: string): Record<string, unknown> {
   if (!insideGit(folder)) return { worktree: null };
   const root = repositoryRoot(folder);
@@ -114,6 +134,7 @@ function addWorktree(home: string, folder: string, room: string, member: string)
   } catch {
     throw new Error(`the main checkout ${root} is on no branch`);
   }
+  if (!hasCommit(root, integration)) startHistory(root, integration);
   git(root, ["worktree", "prune"]);
   const listed = git(root, ["worktree", "list", "--porcelain"]).split("\n\n").some((entry) => entry.split("\n").includes(`worktree ${path}`) && entry.split("\n").includes(`branch refs/heads/${branch}`));
   if (!listed) {

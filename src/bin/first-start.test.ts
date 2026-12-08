@@ -14,7 +14,7 @@ afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 
-function setup() {
+function setup({ commit = true }: { commit?: boolean } = {}) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), "first-start-")));
   folders.push(base);
   const home = join(base, "home");
@@ -25,7 +25,7 @@ function setup() {
   git("init", "-q", "-b", "main");
   git("config", "user.name", "t");
   git("config", "user.email", "t@t");
-  git("commit", "-q", "--allow-empty", "-m", "init");
+  if (commit) git("commit", "-q", "--allow-empty", "-m", "init");
   writeFileSync(join(home, ".claude.json"), JSON.stringify({ numStartups: 3, projects: { "/other": { hasTrustDialogAccepted: true } } }));
   return { home, repo, git };
 }
@@ -111,6 +111,26 @@ describe("first-start worktree and remove", () => {
     git("checkout", "-q", "--detach");
     await expect(run(["worktree", repo, "tab-1", "dev-1"], home, {})).rejects.toThrow(`the main checkout ${repo} is on no branch`);
     await expect(run(["worktree", repo, "tab-1", "../x"], home, {})).rejects.toThrow("member must match");
+  });
+
+  // C237: a repository whose integration branch has no commit yet, as `git init` leaves it. `git worktree add` needs a commit to start
+  // the branch of the room from and failed with `fatal: invalid reference: HEAD` (proof rd3).
+  it("starts the history of a repository without a commit with one empty commit, without touching the index or the files (C237)", async () => {
+    const { home, repo, git } = setup({ commit: false });
+    writeFileSync(join(repo, "staged.txt"), "staged\n");
+    writeFileSync(join(repo, "loose.txt"), "loose\n");
+    git("add", "staged.txt");
+    const worktree = worktreeOf(home, repo);
+    expect(await run(["worktree", repo, "tab-1", "dev-1"], home, {})).toEqual({ root: repo, worktree, branch, integration: "main" });
+    expect(git("log", "--format=%s", "main")).toBe("chore: Start the history of the repository");
+    expect(git("rev-parse", "main^{tree}")).toBe(git("hash-object", "-t", "tree", "/dev/null"));
+    expect(git("rev-parse", branch)).toBe(git("rev-parse", "main"));
+    // The person's staged and untracked files stay as they were.
+    expect(git("status", "--porcelain")).toBe("A  staged.txt\n?? loose.txt");
+    // A second member starts from the same commit, so the merge order of the worktree line joins both branches.
+    expect(await run(["worktree", repo, "tab-1", "dev-2"], home, {})).toMatchObject({ branch: "clubhouse/tab-1/dev-2" });
+    expect(git("rev-parse", "clubhouse/tab-1/dev-2")).toBe(git("rev-parse", "main"));
+    expect(git("rev-list", "--count", "main")).toBe("1");
   });
 
   it("has no remove command, because the leader cleans up a member through the conversation (C155)", async () => {
