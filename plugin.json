@@ -95,7 +95,7 @@
       },
       {
         "name": "soksak-plugin-agents-clubhouse.conversation",
-        "description": "The conversation that the room shows: the entries of the room record in record order, speaker being owner, the identifier of a member, or clubhouse for a line of the room, and each member whose turn the room waits for, with its step (protocol until the protocol turn ends, turn while a turn line waits for a blocked session, answer until the answer arrives) and the program state of its session in core.sessions (null while core reports none, ended when core.sessions no longer lists it), and the session of each member with its sent and delivered numbers and the record lines that it has not received; each entry carries the sections of its answer, one per addressee, or [] without them, and receivedBy, the identifiers of the members that received it, in group order, the record length and the number of record lines that its next turn line carries. questions lists, for each waiting member whose program is blocked, the rows of the screen of its session that the room read when the program reported blocked, so the page shows the question and its answer button.",
+        "description": "The conversation that the room shows: the entries of the room record in record order, speaker being owner, the identifier of a member, or clubhouse for a line of the room, and each member whose turn the room waits for, with its step (protocol until the protocol turn ends, turn while a line waits for a blocked session, answer from the first line of a turn until that turn ends) and the program state of its session in core.sessions (null while core reports none, ended when core.sessions no longer lists it), and the session of each member with its sent and delivered numbers, the record lines that it has not received and noReply, what ended its last turn without a reply, or null; each entry carries the sections of its answer, one per addressee, or [] without them, and receivedBy, the identifiers of the members that received it, in group order, the record length and the number of record lines that its next turn line carries. questions lists, for each waiting member whose program is blocked, the rows of the screen of its session that the room read when the program reported blocked, so the page shows the question and its answer button.",
         "schema": {
           "type": "object",
           "properties": {
@@ -147,9 +147,10 @@
                   "sent": { "type": "integer" },
                   "delivered": { "type": "integer" },
                   "length": { "type": "integer" },
-                  "unreceived": { "type": "integer" }
+                  "unreceived": { "type": "integer" },
+                  "noReply": { "type": ["string", "null"] }
                 },
-                "required": ["member", "name", "role", "session", "sent", "delivered", "length", "unreceived"]
+                "required": ["member", "name", "role", "session", "sent", "delivered", "length", "unreceived", "noReply"]
               }
             },
             "questions": {
@@ -303,7 +304,7 @@
       },
       {
         "name": "soksak-plugin-agents-clubhouse.message.send",
-        "description": "Relay a message to the members that it mentions and to the leader of the group at the same time, or to the leader alone without a mention, put the emoji of an optional mood before the text, refuse it when one of them has no open session, let the members that answers mention take further turns until the conversation settles, waits for the owner or is stopped, and answer after the whole conversation with the answer of each member in the order of arrival.",
+        "description": "Relay a message to the members that it mentions and to the leader of the group at the same time, or to the leader alone without a mention, put the emoji of an optional mood before the text, refuse it when one of them has no open session, let the members that replies mention take further turns until no member has a waiting line or the conversation is stopped, and answer after the whole conversation with the reply of each member in the order of arrival.",
         "params": {
           "type": "object",
           "properties": {
@@ -339,7 +340,7 @@
       },
       {
         "name": "soksak-plugin-agents-clubhouse.conversation.stop",
-        "description": "End the conversation of the message that the room relays: no further turn starts and a turn that waits for its answer ends without it; also end the wait of each token kept from before a restart. Refused when no message is relayed and no kept token is open. A second call changes nothing.",
+        "description": "End the conversation of the message that the room relays: no further line is typed and the waiting lines of the members end without a reply; also end the wait of each line typed before a restart. Refused when no message is relayed and no line typed before a restart waits. A second call changes nothing.",
         "params": { "type": "object", "properties": {} },
         "result": {
           "type": "object",
@@ -355,39 +356,6 @@
           "type": "object",
           "properties": { "following": { "type": "boolean" }, "unseen": { "type": "integer" } },
           "required": ["following", "unseen"]
-        }
-      },
-      {
-        "name": "soksak-plugin-agents-clubhouse.answer",
-        "description": "Deliver the answer of a member for the turn whose token its relayed line carries as [@clubhouse] turn <token>, with status continue while an open question, a disagreement or work remains, or settled when its part is done and verified, and index, one short sentence of its main point; run it with the surface of the room. Each token takes one answer while its turn is open. Answers the turn and next, the sentence that tells the member to end its turn without terminal text.",
-        "params": {
-          "type": "object",
-          "properties": {
-            "turn": { "type": "string" },
-            "text": { "type": "string" },
-            "status": { "type": "string", "enum": ["continue", "settled"] },
-            "index": { "type": "string" }
-          },
-          "required": ["turn", "text", "status", "index"]
-        },
-        "result": {
-          "type": "object",
-          "properties": { "turn": { "type": "string" }, "next": { "type": "string" } },
-          "required": ["turn", "next"]
-        }
-      },
-      {
-        "name": "soksak-plugin-agents-clubhouse.read",
-        "description": "End the open turn whose token its relayed line carries without an answer, when the member has nothing to add; run it with the surface of the room. The room appends no record line, counts the lines of the turn as received, and keeps the last status of the member. Each token takes one answer or one read while its turn is open. Answers the turn and next, the sentence that tells the member to end its turn without terminal text.",
-        "params": {
-          "type": "object",
-          "properties": { "turn": { "type": "string" } },
-          "required": ["turn"]
-        },
-        "result": {
-          "type": "object",
-          "properties": { "turn": { "type": "string" }, "next": { "type": "string" } },
-          "required": ["turn", "next"]
         }
       },
       {

@@ -1,8 +1,8 @@
 // The state of a room tab (docs/spec/room.md#restart). The room writes it through the tab state of its view (core
 // docs/spec/plugins.md#memory-saver, `surface.unload`), which core stores per tab and gives back after a restart, so the room shows
 // the same group and conversation without input. The reader accepts only this form and names what it found otherwise; it also reads the
-// `mode` of a state written by 0.0.36 or earlier and ignores it (docs/spec/room.md#restart).
-import { isIndexSentence, type OpenToken } from "./answer";
+// `mode` of a state written by 0.0.36 or earlier and the `turns` of a state written by 0.0.36 or earlier, and ignores them
+// (docs/spec/room.md#restart).
 import type { MemberWorktree } from "./protocol";
 import type { ConversationRecord } from "./resume";
 import { LINE_STATES, type SessionCursor } from "./harvest";
@@ -16,7 +16,7 @@ export interface RoomState {
   conversation: { speaker: string; text: string; at: number | null; elapsedMs: number | null; index: string | null }[];
   // The member sessions that this room opened; a tab of one of them whose session has ended is a tab of the room to close.
   sessions: string[];
-  // The sessions that received the room protocol with the answer command (docs/spec/room.md#room-protocol).
+  // The sessions that received the room protocol (docs/spec/room.md#room-protocol).
   protocolSessions: string[];
   // The addressed list of each member session: the record indexes of the lines addressed to it (docs/spec/room.md#addressed-views).
   addressed: Record<string, number[]>;
@@ -24,9 +24,6 @@ export interface RoomState {
   delivered: Record<string, number>;
   // The sent position of each member session in its addressed list, at least its delivered position (docs/spec/room.md#work-reports).
   sent: Record<string, number>;
-  // The open turn tokens, so an answer after a restart is accepted
-  // (docs/spec/room.md#restart).
-  turns: OpenToken[];
   // The worktree of each member that has one, by member identifier (docs/spec/room.md#worktrees).
   worktrees: Record<string, MemberWorktree>;
   // The conversation of each member whose session opened, by member identifier (docs/spec/room.md#conversation-resume).
@@ -58,6 +55,9 @@ const FIELDS: readonly string[] = ["group", "mode", "folded", "conversation", "s
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const isText = (value: unknown): value is string => typeof value === "string" && value !== "";
+
+// Whether the value is an index sentence of an answer of 0.0.36 or earlier: one line that is not empty after trimming.
+const isIndexSentence = (value: unknown): value is string => typeof value === "string" && value.trim() !== "" && !/[\r\n]/.test(value);
 
 export function parseRoomState(value: unknown): RoomState | null {
   if (value === null) return null;
@@ -113,20 +113,8 @@ export function parseRoomState(value: unknown): RoomState | null {
   for (const session of Object.keys(delivered as object)) {
     if (!(session in sent)) throw new Error(`room tab state: sent has no count for the delivered session ${session}`);
   }
-  const turns = state.turns;
-  if (!Array.isArray(turns)) throw new Error(`room tab state: turns must be an array of open tokens, got ${JSON.stringify(turns)}`);
-  for (const token of turns) {
-    const valid =
-      typeof token === "object" && token !== null &&
-      Object.keys(token).every((key) => ["turn", "session", "member", "count"].includes(key)) &&
-      isText(token.turn) && isText(token.session) && isText(token.member) &&
-      Number.isInteger(token.count) && token.count >= 0 && token.count <= conversation.length;
-    if (!valid) {
-      throw new Error(
-        `room tab state: turns must hold {turn, session, member, count from 0 to ${conversation.length}}, got ${JSON.stringify(token)}`,
-      );
-    }
-  }
+  // The open turn tokens of 0.0.36 or earlier: the answer command that took them is gone, so the reader checks their form and drops them.
+  if ("turns" in state && !Array.isArray(state.turns)) throw new Error(`room tab state: turns must be an array, got ${JSON.stringify(state.turns)}`);
   const worktrees = state.worktrees;
   if (typeof worktrees !== "object" || worktrees === null || Array.isArray(worktrees)) {
     throw new Error(`room tab state: worktrees must be an object of member identifier to worktree, got ${JSON.stringify(worktrees)}`);
@@ -187,7 +175,6 @@ export function parseRoomState(value: unknown): RoomState | null {
     addressed: Object.fromEntries(Object.entries(addressed as Record<string, number[]>).map(([session, list]) => [session, [...list]])),
     delivered: { ...(delivered as Record<string, number>) },
     sent: { ...(sent as Record<string, number>) },
-    turns: turns.map((token) => ({ turn: token.turn, session: token.session, member: token.member, count: token.count })),
     worktrees: Object.fromEntries(Object.entries(worktrees as Record<string, MemberWorktree>).map(([member, tree]) => [member, { ...tree }])),
     conversations: Object.fromEntries(Object.entries(conversations as Record<string, ConversationRecord>).map(([member, entry]) => [member, { ...entry }])),
     keys: { ...(keys as Record<string, string>) },

@@ -25,8 +25,8 @@ export interface StatusEntry extends ConversationEntry {
   receivedBy: string[];
 }
 
-// `turn` while a turn line waits for a blocked session (docs/spec/room.md#turn-end); `protocol` from the start of the protocol turn,
-// which waits for the first idle, to its end; `answer` from the submit of a turn line to its answer, its failure or the stop.
+// `turn` while a line waits for a blocked session (docs/spec/room.md#turn-end); `protocol` from the start of the protocol turn, which
+// waits for the first idle, to its end; `answer` from the first line of a turn to the end of that turn, its failure or the stop.
 export type WaitingStep = "protocol" | "turn" | "answer";
 
 export interface WaitingMember {
@@ -50,6 +50,9 @@ export interface DeliveryEntry {
   length: number;
   // The record lines from sent to the end that its member did not speak.
   unreceived: number;
+  // What ended the last turn of the member without a reply, such as `tool Write denied, system interrupt interrupted`, while no line of
+  // it waits; null otherwise (docs/spec/room.md#replies).
+  noReply: string | null;
 }
 
 // The question that the room read from the screen of a blocked member (docs/spec/room.md#questions).
@@ -69,7 +72,8 @@ export interface ConversationValue {
   questions: QuestionEntry[];
 }
 
-// The label of a wait in the view: an answer wait whose session is idle shows `idle without answer`, a display only
+// The label of a wait in the view: an answer wait whose session is idle shows `idle without answer`, a display only: the turn item of a
+// turn can follow the idle state
 // (docs/spec/room.md#conversation-status).
 export function waitLabel(wait: WaitingMember): string {
   return wait.step === "answer" && wait.program === "idle" ? "idle without answer" : wait.step;

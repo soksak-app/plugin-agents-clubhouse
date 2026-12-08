@@ -24,8 +24,8 @@ export interface OperationDeps {
   relay: (text: string, stopped: () => boolean) => Promise<{ id: string; text: string }[]>;
   // Delivers an owner line that a send added during a relay (docs/spec/room.md#owner-follow-up).
   followUp: () => void;
-  // Ends the turns that wait for a blocked session or an answer, and the waits of the tokens kept from before a restart, and returns the
-  // number of kept tokens that it closed (docs/spec/room.md#commands).
+  // Ends the waits of the relay for a blocked session and drops the waiting lines of its members, ends the waits of the lines typed before
+  // a restart, and returns the number of sessions of such lines that it ended (docs/spec/room.md#commands).
   stopWaits: () => number;
   // Shows a refusal or a failed relay of message.send through the error display of the window (docs/spec/room.md#commands).
   failed: (reason: string) => void;
@@ -66,7 +66,7 @@ export function createRoomOperations(deps: OperationDeps): Record<string, (param
       }
       return { folded };
     },
-    // conversation.stop ends the relay and its waiting turns and the waits of the kept tokens; a second call changes nothing.
+    // conversation.stop ends the relay and its waiting lines and the waits of the lines typed before a restart; a second call changes nothing.
     [`${P}.conversation.stop`]: async () => {
       const waits = deps.stopWaits();
       if (!relaying && waits === 0) throw new Error("the room is relaying no message");
@@ -92,7 +92,8 @@ export function createRoomOperations(deps: OperationDeps): Record<string, (param
   }
   async function relayText(text: string): Promise<{ answers: { id: string; text: string }[] }> {
     if (relaying) {
-      // The running relay takes the owner line: a working member receives it injected, an idle member in its next turn (docs/spec/room.md#owner-follow-up).
+      // The running relay takes the owner line: a member with a waiting line receives it in its turn, and the members that the line names,
+      // the leader and each member of the relay take a turn for it (docs/spec/room.md#owner-follow-up).
       deps.accept(text);
       deps.followUp();
       return { answers: [] };

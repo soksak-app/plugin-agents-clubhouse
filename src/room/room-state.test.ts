@@ -16,7 +16,6 @@ const state: RoomState = {
   addressed: { "owned-1": [0, 1] },
   delivered: { "owned-1": 2 },
   sent: { "owned-1": 2 },
-  turns: [{ turn: "t-1", session: "owned-1", member: "harness-harness", count: 2 }],
   worktrees: { "harness-harness": { root: "/work/game", worktree: "/home/p/soksak/worktrees/game-1a2b3c4d/tab-1/harness-harness", branch: "clubhouse/tab-1/harness-harness", integration: "main" } },
   conversations: { "harness-harness": { home: "/home/p/accounts/a", folder: "/home/p/soksak/worktrees/game-1a2b3c4d/tab-1/harness-harness", id: "6f1c2b9e-1d2a-4c3b-9e8f-0a1b2c3d4e5f" } },
   harvest: { "owned-1": { generation: 0, from: 12, lines: [{ hash: "0123456789abcdef", count: 2, state: "sent" }] } },
@@ -51,14 +50,12 @@ describe("parseRoomState", () => {
     expect(() => parseRoomState({ ...state, addressed: { "owned-1": [1] } })).toThrow("room tab state: delivered owned-1 must be an integer from 0 to 1, got 2");
   });
 
-  it("refuses a state of the earlier form without the open tokens", () => {
-    const { turns: _current, ...rest } = state;
-    expect(() => parseRoomState(rest)).toThrow("room tab state: turns must be an array of open tokens, got undefined");
-  });
-
-  it("refuses an open token of the earlier form with a kind, or a count beyond the conversation", () => {
-    expect(() => parseRoomState({ ...state, turns: [{ ...state.turns[0], kind: "answer" }] })).toThrow("room tab state: turns must hold");
-    expect(() => parseRoomState({ ...state, turns: [{ ...state.turns[0], count: 3 }] })).toThrow("count from 0 to 2");
+  // C217 (docs/spec/room.md#restart): the answer command that took the open tokens is gone, so a state of 0.0.36 or earlier reads without
+  // them, and a state without them reads too.
+  it("drops the open tokens of a state of 0.0.36 or earlier, and refuses tokens that are no array", () => {
+    const earlier = { ...state, turns: [{ turn: "t-1", session: "owned-1", member: "harness-harness", count: 2 }] };
+    expect(parseRoomState(earlier)).toEqual(state);
+    expect(() => parseRoomState({ ...state, turns: {} })).toThrow("room tab state: turns must be an array, got {}");
   });
 
   it("refuses to write a state over the 1048576 bytes of surface.unload, with its size", () => {

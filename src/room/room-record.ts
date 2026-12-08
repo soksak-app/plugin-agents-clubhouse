@@ -1,8 +1,8 @@
 // The room record (docs/spec/room.md#room-record): the lines of the owner, the answers of the members and the lines of the room in the
 // order in which the room took them, and for each member session the addressed list of the lines addressed to it and its sent and
 // delivered positions in that list (docs/spec/room.md#addressed-views). Each turn line of a session carries its addressed lines from its
-// sent position to the end, and the delivered position rises only when the answer of the token of the line arrives, so every member reads
-// each line addressed to it once and in order (docs/spec/room.md#conversation-first).
+// sent position to the end, and the delivered position rises only when the agent of the session took the line (docs/spec/room.md#delivery),
+// so every member reads each line addressed to it once and in order (docs/spec/room.md#conversation-first).
 
 import { mentionedMembers, mentionsAll } from "./mention";
 
@@ -12,16 +12,16 @@ export interface RecordLine {
   text: string;
   // The time at which the room took the line, in epoch milliseconds; null for a line kept from before the room recorded times.
   at: number | null;
-  // For an answer of a member, the milliseconds from the submit of its turn line to the arrival of the answer; null otherwise.
+  // For a reply of a member, the milliseconds from the first line of its turn to the reply; null otherwise.
   elapsedMs: number | null;
-  // For an answer of a member, its index sentence (docs/spec/room.md#index-sentence); null otherwise.
+  // The index sentence of an answer that a member delivered with the answer command of 0.0.36 or earlier; null otherwise.
   index: string | null;
 }
 
-// The parts of an answer line beside its speaker and text: the time of its turn, null for an answer after a restart, and its index sentence.
+// The parts of a reply line beside its speaker and text: the time of its turn, null for a reply of a turn that the relay did not start.
 export interface AnswerLine {
   elapsedMs: number | null;
-  index: string;
+  index: null;
 }
 
 export interface PendingLines {
@@ -65,8 +65,8 @@ export interface RoomRecord {
   unsent(session: string, self: string): number[];
   // The length of the addressed list of `session`: the position up to which a turn line built now delivers.
   length(session: string): number;
-  // Raises the delivered position of the session to its sent position, at least count, at the answer of a token;
-  // a delivered position never falls.
+  // Raises the delivered position of the session to count, and its sent position with it, when the agent took a line that delivers up to
+  // count (docs/spec/room.md#delivery); a delivered position never falls.
   markDelivered(session: string, count: number): void;
   // Removes the line at `index` when it is the last line of the record and no session has been sent it. Returns whether it removed the line.
   withdrawLast(index: number): boolean;
@@ -192,12 +192,11 @@ export function createRoomRecord(
     length: (session) => listOf(session).length,
     markDelivered(session, given) {
       check("delivered", session, given);
-      const count = Math.max(given, sentCounts.get(session) ?? 0);
-      if (count > (sentCounts.get(session) ?? 0) || !sentCounts.has(session)) sentCounts.set(session, count);
+      // A line typed later can be taken first, such as a line that the queue of the CLI holds, so a lower count changes nothing.
+      if (given > (sentCounts.get(session) ?? 0) || !sentCounts.has(session)) sentCounts.set(session, Math.max(given, sentCounts.get(session) ?? 0));
       const current = counts.get(session) ?? 0;
-      if (count < current) throw new Error(`delivered ${session} cannot fall from ${current} to ${count}`);
-      if (count === current && counts.has(session)) return;
-      counts.set(session, count);
+      if (given <= current && counts.has(session)) return;
+      counts.set(session, Math.max(given, current));
       changed();
     },
     withdrawLast(index) {

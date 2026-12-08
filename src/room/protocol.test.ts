@@ -1,6 +1,5 @@
 // The room protocol (docs/spec/room.md#room-protocol): one line per session, submitted when the session first reports idle, whose turn
 // ends before any relayed message; a failure is reported and refuses the member.
-import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { agentLine, createProtocolInjector, decisionLine, keyLine, memoryLine, roomProtocolLine, worktreeLine } from "./protocol";
 import type { RelayPorts } from "./room-relay";
@@ -19,7 +18,7 @@ function fakeCore(initial: Record<string, State | null>) {
   };
   // The conversation status of the room is the tracker of the awaited members (docs/spec/room.md#conversation-status).
   const status = createConversationStatus([], value, () => []);
-  const ports: Omit<RelayPorts, "answers" | "lines" | "persisted" | "open"> = {
+  const ports: Omit<RelayPorts, "harvest" | "lines" | "open"> = {
     waiting: status.waiting,
     commands: {
       execute: async (name, params) => {
@@ -61,25 +60,22 @@ describe("roomProtocolLine", () => {
     expect(roomProtocolLine("Claude", "room-1")).toContain("A mention @<name> gives that member the next turn; mention only to get an answer.");
   });
 
-  it("states that the turn line holds every unseen record line and that only the answer ends the turn (docs/spec/room.md#conversation-first)", () => {
+  it("states that the turn line holds every unseen record line (docs/spec/room.md#conversation-first)", () => {
     const line = roomProtocolLine("Claude", "room-1");
-    expect(line).toContain("A line ending [@clubhouse] turn <token> is your turn; it holds every record line you have not seen, and only your answer ends it, one answer per token.");
+    expect(line).toContain("A line starting [@clubhouse] 네 차례야. is your turn; it holds every record line you have not seen.");
     expect(line).not.toContain("record.ack");
     expect(line).not.toContain("답하지 말고");
   });
 
-  it("states the answer command with the room surface and the turn token, the shell form first (docs/spec/room.md#answer)", () => {
-    const line = roomProtocolLine("Claude", "room-1");
-    const shell = line.indexOf("sok soksak-plugin-agents-clubhouse.answer --surface room-1 --turn <token> --status <continue|settled> --index '<sentence>' --text '<text>', each ' in it as '\\''");
-    const mcp = line.indexOf('MCP command_run {name: soksak-plugin-agents-clubhouse.answer, surface: room-1, params: {turn, status, index, text}}');
-    expect(shell).toBeGreaterThan(0);
-    expect(mcp).toBeGreaterThan(shell);
-    expect(line).toContain("This protocol line takes no answer.");
-  });
-
-  it("states the rule of the index sentence (docs/spec/room.md#index-sentence)", () => {
-    expect(roomProtocolLine("Claude", "room-1")).toContain("`--index` is one short sentence that states the main point of your answer, such as its conclusion or the fact it gives; it never restates the question or describes the act of answering.");
-    expect(roomProtocolLine("Claude", "room-1", false)).toContain("--index '<sentence>'");
+  // C217 (docs/spec/room.md#replies): the room reads the reply from the session, so the line names no answer command, no token, no
+  // status, no index sentence and no read.
+  it("states that the last text of the turn is the answer, and names no answer command, token, status, index or read", () => {
+    for (const mcp of [true, false]) {
+      const line = roomProtocolLine("Claude", "room-1", mcp);
+      expect(line).toContain("Your last text of the turn is your answer: the room reads it from your session.");
+      for (const gone of [".answer", "<token>", "--status", "settled", "--index", "read {", "MCP command_run"]) expect(line).not.toContain(gone);
+      expect(line).toContain("This protocol line takes no answer.");
+    }
   });
 
   // C126: a member ran the one-line heredoc form and its shell refused it, so the form is one that every shell runs as given.
@@ -87,14 +83,6 @@ describe("roomProtocolLine", () => {
     const line = roomProtocolLine("Claude", "room-1");
     expect(line).not.toContain("<<");
     expect(line).not.toContain("$(");
-  });
-
-  it("keeps a text with quotes, a dollar sign and line breaks unchanged in sh, bash and zsh when written by the rule of the form", () => {
-    const text = "@owner: it's done.\nCost: $5 and `x`; \"quoted\" \\ end";
-    const quoted = `'${text.replaceAll("'", "'\\''")}'`;
-    for (const shell of ["/bin/sh", "/bin/bash", "/bin/zsh"]) {
-      expect(execFileSync(shell, ["-c", `printf %s ${quoted}`], { encoding: "utf8" })).toBe(text);
-    }
   });
 });
 
@@ -330,7 +318,7 @@ describe("the work rules of the protocol (docs/spec/room.md#room-protocol)", () 
   it("states the subagent rule, the empty terminal rule without a closing word and the claim rule of every turn", () => {
     const line = roomProtocolLine("Claude", "room-1");
     expect(line).toContain("Split development work into independent parts for parallel subagents (Agent tool) and verify their results before reporting; edit a trivial single file directly.");
-    expect(line).toContain("Never write a state word (Waiting, Settled, Ready, Done, Sent, Noted); state lives in the answer status.");
+    expect(line).toContain("Never write a state word (Waiting, Settled, Ready, Done, Sent, Noted).");
     expect(line).not.toContain("one word");
     expect(line).toContain("Claim each file in the turn you write it, before writing: ");
     expect(line).toContain('claim {"key":"<key>","paths":["<path>"]}');
@@ -363,8 +351,8 @@ describe("the room commands run alone (docs/spec/room.md#room-protocol)", () => 
   it("states that each room command runs alone in the foreground and that a timed-out command is reported, not claimed as sent", () => {
     const line = roomProtocolLine("Claude", "room-1");
     expect(line).toContain("each alone in the foreground, never chained with ;, && or |.");
-    expect(line).toContain("Rerun a failed one with the same token until accepted or refused as not open; report one that times out or goes to background, never call it sent.");
-    expect(line).toContain("Run every other room command as sok soksak-plugin-agents-clubhouse.<command> --surface room-1 --params '<json>',");
+    expect(line).toContain("Rerun a failed one until accepted or refused; report one that times out or goes to background, never call it sent.");
+    expect(line).toContain("Run every room command as sok soksak-plugin-agents-clubhouse.<command> --surface room-1 --params '<json>',");
   });
 });
 
@@ -384,12 +372,6 @@ describe("soksak knowledge", () => {
   it("the protocol line tells that lines can arrive during the turn and are answered in the current answer", () => {
     for (const place of [null, { leader: null }, { leader: "Lead" }]) {
       expect(roomProtocolLine("Claude", "room-1", true, place)).toContain("Lines can arrive during your turn; answer them in your current answer.");
-    }
-  });
-  // C198 (docs/spec/room.md#room-protocol): a member with nothing to add ends its turn with read instead of an answer.
-  it("the protocol line tells the member to end a turn with read when it has nothing to add, never with an answer that only acknowledges", () => {
-    for (const place of [null, { leader: null }, { leader: "Lead" }]) {
-      expect(roomProtocolLine("Claude", "room-1", true, place)).toContain('With nothing to add, end the turn with read {"turn":"<token>"}; never answer only to acknowledge or to say no answer is needed.');
     }
   });
   it("the protocol line tells how to read an injected owner instruction", () => {
@@ -423,9 +405,9 @@ describe("the leader protocol", () => {
 
 // A room command that fails, for example while the room page reloads, returns its error to the member (C91): the member runs it again.
 describe("a failed room command", () => {
-  it("tells the member to run a failed room command again with the same token", () => {
+  it("tells the member to run a failed room command again", () => {
     const line = roomProtocolLine("Claude", "room-1");
-    expect(line).toContain("Rerun a failed one with the same token until accepted or refused as not open; report one that times out or goes to background, never call it sent.");
+    expect(line).toContain("Rerun a failed one until accepted or refused; report one that times out or goes to background, never call it sent.");
     expect(line.length).toBeLessThan(3500);
   });
 });
@@ -471,6 +453,6 @@ describe("the protocol line bound at the largest configuration", () => {
       roomProtocolLine(name, "tab-2fm4e7", mcp, { leader: null }).length,
       roomProtocolLine(`${name}-16`, "tab-2fm4e7", mcp, { leader: name }).length,
     ]);
-    expect(lengths).toEqual([[3307, 3395, 3492], [3183, 3271, 3368]]);
+    expect(lengths).toEqual([[2533, 2621, 2718], [2533, 2621, 2718]]);
   });
 });

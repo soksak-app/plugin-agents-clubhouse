@@ -26,6 +26,7 @@ import { serialRunner, summonAndArrange, type TriggerDeps } from "./room/trigger
 import { createOpenedSessions, type LaunchValues, type MemberDefinition } from "./room/summon";
 import { createTerminalPlugins } from "./room/terminal-plugins";
 import { relayMessage as relayToReceivers, type RelayPorts } from "./room/room-relay";
+import type { HarvestEvent } from "./room/harvest";
 import { createSubmitQueue } from "./room/submit-queue";
 import { createHarvester } from "./room/harvest";
 import { CLAIM_COMMAND, RELEASE_COMMAND, REPORT_COMMAND, createWorkReports, type WorkReports } from "./room/work-reports";
@@ -47,7 +48,6 @@ import { createLoginGate } from "./room/login";
 import { roomTitle } from "./room/title";
 import { measuredCardSize } from "./room/card-size";
 import { createRoomOperations, shownByRoom } from "./room/operations";
-import { ANSWER_COMMAND, READ_COMMAND, createAnswerChannel } from "./room/answer";
 
 const EXPOSE = "soksak-plugin-agents-clubhouse";
 // The plugin whose stored definitions and accounts the room reads (agents docs/spec/definitions.md, dependencies in plugin.json).
@@ -237,7 +237,6 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       addressed: record.addressed(),
       delivered: record.delivered(),
       sent: record.sent(),
-      turns: answers.tokens(),
       worktrees: Object.fromEntries(worktrees),
       conversations: Object.fromEntries(conversations),
       harvest: harvester.cursors(),
@@ -786,54 +785,79 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     persist();
   }).catch((error: unknown) => report("room restart", String((error as Error)?.message ?? error)));
 
-  // A message goes to the members that it mentions and to the leader of the group (docs/spec/room.md#receivers). Each member delivers its answer with the answer command, and the conversation shows it as text.
+  // A message goes to the members that it mentions and to the leader of the group (docs/spec/room.md#receivers). The room reads the reply of each member from its session, and the conversation shows it as text.
   let work: WorkReports | null = null;
-  // The end of the conversation-status wait of each token kept from before a restart, by token (docs/spec/room.md#restart).
-  const keptWaits = new Map<string, () => void>();
-  const keptOpen = (): boolean => keptWaits.size > 0;
-  // The answer of a token raises the delivered number of its session; an answer of a turn kept from before a restart is the answer of
-  // its member (docs/spec/room.md#restart).
-  const answers = createAnswerChannel({
-    restored: saved?.turns ?? [],
-    delivered: (session, count) => record.markDelivered(session, count),
-    restoredAnswer: (token, reply) => record.append(token.member, reply.text, { elapsedMs: null, index: reply.index }),
-    closed: (token) => {
-      work?.closed(token);
-      keptWaits.get(token.turn)?.();
-      keptWaits.delete(token.turn);
-    },
-    changed: () => {
-      persist();
-      stopState.update(busy, keptOpen());
-    },
-  });
-  // The room follows each line that it typed in the items of its member session, and the line counts as received when the agent took
-  // it (docs/spec/room.md#delivery).
+  // The room follows each line that it typed in the items of its member session: the line counts as received when the agent took it, and
+  // the turn that took it gives the reply of the member (docs/spec/room.md#delivery, docs/spec/room.md#replies).
   const harvester = createHarvester(
     {
       commands: room.commands,
       sessions: () => sessionsValue,
+      watchSessions: (listener) => {
+        sessionListeners.add(listener);
+        return () => void sessionListeners.delete(listener);
+      },
       rows: () => rowsValue,
       watchRows: (listener) => {
         rowListeners.add(listener);
         return () => void rowListeners.delete(listener);
       },
     },
-    {
-      taken: (session, count) => record.markDelivered(session, count),
-      changed: () => persist(),
-      failed: (session, reason) => report("room delivery", `session ${session}: ${reason}`),
-    },
     saved?.harvest ?? {},
+    () => {
+      persist();
+      syncKeptWaits();
+      stopState.update(busy, keptOpen());
+    },
   );
+  // The relays that follow the replies; a reply that no relay handles, such as the reply of a line typed before a restart or one that
+  // arrives after its conversation ended, is appended to the record without starting a turn (docs/spec/room.md#replies).
+  const replyHandlers = new Set<(event: HarvestEvent) => boolean | void>();
+  const sessionMember = (session: string) => roomMembers().find((member) => member.session === session);
+  harvester.on((event) => {
+    if (event.kind === "taken") record.markDelivered(event.session, event.count);
+    if (event.kind === "failed") report("room delivery", `session ${event.session}: ${event.reason}`);
+    const handled = [...replyHandlers].some((handler) => handler(event) === true);
+    const member = sessionMember(event.session);
+    if (!handled && member !== undefined) {
+      if (event.kind === "reply") record.append(member.id, event.text, { elapsedMs: null, index: null });
+      if (event.kind === "ended") report("room delivery", `member ${member.id}: ${event.reason}`);
+    }
+    if (event.kind === "no-reply") report("room reply", `member ${member?.id ?? event.session}: its turn ended without a reply: ${event.last}`);
+    // The claims of a member end with its turn (docs/spec/room.md#work-reports).
+    if (member !== undefined && event.kind !== "taken" && event.kind !== "failed" && !harvester.awaiting(event.session)) work?.ended(member.id);
+    conversationStatus.changed();
+  });
+  // The waits of the lines that no relay follows, such as the lines typed before a restart, by session: the conversation status names
+  // their members at the step answer until their turn ends or conversation.stop drops them (docs/spec/room.md#restart).
+  const keptWaits = new Map<string, () => void>();
+  const keptOpen = (): boolean => keptWaits.size > 0;
+  function syncKeptWaits(): void {
+    const waiting = new Set(busy ? [] : harvester.waiting());
+    for (const [session, end] of [...keptWaits]) {
+      if (waiting.has(session)) continue;
+      end();
+      keptWaits.delete(session);
+    }
+    for (const session of waiting) {
+      const member = sessionMember(session);
+      if (member !== undefined && !keptWaits.has(session)) keptWaits.set(session, conversationStatus.waiting({ id: member.id, session }, "answer"));
+    }
+  }
   // One submit queue per member session, so each line is built from the sent number that the previous submit left.
   const lines = createSubmitQueue(room, (session, text, count) => harvester.sent(session, text, count));
   const relayPorts: RelayPorts = {
     commands: room.commands,
-    answers,
+    harvest: {
+      awaiting: (session) => harvester.awaiting(session),
+      drop: (session) => harvester.drop(session),
+      on: (handler) => {
+        replyHandlers.add(handler);
+        return () => void replyHandlers.delete(handler);
+      },
+    },
     lines,
     surface,
-    persisted: () => lastWrite,
     sessions: () => sessionsValue,
     waiting: (member, step) => conversationStatus.waiting(member, step),
     watchSessions: (listener) => {
@@ -1035,6 +1059,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
         delivered: record.delivered()[member.session] ?? 0,
         length: record.addressed()[member.session]?.length ?? 0,
         unreceived: record.unsent(member.session, member.id).length,
+        noReply: harvester.noReply(member.session),
       };
     });
   // The questions of the blocked members by session, and the sessions whose screen the room reads (docs/spec/room.md#questions).
@@ -1095,7 +1120,6 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   showConversation();
   // The listener of core.sessions reads the conversation status, the delivery entries and the record, so it is added after them (C96).
   sessionListeners.add((value) => {
-    work?.inject();
     try {
       conversationStatus.changed();
     } catch (error) {
@@ -1112,12 +1136,11 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     },
     stopping: (listener) => stopping(listener),
   });
-  // A token kept from before a restart shows its member as waiting for the answer until the answer or conversation.stop closes it.
-  for (const token of answers.tokens()) keptWaits.set(token.turn, relayPorts.waiting({ id: token.member, session: token.session }, "answer"));
+  // A line typed before a restart shows its member as waiting for the reply until its turn ends or conversation.stop drops it.
+  syncKeptWaits();
   stopState.update(busy, keptOpen());
-  // The work reports, claims and releases of the members, and the owner follow-ups injected into the working sessions
-  // (docs/spec/room.md#work-reports, docs/spec/room.md#owner-follow-up).
-  work = createWorkReports({ memberOf: (key) => keyMember(key), lines, sessions: () => sessionsValue, report }, record, roomMembers);
+  // The work reports, claims and releases of the members (docs/spec/room.md#work-reports).
+  work = createWorkReports({ memberOf: (key) => keyMember(key) }, record);
   // The member key of a session, made when its protocol turn starts (C221).
   const keyOf = (session: string): string => {
     let key = memberKeys.get(session);
@@ -1167,10 +1190,10 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     await taughtMembers(openMembers());
   };
   // A message runs message.send from the send button and from Enter without Shift in the input (docs/spec/room.md#commands).
-  // The relay resolves with the answer of each member in the order of arrival (docs/spec/room.md#relay-rules).
+  // The relay resolves with the reply of each member in the order of arrival (docs/spec/room.md#relay-rules).
   // A relay in which core accepted no submit withdraws the line of the owner, and any other failed relay appends the failure line
   // (docs/spec/room.md#room-record).
-  // conversation.stop ends each turn that waits for a blocked session or for its answer (docs/spec/room.md#turn-end).
+  // conversation.stop ends each wait for a blocked session and drops the waiting lines of the members (docs/spec/room.md#turn-end).
   const stopListeners = new Set<() => void>();
   // The number of stops of the owner, which the open of a member compares (C151).
   let stopCount = 0;
@@ -1194,7 +1217,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       const answers = await relayToReceivers(relayPorts, group, text, record, {
         stopped, accepted, stopping, leader: leader.id, followUps,
       });
-      return answers.map((answer) => ({ id: answer.id, text: answer.text }));
+      return answers.map((reply) => ({ id: reply.id, text: reply.text }));
     });
   const operations = createRoomOperations({
     group: () => group,
@@ -1223,19 +1246,21 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       // A relay in progress keeps the tab loaded: an unload would end the page that waits for the turns.
       bridge!.calls.request("tab.keep", { reason: "busy", on: value }).catch((error: unknown) => report("tab keep", String((error as Error)?.message ?? error)));
       send.disabled = value || transport.state !== "ready";
+      syncKeptWaits();
       stopState.update(value, keptOpen());
     },
     relay: relayMessage,
-    // The injection of the owner line, and then the relay, which starts the turn of a member of the relay without an open turn for the
-    // line (docs/spec/room.md#owner-follow-up).
+    // The relay types the owner line into each member that it starts (docs/spec/room.md#owner-follow-up).
     followUp: () => {
-      work?.followUp();
       for (const listener of [...followListeners]) listener();
     },
     stopWaits: () => {
       stopCount += 1;
       for (const listener of [...stopListeners]) listener();
-      return answers.closeWaits().length;
+      // The lines that no relay follows end their wait; a relay drops its own lines at the stop.
+      const kept = busy ? [] : harvester.waiting();
+      for (const session of kept) harvester.drop(session);
+      return kept.length;
     },
     failed: (reason) => report("room relay", reason),
   });
@@ -1344,8 +1369,6 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     commands: {
       ...createRoomCommands({ state }),
       ...operations,
-      [ANSWER_COMMAND]: async (params: unknown) => answers.deliver(params),
-      [READ_COMMAND]: async (params: unknown) => answers.read(params),
       [`${EXPOSE}.login.check`]: async () => checkLogins(),
       [`${EXPOSE}.mention.insert`]: async (params: unknown) => insertMentionName(params),
       [`${EXPOSE}.question.answer`]: async (params: unknown) => {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C217: 방은 각 member turn의 답을 agents plugin을 통해 그 session에서 읽고 한 번 기록한다. `answer`와 `read` command, 그 turn token, status, index 문장은 없어진다. 답 없는 turn은 record 줄이 아니라 status `noReply`다. Relay rules만 turn을 시작하고, 어떤 member에게도 기다리는 줄이 없으면 대화가 settle한다.
 - C221: `report`, `claim`, `release`는 turn의 token 대신 protocol 줄 뒤의 key 줄이 각 session에 주는 member key `{key, …}`를 받는다. Core F1999까지의 임시 수단이다. Claim은 그 member의 turn이 닫힐 때 끝난다.
 - C206: Member에게 가는 줄은 session이 restart 전부터 남은 turn token을 가진 동안에도 바로 친다. 줄은 agents plugin에서 session의 `user` item이나 queue가 그 줄을 담을 때 받은 것으로 센다. Plugin은 `@soksak/plugin-agents` 0.0.22가 필요하다.
 - C216: decision 줄은 되돌릴 수 없거나 owner가 직접 맡겨 둔 행동(릴리스나 삭제 같은 것)의 승인만 묻고, 고르는 일이 owner만 따질 수 있는 것(시간 대 완성도 같은 것)에 달린 실제 계획 사이의 선택을 각 안의 비용과 추천 하나와 함께 허용한다.
