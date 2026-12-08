@@ -2,7 +2,7 @@
 // ends before any relayed message; a failure is reported and refuses the member.
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { agentLine, createProtocolInjector, memoryLine, roomProtocolLine, worktreeLine } from "./protocol";
+import { agentLine, createProtocolInjector, decisionLine, memoryLine, roomProtocolLine, worktreeLine } from "./protocol";
 import type { RelayPorts } from "./room-relay";
 import { createConversationStatus } from "./conversation-status";
 
@@ -121,7 +121,7 @@ describe("worktreeLine", () => {
     const core = fakeCore({ "s-1": "idle" });
     const injector = createProtocolInjector(core.ports, () => {});
     expect(await injector.ensure({ ...claude, worktree: tree })).toEqual({ ok: true });
-    expect(core.submitted.map((one) => one.text)).toEqual([roomProtocolLine("Claude", "room-1"), worktreeLine(tree)]);
+    expect(core.submitted.map((one) => one.text)).toEqual([roomProtocolLine("Claude", "room-1"), worktreeLine(tree), decisionLine(null)]);
     const plain = fakeCore({ "s-1": "idle" });
     await createProtocolInjector(plain.ports, () => {}).ensure(claude);
     for (const one of plain.submitted) expect(one.text).not.toContain("worktree");
@@ -140,7 +140,36 @@ describe("memoryLine", () => {
     const core = fakeCore({ "s-1": "idle" });
     const tree = { root: "/work/game", worktree: "/w", branch: "clubhouse/tab-1/w1", integration: "main" };
     await createProtocolInjector(core.ports, () => {}).ensure({ ...claude, worktree: tree, memory: "/work/game/.memory" });
-    expect(core.submitted.map((one) => one.text)).toEqual([roomProtocolLine("Claude", "room-1"), worktreeLine(tree), memoryLine("/work/game/.memory")]);
+    expect(core.submitted.map((one) => one.text)).toEqual([roomProtocolLine("Claude", "room-1"), worktreeLine(tree), memoryLine("/work/game/.memory"), decisionLine(null)]);
+  });
+});
+
+// C215 (docs/spec/room.md#decisions): the decision line tells every member that the room decides by discussion and asks the owner
+// only what only the owner can answer, as one plain question with a recommendation and never as a list of options.
+describe("decisionLine", () => {
+  const COMMON =
+    "[@clubhouse] decisions: the room decides by discussion: give your reasons, answer each objection and converge on one plan. Ask @owner only what only the owner can answer: their intent, a fact the room cannot find, or approval of an act that cannot be undone or that reaches outside the project, such as a release or a deletion. Ask it as one plain question with your recommendation and its reason; never offer a list of options, never mix good and bad options, and never ask the owner to approve what the room can decide.";
+
+  it("tells the leader to decide when the discussion does not converge", () => {
+    expect(decisionLine({ leader: null })).toBe(`${COMMON} You lead: when the discussion does not converge, decide and say why. This line takes no answer.`);
+  });
+
+  it("names the leader to the other members, and states no leader in a room without one", () => {
+    expect(decisionLine({ leader: "Claude" })).toBe(`${COMMON} When the discussion does not converge, @Claude decides. This line takes no answer.`);
+    expect(decisionLine(null)).toBe(`${COMMON} This line takes no answer.`);
+  });
+
+  it("is submitted last, after the protocol, worktree and memory lines", async () => {
+    const core = fakeCore({ "s-1": "idle" });
+    const tree = { root: "/work/game", worktree: "/w", branch: "clubhouse/tab-1/w1", integration: "main" };
+    const place = { leader: "Lead" };
+    await createProtocolInjector(core.ports, () => {}).ensure({ ...claude, place, worktree: tree, memory: "/work/game/.memory" });
+    expect(core.submitted.map((one) => one.text)).toEqual([
+      roomProtocolLine("Claude", "room-1", true, place),
+      worktreeLine(tree),
+      memoryLine("/work/game/.memory"),
+      decisionLine(place),
+    ]);
   });
 });
 
@@ -150,7 +179,7 @@ describe("createProtocolInjector", () => {
     const injector = createProtocolInjector(core.ports, () => {});
     const agent = { agent: "developer", file: "/roles/dev/developer.md" };
     expect(await injector.ensure({ ...claude, agent })).toEqual({ ok: true });
-    expect(core.submitted.map((one) => one.text)).toEqual([roomProtocolLine("Claude", "room-1"), agentLine("Claude", agent)]);
+    expect(core.submitted.map((one) => one.text)).toEqual([roomProtocolLine("Claude", "room-1"), agentLine("Claude", agent), decisionLine(null)]);
   });
 
   it("waits for the first idle state, submits the line once and resolves after its turn", async () => {
@@ -162,9 +191,9 @@ describe("createProtocolInjector", () => {
     expect(core.submitted).toEqual([]);
     core.set("s-1", "idle");
     expect(await Promise.all([first, second])).toEqual([{ ok: true }, { ok: true }]);
-    expect(core.submitted).toEqual([{ session: "s-1", text: roomProtocolLine("Claude", "room-1") }]);
+    expect(core.submitted).toEqual([{ session: "s-1", text: roomProtocolLine("Claude", "room-1") }, { session: "s-1", text: decisionLine(null) }]);
     await injector.ensure(claude);
-    expect(core.submitted.length).toBe(1);
+    expect(core.submitted.length).toBe(2);
     expect(reports).toEqual([]);
   });
 
@@ -186,7 +215,7 @@ describe("createProtocolInjector", () => {
     expect(await stale).toEqual({ ok: false, reason: "member reviewer: session s-1 ended before its protocol turn" });
     core.set("s-2", "idle");
     expect(await injector.ensure({ ...claude, session: "s-2" })).toEqual({ ok: true });
-    expect(core.submitted.map((entry) => entry.session)).toEqual(["s-2"]);
+    expect(core.submitted.map((entry) => entry.session)).toEqual(["s-2", "s-2"]);
     expect(reports).toEqual([]);
   });
 
@@ -254,7 +283,7 @@ describe("createProtocolInjector stop", () => {
     expect(reports).toEqual([]);
     core.set("s-1", "idle");
     expect(await injector.ensure(claude)).toEqual({ ok: true });
-    expect(core.submitted.map((one) => one.text)).toEqual([roomProtocolLine("Claude", "room-1")]);
+    expect(core.submitted.map((one) => one.text)).toEqual([roomProtocolLine("Claude", "room-1"), decisionLine(null)]);
   });
 });
 
@@ -265,7 +294,7 @@ describe("createProtocolInjector after a restart (docs/spec/room.md#restart)", (
     const injector = createProtocolInjector(core.ports, () => undefined, { taught: ["s-1"], onTaught: (session) => taught.push(session) });
     expect(await injector.ensure(claude)).toEqual({ ok: true });
     expect(await injector.ensure({ ...claude, session: "s-2" })).toEqual({ ok: true });
-    expect(core.submitted.map((entry) => entry.session)).toEqual(["s-2"]);
+    expect(core.submitted.map((entry) => entry.session)).toEqual(["s-2", "s-2"]);
     expect(taught).toEqual(["s-2"]);
   });
 });

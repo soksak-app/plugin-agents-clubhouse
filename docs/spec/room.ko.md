@@ -148,7 +148,7 @@ Room이 메시지를 전달하는 동안 owner가 보낸 메시지는 바로 own
 
 ## Leader
 
-방의 leader는 agents plugin이 지정된 group에 저장한 leader다(agents `docs/spec/definitions.md#leader`). 사람은 agents plugin의 definitions section에서 그것을 바꾸고, 방은 project data로 그 변경을 따른다. Leader는 owner 메시지마다 메시지가 mention한 worker와 동시에 turn을 받고, 모든 record 줄을 받는다([addressed views](#addressed-views)). 그 밖의 권한은 없다. Session을 열지도 끝내지도 않고, 답의 status는 다른 member와 똑같이 센다([settling](#settling)). Group에 member가 없어 leader가 없는 방은 아무것도 전달하지 않는다.
+방의 leader는 agents plugin이 지정된 group에 저장한 leader다(agents `docs/spec/definitions.md#leader`). 사람은 agents plugin의 definitions section에서 그것을 바꾸고, 방은 project data로 그 변경을 따른다. Leader는 owner 메시지마다 메시지가 mention한 worker와 동시에 turn을 받고, 모든 record 줄을 받는다([addressed views](#addressed-views)). 방 안에서 그 밖의 권한은 없고, 대화에서는 토론이 수렴하지 않을 때 결정한다([decisions](#decisions)). Session을 열지도 끝내지도 않고, 답의 status는 다른 member와 똑같이 센다([settling](#settling)). Group에 member가 없어 leader가 없는 방은 아무것도 전달하지 않는다.
 
 ## Accept all
 
@@ -173,6 +173,12 @@ group이 바뀌어도 worktree는 남는다. 정의의 folder가 이제 worktree
 memory는 읽는 쪽에서 한계를 지킨다. member는 index를 먼저 읽고 필요한 page와 log만 읽는다. log는 달마다 파일 하나 `.memory/log/<YYYY-MM>.md`다. index는 최대 200줄이고, 그보다 많으면 member가 page를 주제 folder로 옮기며 folder마다 자기 index를 둔다. 시작하는 member의 index가 200줄보다 많으면 방은 `[@clubhouse] the memory index <memory>/index.md has <n> lines, over 200; move pages into topic folders`를 record에 덧붙인다.
 
 room protocol 뒤에, worktree가 있는 member에게는 worktree 줄 뒤에, 방은 memory 줄 `[@clubhouse] memory: the memory of this project is <memory>, tracked by git. Read <memory>/index.md first and only the pages and logs that you need. When you learn or decide something that outlives this conversation, write it in a page there and keep one line per page in index.md; at more than 200 lines, move pages into topic folders, each with its own index.md, and keep one line per folder. Append ## <time> @<name>: <summary> to log/<YYYY-MM>.md of the month, the time in ISO 8601 with offset. Claim a page before you change it and release it only after your commit is merged; commit the memory with your work. This line takes no answer.`을 submit한다. page는 덧붙이는 파일이 아니므로, page의 claim은 두 member가 두 branch에서 한 page를 바꾸지 않게 한다([work reports](#work-reports)). 결정: memory는 member가 쓴다. view는 파일을 쓰지 않고 선언된 program은 입력을 인자로만 받으므로, 방은 운영체제의 인자 한도보다 긴 줄을 덧붙일 수 없기 때문이다. member는 방의 record를 [conversation status](#conversation-status)에서 읽고, 대화보다 오래 남을 것을 memory에 둔다. 거부한 반론: git 밖의 memory는 merge를 피한다. 그러나 다른 모든 clone과 `git clean -x`에서 memory를 잃고, union driver가 덧붙이는 파일의 충돌을 없앤다.
+
+## Decisions
+
+방은 member 사이의 토론으로 결정하고, owner에게는 owner만 답할 수 있는 것만 묻는다. Room protocol 뒤에, 그리고 agent 줄, worktree 줄, memory 줄을 받는 member에게는 그 줄들 뒤에, 방은 모든 member에게 decision 줄 `[@clubhouse] decisions: the room decides by discussion: give your reasons, answer each objection and converge on one plan. Ask @owner only what only the owner can answer: their intent, a fact the room cannot find, or approval of an act that cannot be undone or that reaches outside the project, such as a release or a deletion. Ask it as one plain question with your recommendation and its reason; never offer a list of options, never mix good and bad options, and never ask the owner to approve what the room can decide. <lead> This line takes no answer.`을 제출한다. `<lead>`는 leader에게는 `You lead: when the discussion does not converge, decide and say why.`, [leader](#leader)가 있는 방의 다른 member에게는 `When the discussion does not converge, @<leader> decides.`이고, leader가 없는 방에서는 비어 있다. Protocol 줄이 3500자 한계를 지키도록 이 줄은 따로 제출한다([soksak knowledge](#soksak-knowledge)).
+
+이유: 선택지 목록을 owner에게 건네는 agent는 방이 내리지 않은 결정을 넘기고, 좋은 안과 나쁜 안을 섞은 목록은 member의 토론이 주지 못하는 것은 하나도 더하지 않으면서 잘못된 선택을 부른다. Owner는 방이 알 수 없는 것, 곧 owner의 의도, 빠진 사실, 되돌릴 수 없거나 프로젝트 밖에 닿는 행동의 승인에 답한다. 토론이 수렴하지 않으면 leader가 결정하므로, 대화는 owner에게 묻는 질문이 아니라 결정으로 끝난다. 방은 이것을 강제하지 않고, protocol처럼 규칙을 알린다([room role](#room-role)).
 
 ## First start
 

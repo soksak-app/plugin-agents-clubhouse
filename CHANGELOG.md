@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C215: After the protocol, agent, worktree and memory lines, every member receives the decision line: the room decides by discussion, the leader decides when it does not converge, and the owner is asked only their intent, a missing fact or approval of an act that cannot be undone or reaches outside the project, as one plain question with a recommendation, never a list of options.
 - C201: A push to main and a pull request start no workflow; a person runs the checks with `gh workflow run ci.yml -R soksak-app/plugin-agents-clubhouse --ref main`, and a release runs them through `release.yml`.
 - C199: Each bubble and each line of the room show the time of their line in the local time of the window, `HH:mm` for today and with the date for an older line; a line without a time shows none.
 - C198: A member with nothing to add ends its turn with `read {turn}`, which closes the turn, counts its lines as received and appends no record line; the conversation status carries `receivedBy` for each line and the view names the members that received it; needs core F1972 and agents A189.

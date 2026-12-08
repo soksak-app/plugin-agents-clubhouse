@@ -75,6 +75,18 @@ export function memoryLine(memory: string): string {
   return `[@clubhouse] memory: the memory of this project is ${memory}, tracked by git. Read ${memory}/index.md first and only the pages and logs that you need. When you learn or decide something that outlives this conversation, write it in a page there and keep one line per page in index.md; at more than ${MEMORY_INDEX_LIMIT} lines, move pages into topic folders, each with its own index.md, and keep one line per folder. Append ## <time> @<name>: <summary> to log/<YYYY-MM>.md of the month, the time in ISO 8601 with offset. Claim a page before you change it and release it only after your commit is merged; commit the memory with your work. This line takes no answer.`;
 }
 
+// The decision line, which the room submits to every member last, after the protocol, worktree and memory lines: the room decides by
+// discussion, and a member asks the owner only what only the owner can answer, as one plain question with its recommendation (C215,
+// docs/spec/room.md#decisions). A list of options hands the owner a choice that the room did not make and invites a wrong pick.
+const DECISIONS =
+  "[@clubhouse] decisions: the room decides by discussion: give your reasons, answer each objection and converge on one plan. Ask @owner only what only the owner can answer: their intent, a fact the room cannot find, or approval of an act that cannot be undone or that reaches outside the project, such as a release or a deletion. Ask it as one plain question with your recommendation and its reason; never offer a list of options, never mix good and bad options, and never ask the owner to approve what the room can decide.";
+
+export function decisionLine(place: LeaderPlace | null): string {
+  const lead =
+    place === null ? [] : place.leader === null ? ["You lead: when the discussion does not converge, decide and say why."] : [`When the discussion does not converge, @${place.leader} decides.`];
+  return [DECISIONS, ...lead, "This line takes no answer."].join(" ");
+}
+
 export function roomProtocolLine(self: string, surface: string, mcp = true, place: LeaderPlace | null = null): string {
   const answer = `sok ${ANSWER_COMMAND} --surface ${surface} --turn <token> --status <continue|settled> --index '<sentence>' --text '<text>', each ' in it as '\\''`;
   return [
@@ -192,6 +204,7 @@ export function createProtocolInjector(
       if (member.agent) await sessionSend(ports, member.session)(agentLine(member.name, member.agent));
       if (member.worktree) await sessionSend(ports, member.session)(worktreeLine(member.worktree));
       if (member.memory) await sessionSend(ports, member.session)(memoryLine(member.memory));
+      await sessionSend(ports, member.session)(decisionLine(member.place ?? null));
       memory.onTaught(member.session);
       return { ok: true };
     } catch (error) {
