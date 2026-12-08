@@ -35,6 +35,7 @@ import { answerSections } from "./room/sections";
 import { createRoomRecord, leaderRoute, receivedBy, settledRelay } from "./room/room-record";
 import { agentFileText, agentNameOf, roleFileOf } from "./room/agent-file";
 import { createConversationStatus, type ConversationValue } from "./room/conversation-status";
+import { createKeyedRows, type KeyedRow } from "./room/keyed-rows";
 import { noteText, systemText, waitText } from "./room/system-text";
 import { createRoomCheck, type RoomCheckValue } from "./room/check";
 import { createMemberOpen, relayGroup } from "./room/member-open";
@@ -918,8 +919,10 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   // The draws of the conversation since the start, and the subscribers of the status memory, which publishes after each draw and each
   // forget of a session (C248, docs/spec/room.md#memory-status).
   let draws = 0;
+  // The rows of the conversation view by key (C250).
+  const keyedRows = createKeyedRows();
   const memoryListeners = new Set<(value: unknown) => void>();
-  const memoryValue = () => ({ ...record.memory(), reads: conversationStatus.reads(), draws });
+  const memoryValue = () => ({ ...record.memory(), reads: conversationStatus.reads(), draws, built: keyedRows.built() });
   const publishMemory = (): void => {
     if (memoryListeners.size === 0) return;
     const value = memoryValue();
@@ -954,24 +957,38 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     const finished = new Set<string>();
     const leaderId = members.find((entry) => entry.leader)?.id ?? null;
     const noteLine = (note: { kind: NoteKind; text: string }): string => noteText(note, lang);
-    // Each entry is a Bubble or a room line (docs/spec/room.md#conversation-view).
-    const items = conversationView(value.entries, members.map((entry) => entry.id)).map((item) => {
+    // Each entry is a Bubble or a room line (docs/spec/room.md#conversation-view). A row is keyed by everything that it draws, so a draw
+    // builds only the rows whose key changed and keeps the elements of the others (C250).
+    const context = JSON.stringify([lang, leaderId, members.map((entry) => [entry.id, entry.name])]);
+    const keyOf = (kind: string, data: unknown): string => `${kind}|${context}|${JSON.stringify(data)}`;
+    const items = conversationView(value.entries, members.map((entry) => entry.id)).map((item): KeyedRow | null => {
       if (item.kind === "system") {
-        // The record keeps the English text; the view draws it in the language of the page (C233).
-        const line = elText("div", systemText(item.text, lang), "st-system");
-        const time = lineTime(value.entries[item.index]?.at ?? null, now, lang);
-        if (time !== null) line.append(elText("span", time, "st-at"));
-        const received = receivedMark(item.index);
-        if (received !== null) line.append(received);
-        return indexed(line, item.index);
+        const time = timeOf(item.index);
+        const names = receivedNames(item.index);
+        return {
+          key: keyOf("system", [item, time, names]),
+          build: () => {
+            // The record keeps the English text; the view draws it in the language of the page (C233).
+            const line = elText("div", systemText(item.text, lang), "st-system");
+            if (time !== null) line.append(elText("span", time, "st-at"));
+            const received = receivedMark(item.index);
+            if (received !== null) line.append(received);
+            return indexed(line, item.index);
+          },
+        };
       }
       // The claims and reports of an open turn show under the name of their member until the answer of the turn takes them.
       if (item.kind === "notes") {
-        const box = el("div", "ch-bub");
-        const who = el("div", "ch-who");
-        who.append(elText("b", memberName(item.speaker)));
-        box.append(who, ...item.notes.map((note) => elText("div", noteLine(note), "ch-note")));
-        return indexed(box, item.index);
+        return {
+          key: keyOf("notes", item),
+          build: () => {
+            const box = el("div", "ch-bub");
+            const who = el("div", "ch-who");
+            who.append(elText("b", memberName(item.speaker)));
+            box.append(who, ...item.notes.map((note) => elText("div", noteLine(note), "ch-note")));
+            return indexed(box, item.index);
+          },
+        };
       }
       // The reports of one turn are one bubble of their member, addressed to the speakers of the lines of its turn, with the last report,
       // its progress as a Badge and a bar, the kit Progress of core F1985 (C243), and the time of the report before it (C204).
@@ -982,89 +999,109 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
         if (!drawsItem(item, roomReports)) return null;
         const time = timeOf(item.last);
         const before = item.previous === null ? null : timeOf(item.previous);
-        const bubble = components.Bubble({
-          side: "member",
-          name: memberName(item.speaker),
-          role: t("reportLabel", lang),
-          extras: item.total === null ? [] : [kit.Badge({ text: `${item.done}/${item.total}`, tone: "acc" })],
-          // The bar of the progress, with the kit Progress of core F1985 (C243).
-          progress: item.total === null || item.done === null ? null : { done: item.done, total: item.total, label: tp("reportProgress", lang, { done: String(item.done), total: String(item.total) }) },
-          parts: [[...item.to.map(mention), item.text].join(" ")],
-          mentions,
-          meta: [...(time === null ? [] : [time]), ...(before === null ? [] : [tp("previousReport", lang, { time: before })])],
-          received: [],
-          receivedLabel: t("readLabel", lang),
-        });
-        return indexed(bubble, item.index);
+        return {
+          key: keyOf("report", [item, time, before]),
+          build: () => {
+            const bubble = components.Bubble({
+              side: "member",
+              name: memberName(item.speaker),
+              role: t("reportLabel", lang),
+              extras: item.total === null ? [] : [kit.Badge({ text: `${item.done}/${item.total}`, tone: "acc" })],
+              // The bar of the progress, with the kit Progress of core F1985 (C243).
+              progress: item.total === null || item.done === null ? null : { done: item.done, total: item.total, label: tp("reportProgress", lang, { done: String(item.done), total: String(item.total) }) },
+              parts: [[...item.to.map(mention), item.text].join(" ")],
+              mentions,
+              meta: [...(time === null ? [] : [time]), ...(before === null ? [] : [tp("previousReport", lang, { time: before })])],
+              received: [],
+              receivedLabel: t("readLabel", lang),
+            });
+            return indexed(bubble, item.index);
+          },
+        };
       }
       const fromOwner = item.side === "right";
       const time = timeOf(item.index);
-      // The sender stands outside the bubble and the addressees are mentions inside it (C204): an answer with sections starts each part
-      // with its addressee, and an answer without sections starts with the speakers of the lines of its turn.
-      const parts = item.sections.length > 0
-        ? item.sections.map((section) => `${mention(section.to)} ${section.text}`)
-        : [[...item.to.map(mention), item.text].join(" ")];
-      const bubble = components.Bubble({
-        side: fromOwner ? "owner" : "member",
-        name: fromOwner ? owner : memberName(item.speaker),
-        role: !fromOwner && item.speaker === leaderId ? t("leader", lang) : null,
-        parts,
-        mentions,
-        meta: [...(time === null ? [] : [time]), ...(item.elapsedMs === null ? [] : [elapsedLabel(item.elapsedMs, lang)])],
-        // A question to the owner (`@owner?:`) carries the warn Badge `답 기다림` until the owner's next line (C241).
-        metaExtras: item.awaitsOwner === true ? [kit.Badge({ text: t("awaitsOwner", lang), tone: "warn" })] : [],
-        received: receivedNames(item.index),
-        receivedLabel: t("readLabel", lang),
-        notes: item.notes.map(noteLine),
-      });
-      return indexed(bubble, item.index);
+      const names = receivedNames(item.index);
+      return {
+        key: keyOf("bubble", [item, time, names]),
+        build: () => {
+          // The sender stands outside the bubble and the addressees are mentions inside it (C204): an answer with sections starts each part
+          // with its addressee, and an answer without sections starts with the speakers of the lines of its turn.
+          const parts = item.sections.length > 0
+            ? item.sections.map((section) => `${mention(section.to)} ${section.text}`)
+            : [[...item.to.map(mention), item.text].join(" ")];
+          const bubble = components.Bubble({
+            side: fromOwner ? "owner" : "member",
+            name: fromOwner ? owner : memberName(item.speaker),
+            role: !fromOwner && item.speaker === leaderId ? t("leader", lang) : null,
+            parts,
+            mentions,
+            meta: [...(time === null ? [] : [time]), ...(item.elapsedMs === null ? [] : [elapsedLabel(item.elapsedMs, lang)])],
+            // A question to the owner (`@owner?:`) carries the warn Badge `답 기다림` until the owner's next line (C241).
+            metaExtras: item.awaitsOwner === true ? [kit.Badge({ text: t("awaitsOwner", lang), tone: "warn" })] : [],
+            received: names,
+            receivedLabel: t("readLabel", lang),
+            notes: item.notes.map(noteLine),
+          });
+          return indexed(bubble, item.index);
+        },
+      };
     });
     // A report that the setting hides draws nothing (C240).
-    const rows = items.filter((row): row is HTMLElement => row !== null);
+    const rows = items.filter((row): row is KeyedRow => row !== null);
     memberProgress = progress;
     memberFinished = finished;
     // A waiting member shows the time since the room began to wait for it, which tickWaits writes at each change of its label.
-    const waitRows = value.waiting.map((wait) => {
+    const waitRows = value.waiting.map((wait): KeyedRow => {
       const key = `${wait.member}/${wait.session}/${wait.step}`;
       if (!waitStarts.has(key)) waitStarts.set(key, Date.now());
-      const line = elText("div", "", "st-pending st-waiting");
-      line.dataset.key = key;
-      line.dataset.text = waitText(memberName(wait.member), wait, lang);
-      return line;
+      const text = waitText(memberName(wait.member), wait, lang);
+      return {
+        key: `wait|${key}|${text}`,
+        build: () => {
+          const line = elText("div", "", "st-pending st-waiting");
+          line.dataset.key = key;
+          line.dataset.text = text;
+          return line;
+        },
+      };
     });
     // A blocked member shows the question that its program asks and the button that makes the tab of its session active, where the
     // person answers it (docs/spec/room.md#questions). The buttons are kit Buttons.
-    const questionRows = value.questions.map((question) => {
-      const box = el("div", "st-question");
-      box.append(elText("div", tp("questionAsks", lang, { name: memberName(question.member) }), "st-question-title"));
-      box.append(elText("pre", question.rows.join("\n"), "st-question-screen"));
-      // Each option of a cursor list is a button that selects it in the program (C112).
-      if (question.choices.length > 0) {
-        const choices = el("div", "st-question-choices");
-        for (const choice of question.choices) {
-          const button = kit.Button({ label: choice, size: "sm", command: `${EXPOSE}.question.answer`, params: { member: question.member, choice }, expose: `${EXPOSE}.question.choice` });
-          button.classList.add("st-question-choice");
-          choices.append(button);
+    const questionRows = value.questions.map((question): KeyedRow => ({
+      key: keyOf("question", question),
+      build: () => {
+        const box = el("div", "st-question");
+        box.append(elText("div", tp("questionAsks", lang, { name: memberName(question.member) }), "st-question-title"));
+        box.append(elText("pre", question.rows.join("\n"), "st-question-screen"));
+        // Each option of a cursor list is a button that selects it in the program (C112).
+        if (question.choices.length > 0) {
+          const choices = el("div", "st-question-choices");
+          for (const choice of question.choices) {
+            const button = kit.Button({ label: choice, size: "sm", command: `${EXPOSE}.question.answer`, params: { member: question.member, choice }, expose: `${EXPOSE}.question.choice` });
+            button.classList.add("st-question-choice");
+            choices.append(button);
+          }
+          box.append(choices);
         }
-        box.append(choices);
-      }
-      const answer = kit.Button({ label: tp("questionAnswer", lang, { name: memberName(question.member) }), variant: "primary", size: "sm", command: `${EXPOSE}.member.show`, params: { member: question.member }, expose: `${EXPOSE}.question` });
-      answer.classList.add("st-question-answer");
-      box.append(answer);
-      return box;
-    });
-    const keys = new Set(waitRows.map((line) => line.dataset.key!));
+        const answer = kit.Button({ label: tp("questionAnswer", lang, { name: memberName(question.member) }), variant: "primary", size: "sm", command: `${EXPOSE}.member.show`, params: { member: question.member }, expose: `${EXPOSE}.question` });
+        answer.classList.add("st-question-answer");
+        box.append(answer);
+        return box;
+      },
+    }));
+    const keys = new Set(value.waiting.map((wait) => `${wait.member}/${wait.session}/${wait.step}`));
     for (const key of [...waitStarts.keys()]) if (!keys.has(key)) waitStarts.delete(key);
     // A draw keeps the scroll position; the follow mode decides whether the view moves to the new entries.
     const top = msgs.scrollTop;
-    msgs.replaceChildren(...rows, ...waitRows, ...questionRows);
+    keyedRows.draw(msgs, [...rows, ...waitRows, ...questionRows]);
     msgs.scrollTop = top;
     tickWaits();
     seen.disconnect();
     const added: number[] = [];
-    for (const row of rows) {
-      const index = Number(row.dataset.index);
+    for (const row of [...msgs.children] as HTMLElement[]) {
       if (row.dataset.index === undefined) continue;
+      const index = Number(row.dataset.index);
       if (index >= drawnEntries) added.push(index);
       seen.observe(row);
     }
