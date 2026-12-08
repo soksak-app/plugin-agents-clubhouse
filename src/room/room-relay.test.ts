@@ -450,11 +450,12 @@ describe("the conversation of the members (docs/spec/room.md#conversation)", () 
 });
 
 describe("the turn line (docs/spec/room.md#room-protocol)", () => {
-  it("states no roles, no token and the rule that the last text of the turn goes to the room (C140)", async () => {
+  // C218: the rule of the turn says that the member replies in plain text, that the reply goes to the room and how it addresses.
+  it("states no roles, no token and the plain text reply rule (C140, C218)", async () => {
     const core = mockCore([IDLE("s-1")]);
     await send(core, [MEMBERS[0]], roomRecord(), "hi");
     expect(core.submitted[0].text).toBe(
-      "[@clubhouse] 네 차례야. 아래는 네가 아직 못 본 기록이야. | [@owner] hi | [@clubhouse] reply in plain text: your last text of this turn goes to the room; reply to the speakers, put a message to the owner in @owner:",
+      "[@clubhouse] 네 차례야. 아래는 네가 아직 못 본 기록이야. | [@owner] hi | [@clubhouse] reply in plain text; your reply goes to the room; address with @name, a message to the owner with @owner:",
     );
   });
 });

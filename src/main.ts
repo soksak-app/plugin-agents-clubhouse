@@ -1039,13 +1039,13 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   // The declared conversation status carries the entries that the page shows and the members that the room waits for; the page draws
   // each value, and each value of core.sessions publishes the program states again (docs/spec/room.md#conversation-status).
   // The sections of an answer name the addressees by the mention rules among the members (docs/spec/room.md#sections).
-  type OpenMember = { id: string; name: string; session: string; mcp: boolean };
+  type OpenMember = { id: string; name: string; session: string };
   const isOpen = (id: string): boolean => memberSessions.has(id) && openSessionIds.has(memberSessions.get(id)!);
   const openMembers = (): OpenMember[] =>
     members
       // The stored relation is read again after each change of core.sessions; until then a session that has ended is left out.
       .filter((entry) => isOpen(entry.id))
-      .map((entry) => ({ id: entry.id, name: entry.name, session: memberSessions.get(entry.id)!, mcp: !isolatedMember(entry.id) }));
+      .map((entry) => ({ id: entry.id, name: entry.name, session: memberSessions.get(entry.id)! }));
   // The members of the room whose session received the protocol, and the record lines that each has not received, which its next turn
   // line carries (docs/spec/room.md#conversation-status).
   const roomMembers = () => openMembers().filter((member) => taughtSessions.has(member.session));

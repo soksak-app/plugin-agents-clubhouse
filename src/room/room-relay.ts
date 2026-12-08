@@ -40,7 +40,7 @@ export const TURN_TEXT = "네 차례야. 아래는 네가 아직 못 본 기록�
 export const STEER_TEXT = "[@clubhouse] 작업 중에 온 줄이야. 지금 답에서 함께 답해.";
 // The rule of each turn line (docs/spec/room.md#room-protocol): the room reads the reply from the session of the member, so the member
 // writes it as the text of its turn.
-export const TURN_RULE = "reply in plain text: your last text of this turn goes to the room; reply to the speakers, put a message to the owner in @owner:";
+export const TURN_RULE = "reply in plain text; your reply goes to the room; address with @name, a message to the owner with @owner:";
 
 // A reply that the relay recorded.
 export interface MemberReply {
