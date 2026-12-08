@@ -47,7 +47,7 @@ describe("the start of the room page (C96)", () => {
                 reviewer: { name: "reviewer", account: "claude-main", plugin: "terminal", role: "reviewer", cwd: "/work" },
               },
               accounts: [{ id: "claude-main", kind: "claude" }],
-              "account-folder": "/c/plugin-data/agents/accounts",
+              "account-folder": "/c/accounts/agents",
               groups: { g1: { name: "Team", members: ["harness"], leader: "harness" } },
             },
           },
@@ -170,7 +170,7 @@ describe("the start of the room page (C96)", () => {
   type Transport = { group: string | null; members: { id: string; leader: boolean }[]; transport: { state: string; reason: string } };
   const MAKER = { maker: "moai", account: "claude-main", plugin: "terminal", cwd: "/work" };
   const LAUNCH = { args: ["--plugin-dir", "/m/moai", "--add-dir", "/m/moai"], env: { MOAI_PLUGIN: "/m/moai" }, secrets: {} };
-  const ACCOUNTS = { accounts: [{ id: "claude-main", kind: "claude" }], "account-folder": "/c/plugin-data/agents/accounts" };
+  const ACCOUNTS = { accounts: [{ id: "claude-main", kind: "claude" }], "account-folder": "/c/accounts/agents" };
 
   // C187 (docs/spec/room.md#group): the members of a maker group, whose launch holds secrets since agents A75, reach the room.
   it("shows the members of a maker group whose launch holds secrets (C187)", async () => {

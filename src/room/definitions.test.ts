@@ -9,12 +9,12 @@ const DEFINITIONS = {
   writer: { name: "Writer", account: "codex-main", plugin: "terminal", role: "writer", cwd: "/work/docs" },
   reviewer: { name: "Reviewer", account: "claude-main", plugin: "terminal", role: "reviewer", cwd: "/work/project" },
 };
-const ACCOUNT_FOLDER = "/c/plugin-data/agents/accounts";
+const ACCOUNT_FOLDER = "/c/accounts/agents";
 const ACCOUNTS = [
   { id: "claude-main", kind: "claude" },
   { id: "codex-main", kind: "codex" },
 ];
-const CLAUDE_HOME = { variable: "CLAUDE_CONFIG_DIR", folder: "/c/plugin-data/agents/accounts/claude-main" };
+const CLAUDE_HOME = { variable: "CLAUDE_CONFIG_DIR", folder: "/c/accounts/agents/claude-main" };
 
 // A stored value of the agents plugin per key; a missing key reads as null, as runtime.data.get answers the default of an absent key.
 function storeOf(values: Record<string, unknown>) {
@@ -39,7 +39,7 @@ describe("readAgentDefinitions", () => {
   it("resolves each definition with the kind of its account and the home folder of the account, in the code point order of its identifier", async () => {
     expect(await readAgentDefinitions(roomOf(DEFINITIONS).get, fail)).toEqual([
       { id: "reviewer", name: "Reviewer", account: "claude-main", plugin: "terminal", program: "claude", home: CLAUDE_HOME, launch: null, role: "reviewer", cwd: "/work/project" },
-      { id: "writer", name: "Writer", account: "codex-main", plugin: "terminal", program: "codex", home: { variable: "CODEX_HOME", folder: "/c/plugin-data/agents/accounts/codex-main" }, launch: null, role: "writer", cwd: "/work/docs" },
+      { id: "writer", name: "Writer", account: "codex-main", plugin: "terminal", program: "codex", home: { variable: "CODEX_HOME", folder: "/c/accounts/agents/codex-main" }, launch: null, role: "writer", cwd: "/work/docs" },
     ]);
   });
 

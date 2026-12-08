@@ -47,6 +47,39 @@ describe("program argument patterns", () => {
   });
 });
 
+// The home of an account is the home that core names: <shared root>/agents/<id>, with id an identifier of core (^[a-z0-9_-]{1,40}$,
+// core F2002, agents A190). The host refuses a run whose argument the declared pattern does not match, so each home that core names on
+// each system must match the home argument of claude-status, codex-status and member-start, and the earlier layout and an identifier
+// that core refuses must not (C222, docs/spec/room.md#login).
+describe("account home patterns (C222)", () => {
+  const programs = (manifest as unknown as { programs: Record<string, { args: (string | { pattern: string })[] }> }).programs;
+  const homeArg = (name: string, index: number, prefix: string): ((home: string) => boolean) => {
+    const arg = programs[name]!.args[index];
+    const pattern = new RegExp(`^(?:${typeof arg === "string" ? arg : arg.pattern})$`);
+    return (home) => pattern.test(`${prefix}${home}`);
+  };
+  const checks = [homeArg("claude-status", 0, "CLAUDE_CONFIG_DIR="), homeArg("codex-status", 0, "CODEX_HOME="), homeArg("member-start", 1, "")];
+  const roots = ["/Users/p/Library/Application Support/soksak/accounts", "/home/p/.local/share/soksak/accounts", "/run/user data/soksak/accounts"];
+  const accepted = ["a", "9", "_", "-", "work_2-b", "claude-main", "a".repeat(40)];
+  const refused = ["", "Account", "a.b", "a/b", "../x", "a".repeat(41)];
+
+  it("accepts each home that core names and refuses the identifiers that core refuses", () => {
+    for (const check of checks) {
+      for (const root of roots) {
+        for (const id of accepted) expect(check(`${root}/agents/${id}`), `${root}/agents/${id}`).toBe(true);
+        for (const id of refused) expect(check(`${root}/agents/${id}`), `${root}/agents/${id}`).toBe(false);
+      }
+    }
+  });
+
+  it("refuses the earlier layout and the home of another plugin", () => {
+    for (const check of checks) {
+      expect(check("/Users/p/Library/Application Support/soksak/plugin-data/agents/accounts/claude-main")).toBe(false);
+      expect(check("/Users/p/Library/Application Support/soksak/accounts/terminal/claude-main")).toBe(false);
+    }
+  });
+});
+
 describe("release files", () => {
   it("lists the view page and its bundle in the files of package.json", () => {
     expect(pkg.files).toEqual(expect.arrayContaining(["plugin.json", manifest.surface.composition.page, "ui/clubhouse.js"]));
