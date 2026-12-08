@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C189: The version is 0.0.36.
 - C188: A room that cannot read the agents definitions states the refusal in its transport status instead of the status of a room without a group.
 - C187: The room takes the launch `{args, env, secrets}` that the agents plugin stores since A75, so the definitions of a maker group reach the room.
 - C186: A push to main runs only the checks; a person starts a release with `gh workflow run release.yml -R soksak-app/plugin-agents-clubhouse --ref main`.
