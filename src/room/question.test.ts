@@ -135,88 +135,42 @@ describe("answerQuestion", () => {
   });
 });
 
-// C184 (docs/spec/room.md#questions): with agents.session.choices and agents.session.answer in the exposure the room reads the choices and
-// answers through them by the tab of the session; core refuses a command that the exposure does not list with `view call <name> is not
-// a declared command`, and then the room keeps its own read of the screen. The port answers with those shapes at the exposure boundary.
-describe("createQuestionReader", () => {
-  const sessions = [{ session: "s-1", plugin: "terminal", owner: "room", shownBy: "tab-a", program: { state: "blocked" } }];
-  const AGENTS_LIST = [
-    { index: 0, text: "1. Yes", current: true },
-    { index: 1, text: "2. Yes, and don't ask again for rm commands in /tmp/project", current: false },
-    { index: 2, text: "3. No, and tell Claude what to do differently (esc)", current: false },
-  ];
-  const listed = (name: string, params: Record<string, unknown>) => {
+// C236 (docs/spec/room.md#questions): the session of a member is owned by the room tab, and core refuses every other caller of its
+// screen (core docs/spec/plugins.md#owned-sessions). So the room reads the question and its choices itself with core.session.read and
+// answers with core.session.input as the owner; it never asks agents.session.choices or agents.session.answer, whose read of an owned
+// session core refuses (`session <id> is owned by <tab>`, proof rd3).
+describe("createQuestionReader (C236)", () => {
+  const CHOICES = ["1. Yes", "2. Yes, and don't ask again for rm commands in /tmp/project", "3. No, and tell Claude what to do differently (esc)"];
+  const screen = (name: string) => {
     if (name === "core.session.read") return { from: 0, rows: PERMISSION, cursor: null };
-    if (name === "agents.session.choices") return AGENTS_LIST;
-    if (name === "agents.session.answer") return { index: params.index, text: params.text };
-    return {};
-  };
-  const unlisted = (name: string) => {
-    if (name === "core.session.read") return { from: 0, rows: PERMISSION, cursor: null };
-    if (name.startsWith("agents.")) throw new Error(`view call ${name} is not a declared command`);
+    if (name.startsWith("agents.")) throw new Error("session s-1 is owned by tab-room");
     return {};
   };
 
-  it("shows the choices of agents.session.choices {tab} and answers with agents.session.answer {tab, index, text}", async () => {
-    const { calls, port: p } = port(listed);
-    const reader = createQuestionReader(p, () => {});
-    const question = await reader.read(sessions, "dev-1", "s-1");
-    expect(question.via).toBe("agents");
-    expect(question.rows).toEqual(PERMISSION.slice(0, 8));
-    expect(question.choices).toEqual(AGENTS_LIST.map(({ index, text }) => ({ index, text })));
-    const choice = "2. Yes, and don't ask again for rm commands in /tmp/project";
-    expect(await reader.answer(sessions, "dev-1", "s-1", question, choice)).toEqual({ member: "dev-1", choice });
-    expect(calls).toEqual([
-      ["core.session.read", { session: "s-1" }],
-      ["agents.session.choices", { tab: "tab-a" }],
-      ["agents.session.answer", { tab: "tab-a", index: 1, text: choice }],
-    ]);
+  it("reads the question and its choices from the screen with core.session.read and asks agents nothing", async () => {
+    const { calls, port: p } = port(screen);
+    const question = await createQuestionReader(p).read("dev-1", "s-1");
+    expect(question).toEqual({ rows: PERMISSION.slice(0, 8), choices: CHOICES.map((text, index) => ({ index, text })) });
+    expect(calls).toEqual([["core.session.read", { session: "s-1" }]]);
   });
 
-  it("propagates the refusal of agents.session.answer, such as a screen that changed, and types nothing itself", async () => {
-    const { calls, port: p } = port((name, params) => {
-      if (name === "agents.session.answer") throw new Error("choice 1 of tab tab-a reads \"x\", not \"y\"");
-      return listed(name, params);
-    });
-    const reader = createQuestionReader(p, () => {});
-    const question = await reader.read(sessions, "dev-1", "s-1");
-    await expect(reader.answer(sessions, "dev-1", "s-1", question, AGENTS_LIST[1]!.text)).rejects.toThrow("choice 1 of tab tab-a");
-    expect(calls.map(([name]) => name)).not.toContain("core.session.input");
-  });
-
-  it("refuses a choice that the read list does not hold and runs nothing", async () => {
-    const { calls, port: p } = port(listed);
-    const reader = createQuestionReader(p, () => {});
-    const question = await reader.read(sessions, "dev-1", "s-1");
-    await expect(reader.answer(sessions, "dev-1", "s-1", question, "4. Maybe")).rejects.toThrow(
-      "member dev-1: the question of session s-1 shows no choice 4. Maybe",
-    );
-    expect(calls.map(([name]) => name)).toEqual(["core.session.read", "agents.session.choices"]);
-  });
-
-  it("keeps its own read of the screen when the exposure does not list agents.session.choices, and asks once", async () => {
-    const { calls, port: p } = port(unlisted);
-    const reader = createQuestionReader(p, () => {});
-    const question = await reader.read(sessions, "dev-1", "s-1");
-    expect(question.via).toBe("screen");
-    expect(question.choices.map((one) => one.text)).toEqual(AGENTS_LIST.map((one) => one.text));
-    await reader.read(sessions, "dev-1", "s-1");
-    expect(calls.filter(([name]) => name === "agents.session.choices")).toHaveLength(1);
-    await reader.answer(sessions, "dev-1", "s-1", question, AGENTS_LIST[2]!.text);
-    expect(calls.slice(-2)).toEqual([
+  it("answers as the owner: reads the screen again and types the keys with core.session.input, never through agents", async () => {
+    const { calls, port: p } = port(screen);
+    const reader = createQuestionReader(p);
+    const question = await reader.read("dev-1", "s-1");
+    expect(await reader.answer("dev-1", "s-1", question, CHOICES[2]!)).toEqual({ member: "dev-1", choice: CHOICES[2] });
+    expect(calls.slice(1)).toEqual([
       ["core.session.read", { session: "s-1" }],
       ["core.session.input", { session: "s-1", text: "\u001b[B\u001b[B\r" }],
     ]);
+    expect(calls.some(([name]) => name.startsWith("agents."))).toBe(false);
   });
 
-  it("reports another refusal of agents.session.choices and keeps only the answer in the tab", async () => {
-    const reports: string[] = [];
-    const { port: p } = port((name, params) => {
-      if (name === "agents.session.choices") throw new Error("tab tab-a shows no owned session, so the plugin cannot write to it; write in the tab");
-      return listed(name, params);
-    });
-    const question = await createQuestionReader(p, (text) => reports.push(text)).read(sessions, "dev-1", "s-1");
-    expect(question).toEqual({ rows: PERMISSION.slice(0, 8), choices: [], via: "none" });
-    expect(reports).toEqual(["member dev-1: tab tab-a shows no owned session, so the plugin cannot write to it; write in the tab"]);
+  it("refuses a choice that the read question does not hold and types nothing", async () => {
+    const { calls, port: p } = port(screen);
+    const reader = createQuestionReader(p);
+    const question = await reader.read("dev-1", "s-1");
+    await expect(reader.answer("dev-1", "s-1", question, "4. Maybe")).rejects.toThrow("member dev-1: the question of session s-1 shows no choice 4. Maybe");
+    expect(calls.map(([name]) => name)).toEqual(["core.session.read"]);
   });
 });

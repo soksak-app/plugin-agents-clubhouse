@@ -77,78 +77,39 @@ export async function answerQuestion(
   return { member, choice };
 }
 
-// The commands of the agents plugin that read and answer the cursor list of a session by its tab (docs/spec/room.md#questions). A view
-// learns whether the exposure lists a command of a dependency only from the refusal of core, `view call <name> is not a declared
-// command`, so the room runs agents.session.choices and keeps its own read of the screen when core refuses the name.
-export const AGENTS_CHOICES = "agents.session.choices";
-export const AGENTS_ANSWER = "agents.session.answer";
-
-// Whether the error is the refusal of core for a command that the exposure does not list.
-export function isUndeclared(error: unknown, name: string): boolean {
-  return String((error as Error)?.message ?? error).includes(`${name} is not a declared command`);
-}
-
 // A choice of the question: its index in the cursor list and its text.
 export interface QuestionChoice {
   index: number;
   text: string;
 }
 
-// The question of a blocked member. `via` is `agents` when the choices came from agents.session.choices, `screen` when the room read
-// them from the screen, and `none` when agents refused the read, so the panel keeps only the answer in the tab.
+// The question of a blocked member: the rows of its screen and the choices of its cursor list.
 export interface MemberQuestion {
   rows: string[];
   choices: QuestionChoice[];
-  via: "agents" | "screen" | "none";
 }
 
 export interface QuestionReader {
-  // Reads the question of the session; sessions is the value of core.sessions, which names the tab that shows the session.
-  read(sessions: unknown, member: string, session: string): Promise<MemberQuestion>;
+  // Reads the question of the session from its screen.
+  read(member: string, session: string): Promise<MemberQuestion>;
   // Answers the question with the choice of that text.
-  answer(sessions: unknown, member: string, session: string, question: MemberQuestion, choice: string): Promise<{ member: string; choice: string }>;
+  answer(member: string, session: string, question: MemberQuestion, choice: string): Promise<{ member: string; choice: string }>;
 }
 
-function agentsChoices(reply: unknown): QuestionChoice[] {
-  if (!Array.isArray(reply)) throw new Error(`${AGENTS_CHOICES} reply is not a list`);
-  return reply.map((entry: unknown) => {
-    const { index, text } = (entry ?? {}) as { index?: unknown; text?: unknown };
-    if (!Number.isInteger(index) || typeof text !== "string" || text === "") {
-      throw new Error(`${AGENTS_CHOICES} reply has a choice that is not {index, text}: ${JSON.stringify(entry)}`);
-    }
-    return { index: index as number, text };
-  });
-}
-
-// The reader of the questions of a room. It remembers a refusal of agents.session.choices as undeclared for the life of the view,
-// because the exposure of a window changes only with a new start of its workbench, which starts the view again.
-export function createQuestionReader(port: SessionCommandPort, report: (text: string) => void): QuestionReader {
-  let listed = true;
+// The reader of the questions of a room (C236). The session of a member is owned by the room tab and core refuses its screen to any
+// other caller, so the room reads the question and its choices with core.session.read and answers with core.session.input itself; it
+// does not ask agents.session.choices or agents.session.answer, whose read of an owned session core refuses.
+export function createQuestionReader(port: SessionCommandPort): QuestionReader {
   return {
-    async read(sessions, member, session) {
+    async read(_member, session) {
       const rows = await readQuestion(port, session);
-      const screen = (): MemberQuestion => ({ rows, choices: questionChoices(rows).map(({ index, text }) => ({ index, text })), via: "screen" });
-      const tab = shownByOf(sessions, session);
-      if (!listed || tab === null) return screen();
-      try {
-        return { rows, choices: agentsChoices(await port.commands.execute(AGENTS_CHOICES, { tab })), via: "agents" };
-      } catch (error) {
-        if (isUndeclared(error, AGENTS_CHOICES)) {
-          listed = false;
-          return screen();
-        }
-        report(`member ${member}: ${String((error as Error)?.message ?? error)}`);
-        return { rows, choices: [], via: "none" };
-      }
+      return { rows, choices: questionChoices(rows).map(({ index, text }) => ({ index, text })) };
     },
-    async answer(sessions, member, session, question, choice) {
-      if (question.via !== "agents") return answerQuestion(port, member, session, choice);
-      const target = question.choices.find((one) => one.text === choice);
-      if (target === undefined) throw new Error(`member ${member}: the question of session ${session} shows no choice ${choice}`);
-      const tab = shownByOf(sessions, session);
-      if (tab === null) throw new Error(`member ${member}: no tab shows its session ${session}`);
-      await port.commands.execute(AGENTS_ANSWER, { tab, index: target.index, text: choice });
-      return { member, choice };
+    async answer(member, session, question, choice) {
+      if (!question.choices.some((one) => one.text === choice)) {
+        throw new Error(`member ${member}: the question of session ${session} shows no choice ${choice}`);
+      }
+      return answerQuestion(port, member, session, choice);
     },
   };
 }

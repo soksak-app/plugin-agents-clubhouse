@@ -1091,7 +1091,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   // The questions of the blocked members by session, and the sessions whose screen the room reads (docs/spec/room.md#questions).
   const questions = new Map<string, { member: string; question: MemberQuestion }>();
   const questionReads = new Set<string>();
-  const questionReader = createQuestionReader(room, (text) => report("room question", text));
+  const questionReader = createQuestionReader(room);
   const conversationStatus = createConversationStatus(conversation, () => sessionsValue, () => deliveryEntries(), (entry) =>
     entry.speaker === "owner" || entry.speaker === "clubhouse" ? [] : answerSections(entry.text, members),
     () =>
@@ -1121,7 +1121,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       if (questions.has(session) || questionReads.has(session)) continue;
       questionReads.add(session);
       questionReader
-        .read(sessionsValue, member, session)
+        .read(member, session)
         .then((question) => {
           if (!conversationStatus.read().waiting.some((wait) => wait.session === session && wait.program === "blocked")) return;
           questions.set(session, { member, question });
@@ -1410,7 +1410,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
         if (typeof choice !== "string" || choice === "") throw new Error("question.answer choice must be a non-empty text");
         const question = [...questions.entries()].find(([, entry]) => entry.member === member);
         if (question === undefined) throw new Error(`member ${member} has no question`);
-        return questionReader.answer(sessionsValue, member, question[0], question[1].question, choice);
+        return questionReader.answer(member, question[0], question[1].question, choice);
       },
       [`${EXPOSE}.member.show`]: async (params: unknown) => {
         const member = (params as { member?: unknown } | null)?.member;
