@@ -330,6 +330,17 @@ export function createHarvester(ports: HarvestPorts, restored: Record<string, Se
     }
     if (took) changed();
   };
+  // Whether agents has not read the session file of the tab yet, by the declared value read of agents.session.meta.
+  const unread = async (session: string): Promise<boolean> => {
+    const tab = tabOf(session);
+    if (tab === null) return false;
+    try {
+      const meta = (await ports.commands.execute(AGENTS_META, { tab })) as { read?: unknown } | null;
+      return meta?.read === false;
+    } catch {
+      return false;
+    }
+  };
   // One read at a time per session; a request during a read gives one read after it.
   const check = (session: string): Promise<void> => {
     const running = reading.get(session);
@@ -344,6 +355,12 @@ export function createHarvester(ports: HarvestPorts, restored: Record<string, Se
           await readOnce(session);
           await readQueue(session);
         } catch (error) {
+          // Before the tracker of agents read the session file, read refuses and meta answers read false (agents A149): no failure,
+          // and the next value of agents.session.list reads again, whichever row it changes (C223, docs/spec/room.md#delivery).
+          if (await unread(session)) {
+            seenRows.delete(session);
+            continue;
+          }
           emit({ kind: "failed", session, reason: error instanceof Error ? error.message : String(error) });
         }
       } while (again.has(session));

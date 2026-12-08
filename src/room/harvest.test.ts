@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 import { createHarvester, lastOf, lineHash, replyOf, userHashes, type HarvestEvent, type Item } from "./harvest";
 
 function mockAgents() {
-  const state = { generation: 0, items: [] as Item[], queue: [] as string[], tools: {} as Record<string, { name: string; state: string }> };
+  // `unread` is the state before the tracker of agents read the session file: read refuses, meta answers read false (agents A149).
+  const state = { generation: 0, items: [] as Item[], queue: [] as string[], tools: {} as Record<string, { name: string; state: string }>, unread: false };
   let rows: unknown[] = [{ tab: "tab-1", state: "idle", last: null }];
   let sessions: unknown[] = [{ session: "s-1", shownBy: "tab-1", program: { state: "idle" } }];
   const rowListeners = new Set<(value: unknown) => void>();
@@ -17,11 +18,12 @@ function mockAgents() {
       execute: async (name: string, params: Record<string, unknown>): Promise<unknown> => {
         calls.push({ name, params });
         if (name === "agents.session.read") {
+          if (state.unread) throw new Error(`the session of tab ${params.tab} is not read yet`);
           const from = params.from as number;
           const items = state.items.slice(from, from + (params.count as number));
           return { tab: params.tab, generation: state.generation, total: state.items.length, from, next: from + items.length, items, tools: state.tools };
         }
-        if (name === "agents.session.meta") return { tab: params.tab, queue: [...state.queue] };
+        if (name === "agents.session.meta") return { tab: params.tab, read: !state.unread, queue: [...state.queue] };
         throw new Error(`unexpected command ${name}`);
       },
     },
@@ -85,6 +87,35 @@ describe("the receipt of a typed line (C206)", () => {
     expect(userHashes("first line\nsecond   line").has(lineHash("second line"))).toBe(true);
     expect(lineHash(" a  b ")).toBe(lineHash("a b"));
     expect(lineHash("a b")).not.toBe(lineHash("a c"));
+  });
+});
+
+// C223 (docs/spec/room.md#delivery): a session that the tracker of agents has not read yet is no failure: the reader reads it again at
+// the next value of agents.session.list, with no timer.
+describe("a session not read yet (C223)", () => {
+  it("reports no failure and reads again at the next change of the list", async () => {
+    const { agents, harvester, events } = start();
+    agents.state.unread = true;
+    harvester.sent("s-1", "line", 1);
+    await flush();
+    await flush();
+    expect(events).toEqual([]);
+    agents.state.unread = false;
+    agents.state.items.push({ kind: "user", text: "line" });
+    agents.row({ state: "working", last: "a" });
+    await flush();
+    expect(events).toEqual([{ kind: "taken", session: "s-1", count: 1 }]);
+  });
+
+  it("still reports a read that fails for another reason", async () => {
+    const { agents, harvester, events } = start();
+    agents.ports.commands.execute = async () => {
+      throw new Error("tab tab-1 runs no agent of a known kind");
+    };
+    harvester.sent("s-1", "line", 1);
+    await flush();
+    await flush();
+    expect(events).toEqual([{ kind: "failed", session: "s-1", reason: "tab tab-1 runs no agent of a known kind" }]);
   });
 });
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C223: agents plugin이 아직 읽지 않은 member session은 delivery error가 아니다. 방은 아무것도 기록하지 않고 `agents.session.list`의 다음 값에서 다시 읽는다.
 - C222: `claude-status`, `codex-status`, `member-start` program은 core가 정하는 account home `<shared root>/agents/<id>`(core F2002)를 받고, 이전 folder `plugin-data/agents/accounts`는 거부한다.
 - C220: Worker에게 치는 줄은 자기에게 향한 줄만이 아니라 보내지 않은 모든 record 줄을 싣고, 한계 안에서 최신 줄을 남기며 `<n> earlier lines omitted`를 밝힌다. Owner 메시지, mention, `@all`, leader만 turn을 시작하고, member를 부르는 줄만 진행 중인 turn에 친다.
 - C218: Protocol 줄과 각 turn 줄은 member에게 plain text로 답하고, 그 답이 방으로 가며, `@name`으로 상대를 부르라고 말한다. Protocol 줄은 방이 member를 읽을 수 없다고 더 말하지 않고, 보낸 답을 말하지 않으며, 모든 member에게 한 형식이다.

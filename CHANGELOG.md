@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C223: A member session that the agents plugin has not read yet is no delivery error: the room records nothing and reads it again at the next value of `agents.session.list`.
 - C222: The programs `claude-status`, `codex-status` and `member-start` take the account home that core names, `<shared root>/agents/<id>` (core F2002), and refuse the earlier folder `plugin-data/agents/accounts`.
 - C220: The line typed into a worker carries every record line that it has not been sent, not only the lines addressed to it, the newest kept within the bound with `<n> earlier lines omitted`; only an owner message, a mention, `@all` and the leader start a turn, and only a line that calls a member is typed into its running turn.
 - C218: The protocol line and each turn line tell a member to reply in plain text, that its reply goes to the room and to address with `@name`; the protocol line no longer says that the room cannot read the member, names no sent answer, and has one form for every member.
