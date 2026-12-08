@@ -50,14 +50,6 @@
               "max": 96,
               "step": 1,
               "unit": "turn"
-            },
-            {
-              "component": "Segmented",
-              "label": "대화 기본 모드",
-              "description": "순차는 부른 member가 차례로, 동시는 함께 받는다. leader는 그 뒤에 받는다.",
-              "key": "kibitzDefault",
-              "default": "turn",
-              "values": [{ "value": "turn", "label": "순차" }, { "value": "simul", "label": "동시" }]
             }
           ]
         }
@@ -216,12 +208,11 @@
     "commands": [
       {
         "name": "soksak-plugin-agents-clubhouse.state",
-        "description": "Return the live state of the room: the conversation mode, the assigned group or null, the members in the order of the group with whether each is the leader, and the transport status.",
+        "description": "Return the live state of the room: the assigned group or null, the members in the order of the group with whether each is the leader, and the transport status.",
         "params": { "type": "object", "properties": {} },
         "result": {
           "type": "object",
           "properties": {
-            "mode": { "type": "string", "enum": ["turn", "simul"] },
             "group": { "type": ["string", "null"] },
             "members": {
               "type": "array",
@@ -241,7 +232,7 @@
               "required": ["state", "notIsolated"]
             }
           },
-          "required": ["mode", "group", "members", "transport"]
+          "required": ["group", "members", "transport"]
         }
       },
       {
@@ -256,20 +247,6 @@
           "type": "object",
           "properties": { "group": { "type": "string" } },
           "required": ["group"]
-        }
-      },
-      {
-        "name": "soksak-plugin-agents-clubhouse.mode.set",
-        "description": "Set the conversation mode of the room, turn or simul, and keep it in the tab state: in turn the members that one message or one answer starts take their turns one after another, in simul at the same time, and the leader takes its turn after them in both. Setting the set mode changes nothing. Returns {mode}.",
-        "params": {
-          "type": "object",
-          "properties": { "mode": { "type": "string", "enum": ["turn", "simul"] } },
-          "required": ["mode"]
-        },
-        "result": {
-          "type": "object",
-          "properties": { "mode": { "type": "string", "enum": ["turn", "simul"] } },
-          "required": ["mode"]
         }
       },
       {
@@ -336,7 +313,7 @@
       },
       {
         "name": "soksak-plugin-agents-clubhouse.message.send",
-        "description": "Relay a message to the members that it mentions and then to the leader of the group, or to the leader alone without a mention, put the emoji of an optional mood before the text, refuse it when one of them has no open session, let the members that answers mention take further turns up to the setting conversationTurns, and answer after the whole conversation with the answer of each member in turn order.",
+        "description": "Relay a message to the members that it mentions and to the leader of the group at the same time, or to the leader alone without a mention, put the emoji of an optional mood before the text, refuse it when one of them has no open session, let the members that answers mention take further turns up to the setting conversationTurns, and answer after the whole conversation with the answer of each member in the order of arrival.",
         "params": {
           "type": "object",
           "properties": {
@@ -481,10 +458,6 @@
       {
         "name": "soksak-plugin-agents-clubhouse.group",
         "description": "Group select at the left of the status bar above the composer: lists the groups of the agents plugin by name and runs group.set with the chosen group"
-      },
-      {
-        "name": "soksak-plugin-agents-clubhouse.mode",
-        "description": "Conversation mode buttons right of the group select (sequential, simultaneous): each runs mode.set with its mode, and the set mode is marked"
       },
       {
         "name": "soksak-plugin-agents-clubhouse.fold",

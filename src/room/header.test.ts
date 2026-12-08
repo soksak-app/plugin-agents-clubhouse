@@ -98,10 +98,11 @@ describe("first line and status bar", () => {
     expect(h.group.value).toBe("");
   });
 
-  it("holds the group select, the mode buttons and the transport status in the status bar, in that order (C154)", () => {
+  // C192 (docs/spec/room.md#header): the room has one conversation and no mode buttons.
+  it("holds the group select and the transport status in the status bar, in that order", () => {
     const h = header();
-    expect([...h.statusBar.children]).toEqual([h.group, h.modes, h.status]);
-    expect(h.modes.className).toBe("st-kib");
+    expect([...h.statusBar.children]).toEqual([h.group, h.status]);
+    expect(h).not.toHaveProperty("modes");
   });
 
   it("shrinks the transport status with an ellipsis and shows its whole text as its tooltip", () => {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C192: The room has one conversation: the members converse at the same time, each answer is appended when it arrives and starts the members that it mentions at once or right after their open turn, and the modes `turn` and `simul`, `mode.set`, the mode buttons and the setting `kibitzDefault` are removed; a tab state of 0.0.36 or earlier with a `mode` is still read.
 - C191: The room observes the size of its root instead of its member grid, so it raises no ResizeObserver loop error.
 - C189: Version 0.0.36 is released.
 - C189: The version is 0.0.36.

@@ -6,7 +6,6 @@ import { parseRoomState, serializedRoomState, type RoomState } from "./room-stat
 
 const state: RoomState = {
   group: "group-1",
-  mode: "simul",
   folded: false,
   conversation: [
     { speaker: "owner", text: "한 문장씩만", at: 1700000000000, elapsedMs: null, index: null },
@@ -61,10 +60,20 @@ describe("parseRoomState", () => {
     expect(() => parseRoomState(rest)).toThrow("room tab state: delivered must be an object of session counts, got undefined");
   });
 
-  it("refuses a state without the mode or with a mode other than turn and simul (C154, docs/spec/room.md#modes)", () => {
-    const { mode: _mode, ...rest } = state;
-    expect(() => parseRoomState(rest)).toThrow("room tab state: mode must be turn or simul, got undefined");
+  // C192 (docs/spec/room.md#restart): the room has no mode; a tab state of 0.0.36 or earlier holds one, and the room still reads it.
+  it("reads a state without a mode, and ignores the mode turn or simul of a state written by 0.0.36 or earlier", () => {
+    expect(parseRoomState(state)).toEqual(state);
+    for (const mode of ["turn", "simul"]) {
+      const read = parseRoomState({ ...state, mode });
+      expect(read).toEqual(state);
+      // The next write omits the mode.
+      expect(JSON.parse(serializedRoomState(read!))).not.toHaveProperty("mode");
+    }
+  });
+
+  it("refuses a stored mode other than turn and simul", () => {
     expect(() => parseRoomState({ ...state, mode: "all" })).toThrow('room tab state: mode must be turn or simul, got "all"');
+    expect(() => parseRoomState({ ...state, mode: null })).toThrow("room tab state: mode must be turn or simul, got null");
   });
 
   it("reads null as a room without a stored state", () => {

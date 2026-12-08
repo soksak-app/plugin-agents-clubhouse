@@ -2,7 +2,8 @@
 // group decide which members receive it (docs/spec/room.md#receivers). Each relayed line carries the token of
 // its turn, and the member delivers its answer with the declared answer command (docs/spec/room.md#answer); the turn ends when the
 // answer arrives (docs/spec/room.md#turn-end). Each turn line carries every line of the room record that its member has not received, and
-// the record reaches a member in no other line (docs/spec/room.md#conversation-first).
+// the record reaches a member in no other line (docs/spec/room.md#conversation-first). The turns of different members run at the same time
+// (docs/spec/room.md#relay-rules).
 import { formatISO } from "date-fns";
 import { sessionProgram, type SessionCommandPort } from "./session-channel";
 import { mentionedMembers, mentionsAll } from "./mention";
@@ -32,7 +33,7 @@ export interface RelayGroupMember {
 
 // The rule of each turn line (docs/spec/room.md#room-protocol): the room cannot read the terminal of a member.
 // The preface of a turn line, before the record lines that the member has not received, and the room line of a turn of a member that
-// has received every record line, which still runs and takes an answer with a status (docs/spec/room.md#modes).
+// has received every record line, which still runs and takes an answer with a status (docs/spec/room.md#relay-rules).
 export const TURN_TEXT = "네 차례야. 아래는 네가 아직 못 본 기록이야.";
 export const EMPTY_TURN_TEXT = "네 차례야. 네가 아직 못 본 기록은 없어.";
 // A member that writes a note while its background agents run spends tokens on text that nobody reads, so the rule names that case
@@ -120,7 +121,7 @@ async function lineFree(ports: RelayPorts, member: RelayMember, stopping?: Conve
 }
 
 // Sends one member its turn line, the turn preface with the record lines that it has not received or the room line of an empty turn,
-// followed by the token of its turn, and resolves with its answer (docs/spec/room.md#modes). The answer ends the turn and raises the
+// followed by the token of its turn, and resolves with its answer (docs/spec/room.md#relay-rules). The answer ends the turn and raises the
 // delivered number of the session; the room reads no program state to end the turn (docs/spec/room.md#turn-end). `accepted` runs after
 // core accepted the submit. A refused submit and a session that leaves core.sessions reject with the member identifier and the reason,
 // and a stop of the owner rejects with TurnStopped.
@@ -210,12 +211,10 @@ export interface ConversationBound {
   stopping?: (listener: () => void) => () => void;
   // The identifier of the leader of the group, which receives every message of the owner (docs/spec/room.md#leader).
   leader: string;
-  // Whether the members that one message or one answer starts take their turns one after another or at the same time
-  // (docs/spec/room.md#modes).
-  mode: RoomMode;
+  // Subscribes to the owner lines that the owner sends during the relay, so a member of the relay without an open turn takes its turn
+  // for the line at once (docs/spec/room.md#owner-follow-up); the returned function ends the subscription.
+  followUps?: (listener: () => void) => () => void;
 }
-
-export type RoomMode = "turn" | "simul";
 
 // The stop of the owner ended a turn that waited for a blocked session or for its answer.
 export class TurnStopped extends Error {
@@ -249,12 +248,12 @@ function continuing<T extends { id: string }>(answers: MemberAnswer[], members: 
   return members.filter((member) => last.get(member.id) === "continue");
 }
 
-// Runs the relay of a room with a leader (docs/spec/room.md#leader): the members that the owner mentions and then the leader take the
-// first turns; the workers that one answer of the leader mentions start together, and each answer is appended when it arrives
-// (docs/spec/room.md#addressed-views). When no turn waits, each worker of the relay with unreceived lines other than settled answers takes
-// a turn, and then the leader while it has unreceived lines; the conversation settles when the last answer of every member of the relay
-// is `settled`, and waits for the owner while one continues, because the status of the leader counts like every other
-// (docs/spec/room.md#settling).
+// Runs the relay of a room with a leader by the relay rules (docs/spec/room.md#relay-rules). A member has at most one open turn, and the
+// turns of different members run at the same time. The owner message starts the workers that it mentions and the leader at once. The room
+// appends each answer when it arrives, and the members that the answer starts take a turn at once, or right after their open turn ends,
+// with one pending turn per member. A member of the relay without an open or pending turn takes a turn whenever it has unreceived lines:
+// the leader for any line, a worker for lines other than settled answers (docs/spec/room.md#settling). When no turn is open and none
+// starts, the room appends the stop line, the limit line, `the conversation settled` or the line that waits for the owner.
 async function runLeader(
   ports: RelayPorts,
   leader: RelayGroupMember,
@@ -263,7 +262,7 @@ async function runLeader(
   record: RoomRecord,
   bound: ConversationBound,
 ): Promise<MemberAnswer[]> {
-  const workers = (): RelayGroupMember[] => members.filter((member) => member.id !== leader.id);
+  const workers = members.filter((member) => member.id !== leader.id);
   const answers: MemberAnswer[] = [];
   // The session of each member of the relay: its open session, or the session that its first turn opened (docs/spec/room.md#receivers).
   const opened = new Map<string, string>();
@@ -279,96 +278,122 @@ async function runLeader(
     opened.set(member.id, session);
     return { id: member.id, name: member.name, session };
   };
-  // The members that one message or one answer starts: one batch each in `turn`, and one batch together in `simul`
-  // (docs/spec/room.md#modes).
-  const starts = (list: RelayGroupMember[], byAnswer: boolean): { members: RelayGroupMember[]; byAnswer: boolean }[] =>
-    bound.mode === "simul" ? (list.length > 0 ? [{ members: list, byAnswer }] : []) : list.map((member) => ({ members: [member], byAnswer }));
+  // The members with an open turn, the members with a pending turn in the order of their mention, and the members of the relay: each
+  // member that took a turn in it.
+  const open = new Set<string>();
+  const pending: RelayGroupMember[] = [];
+  const took = new Set<string>();
+  // The turns that answers and unreceived lines started, which the limit counts; owner message turns are not counted.
+  let started = 0;
+  // Whether a turn did not start because it would pass the limit.
+  let limited = false;
+  // Whether a stop of the owner ended a turn or its open.
+  let stoppedTurn = false;
+  // The first failed turn in time order.
+  let failure: { error: unknown } | null = null;
+  let ended = false;
+  let finish: () => void = () => {};
+  const done = new Promise<void>((resolve) => (finish = resolve));
+  const halted = (): boolean => failure !== null || stoppedTurn || bound.stopped();
+  // Starts the turn of a member: it opens the session of a member without one, submits the turn line and waits for the answer.
+  const start = (member: RelayGroupMember, counted: boolean): boolean => {
+    if (counted) {
+      if (started >= bound.limit) {
+        limited = true;
+        return false;
+      }
+      started += 1;
+    }
+    open.add(member.id);
+    took.add(member.id);
+    void (async () => {
+      let answer: MemberAnswer | null = null;
+      try {
+        // A member without a session opens it before the turn line of its first turn; the opens of different members run at the same time.
+        const one = await ready(member);
+        answer = await relayToMember(ports, one, record, bound.accepted, bound.stopping);
+      } catch (error) {
+        // A stop during the open of a member or during its turn ends the conversation as a stop (C151).
+        if (error instanceof TurnStopped) stoppedTurn = true;
+        else if (failure === null) failure = { error };
+      }
+      open.delete(member.id);
+      if (answer !== null) {
+        appendAnswer(record, answer);
+        answers.push(answer);
+        if (!halted()) mentionsOf(answer);
+      }
+      schedule();
+    })();
+    return true;
+  };
+  // The members that an answer starts by the mention rules (docs/spec/room.md#mentions): a leader answer starts the workers that it
+  // mentions, and with `@all` every worker, the named workers first; a worker answer starts the leader when it mentions it and the workers
+  // that it mentions, and its `@all` starts no turn. Each takes one pending turn.
+  const mentionsOf = (answer: MemberAnswer): void => {
+    const others = workers.filter((member) => member.id !== answer.id);
+    const named = mentionedMembers(answer.text, others);
+    const starts =
+      answer.id === leader.id
+        ? mentionsAll(answer.text) ? [...named, ...others.filter((member) => !named.includes(member))] : named
+        : [...(mentionedMembers(answer.text, [leader]).length > 0 ? [leader] : []), ...named];
+    for (const member of starts) if (!pending.includes(member)) pending.push(member);
+  };
+  // Whether a member of the relay has record lines for a turn: the leader any unreceived line, a worker an unreceived line other than the
+  // settled answers of this relay.
+  const behind = (member: RelayGroupMember): boolean => {
+    const one = live(member);
+    if (one === null) return false;
+    return member.id === leader.id ? record.unsent(one.session, member.id).length > 0 : unreceivedBesidesSettled(record, one, answers);
+  };
+  const schedule = (): void => {
+    if (ended) return;
+    if (!halted()) {
+      for (const member of [...pending]) {
+        if (open.has(member.id)) continue;
+        pending.splice(pending.indexOf(member), 1);
+        if (!start(member, true)) pending.length = 0;
+      }
+      for (const member of members) {
+        if (limited) break;
+        if (!took.has(member.id) || open.has(member.id) || pending.includes(member) || !behind(member)) continue;
+        start(member, true);
+      }
+    }
+    if (open.size > 0) return;
+    ended = true;
+    if (failure === null) {
+      const continues = continuing(answers, members).map((member) => `@${member.name}`).join(", ");
+      if (stoppedTurn || bound.stopped()) record.append("clubhouse", "the conversation ended: the owner stopped it");
+      else if (limited) {
+        record.append(
+          "clubhouse",
+          continues !== ""
+            ? `the conversation ended without settling: it reached the limit of ${bound.limit} member turns; ${continues} continue`
+            : `the conversation ended: it reached the limit of ${bound.limit} member turns`,
+        );
+      } else if (continues === "") record.append("clubhouse", "the conversation settled");
+      // A turn without an unreceived line gives a member nothing to answer, so a member that continues waits for the owner.
+      else record.append("clubhouse", `the conversation waits for the owner: ${continues} continue`);
+    }
+    finish();
+  };
   // An owner `@all` adds every worker that the message does not name after the named workers (docs/spec/room.md#mentions).
   const { named, rest } = ownerTurns(message, members, leader.id);
-  const batches: { members: RelayGroupMember[]; byAnswer: boolean }[] = [...starts([...named, ...rest], false), { members: [leader], byAnswer: false }];
-  const queued = (member: RelayGroupMember): boolean => batches.some((batch) => batch.members.some((one) => one.id === member.id));
-  let started = 0;
-  for (;;) {
-    if (batches.length === 0) {
-      const took = new Set(answers.map((answer) => answer.id));
-      const behind = workers().filter((member) => {
-        const one = live(member);
-        return took.has(member.id) && one !== null && unreceivedBesidesSettled(record, one, answers);
-      });
-      const open = continuing(answers, members);
-      if (behind.length > 0) batches.push(...behind.map((member) => ({ members: [member], byAnswer: true })));
-      else if (live(leader) !== null && record.unsent(live(leader)!.session, leader.id).length > 0) batches.push({ members: [leader], byAnswer: true });
-      else if (open.length === 0) {
-        record.append("clubhouse", "the conversation settled");
-        break;
-      } else {
-        // A turn without an unreceived line gives a member nothing to answer, so a member that continues waits for the owner.
-        record.append("clubhouse", `the conversation waits for the owner: ${open.map((member) => `@${member.name}`).join(", ")} continue`);
-        break;
-      }
-    }
-    if (bound.stopped()) {
-      record.append("clubhouse", "the conversation ended: the owner stopped it");
-      break;
-    }
-    const batch = batches[0];
-    if (batch.byAnswer && started + batch.members.length > bound.limit) {
-      const open = continuing(answers, members);
-      record.append(
-        "clubhouse",
-        open.length > 0
-          ? `the conversation ended without settling: it reached the limit of ${bound.limit} member turns; ${open.map((member) => `@${member.name}`).join(", ")} continue`
-          : `the conversation ended: it reached the limit of ${bound.limit} member turns`,
-      );
-      break;
-    }
-    batches.shift();
-    if (batch.byAnswer) started += batch.members.length;
-    const arrived: MemberAnswer[] = [];
-    // A member without a session opens it before the turn line of its first turn.
-    const turnMembers: NamedRelayMember[] = [];
-    try {
-      for (const member of batch.members) turnMembers.push(await ready(member));
-    } catch (error) {
-      // A stop during the open of a member ends the conversation as a stop (C151).
-      if (!(error instanceof TurnStopped)) throw error;
-      record.append("clubhouse", "the conversation ended: the owner stopped it");
-      break;
-    }
-    const results = await Promise.allSettled(
-      turnMembers.map((member) =>
-        relayToMember(ports, member, record, bound.accepted, bound.stopping).then((answer) => {
-          appendAnswer(record, answer);
-          answers.push(answer);
-          arrived.push(answer);
-        }),
-      ),
-    );
-    const failed = results.find((result): result is PromiseRejectedResult => result.status === "rejected" && !(result.reason instanceof TurnStopped));
-    if (failed) throw failed.reason;
-    if (results.some((result) => result.status === "rejected")) {
-      record.append("clubhouse", "the conversation ended: the owner stopped it");
-      break;
-    }
-    for (const answer of arrived) {
-      const free = workers().filter((member) => member.id !== answer.id && !queued(member));
-      const named = mentionedMembers(answer.text, free);
-      if (answer.id === leader.id) {
-        // A leader `@all` starts every worker with the named workers first.
-        const all = mentionsAll(answer.text) ? [...named, ...free.filter((member) => !named.includes(member))] : named;
-        batches.push(...starts(all, true));
-        continue;
-      }
-      // A worker `@all` addresses the line and starts no turn; a mention of the leader gives the leader the next turn.
-      if (mentionedMembers(answer.text, [leader]).length > 0 && !queued(leader)) batches.unshift({ members: [leader], byAnswer: true });
-      batches.push(...starts(named, true));
-    }
+  if (!halted()) for (const member of [...named, ...rest, leader]) start(member, false);
+  const unfollow = bound.followUps?.(schedule) ?? (() => {});
+  schedule();
+  try {
+    await done;
+  } finally {
+    unfollow();
   }
+  if (failure !== null) throw (failure as { error: unknown }).error;
   return answers;
 }
 
-// The turns that a message of the owner starts among the members (docs/spec/room.md#receivers): the mentioned workers one after another
-// in the order of their first mention, every other worker in one batch after them when the message mentions `@all`, and the leader last.
+// The turns that a message of the owner starts among the members (docs/spec/room.md#receivers): the mentioned workers in the order of
+// their first mention, every other worker after them when the message mentions `@all`, and the leader; all of them start at once.
 function ownerTurns<T extends { id: string; name: string }>(message: string, members: T[], leader: string): { named: T[]; rest: T[]; leader: T[] } {
   const workers = members.filter((member) => member.id !== leader);
   const named = mentionedMembers(message, workers);

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C192: 방에는 대화가 하나 있다. Member는 동시에 대화하고, 각 답은 도착할 때 덧붙으며 mention한 member를 바로 또는 열린 turn이 끝난 직후 시작한다. mode `turn`과 `simul`, `mode.set`, mode button, setting `kibitzDefault`를 없앴고, `mode`가 있는 0.0.36 이하의 tab state도 계속 읽는다.
 - C191: 방은 member grid 대신 root의 크기를 관찰하므로 ResizeObserver loop 오류를 내지 않는다.
 - C189: version 0.0.36이 릴리즈됐다.
 - C189: version은 0.0.36이다.

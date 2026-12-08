@@ -44,11 +44,6 @@ describe("plugin.json settings of the design", () => {
         component: "Slider", label: "대화 turn 한도", key: "conversationTurns", default: 48, min: 1, max: 96, step: 1, unit: "turn",
         description: "owner 메시지 하나에서 시작되는 turn의 최대 수. 48은 member 세 명이 16 round를 도는 값이다.",
       },
-      {
-        component: "Segmented", label: "대화 기본 모드", key: "kibitzDefault", default: "turn",
-        description: "순차는 부른 member가 차례로, 동시는 함께 받는다. leader는 그 뒤에 받는다.",
-        values: [{ value: "turn", label: "순차" }, { value: "simul", label: "동시" }],
-      },
     ]);
   });
 });
