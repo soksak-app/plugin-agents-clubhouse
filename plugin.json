@@ -392,44 +392,44 @@
       },
       {
         "name": "soksak-plugin-agents-clubhouse.report",
-        "description": "Report the work of a member during its open turn with the token of the turn and the paths it changed; a path outside the claims of the member in this turn is refused. The room records it as (report), and each other member reads it in its next turn line. The turn goes on.",
+        "description": "Report the work of a member with the member key that its key line gave it and the paths it changed; a path outside the claims of the member is refused. The room records it as (report), and each other member reads it in its next line. Answers the member.",
         "params": {
           "type": "object",
-          "properties": { "turn": { "type": "string" }, "text": { "type": "string" }, "paths": { "type": "array", "items": { "type": "string" } } },
-          "required": ["turn", "text"]
+          "properties": { "key": { "type": "string" }, "text": { "type": "string" }, "paths": { "type": "array", "items": { "type": "string" } } },
+          "required": ["key", "text"]
         },
         "result": {
           "type": "object",
-          "properties": { "turn": { "type": "string" } },
-          "required": ["turn"]
+          "properties": { "member": { "type": "string" } },
+          "required": ["member"]
         }
       },
       {
         "name": "soksak-plugin-agents-clubhouse.claim",
-        "description": "Claim paths for the member of the open turn before it edits them; refused with the holder when another member claims an overlapping path. The claims of a turn are released when the turn closes.",
+        "description": "Claim paths for the member of the member key before it edits them; refused with the holder when another member claims an overlapping path. The claims of a member are released when a turn of the member closes.",
         "params": {
           "type": "object",
-          "properties": { "turn": { "type": "string" }, "paths": { "type": "array", "items": { "type": "string" } } },
-          "required": ["turn", "paths"]
+          "properties": { "key": { "type": "string" }, "paths": { "type": "array", "items": { "type": "string" } } },
+          "required": ["key", "paths"]
         },
         "result": {
           "type": "object",
-          "properties": { "turn": { "type": "string" }, "paths": { "type": "array", "items": { "type": "string" } } },
-          "required": ["turn", "paths"]
+          "properties": { "member": { "type": "string" }, "paths": { "type": "array", "items": { "type": "string" } } },
+          "required": ["member", "paths"]
         }
       },
       {
         "name": "soksak-plugin-agents-clubhouse.release",
-        "description": "Release paths that the member of the open turn claims.",
+        "description": "Release paths that the member of the member key claims.",
         "params": {
           "type": "object",
-          "properties": { "turn": { "type": "string" }, "paths": { "type": "array", "items": { "type": "string" } } },
-          "required": ["turn", "paths"]
+          "properties": { "key": { "type": "string" }, "paths": { "type": "array", "items": { "type": "string" } } },
+          "required": ["key", "paths"]
         },
         "result": {
           "type": "object",
-          "properties": { "turn": { "type": "string" }, "paths": { "type": "array", "items": { "type": "string" } } },
-          "required": ["turn", "paths"]
+          "properties": { "member": { "type": "string" }, "paths": { "type": "array", "items": { "type": "string" } } },
+          "required": ["member", "paths"]
         }
       }
     ],

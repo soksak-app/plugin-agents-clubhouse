@@ -186,3 +186,17 @@ describe("conversation first (docs/spec/room.md#conversation-first)", () => {
   });
 });
 
+
+// The declared commands take the member key, because core checks the params of a command against its declared schema (C221).
+describe("the declared work commands (C221)", () => {
+  it("declare key and no turn in report, claim and release", async () => {
+    const manifest = (await import("../../plugin.json")).default as { exposes: { commands: { name: string; params: { properties: object; required: string[] }; result: { required: string[] } }[] } };
+    for (const name of ["report", "claim", "release"]) {
+      const command = manifest.exposes.commands.find((one) => one.name === `soksak-plugin-agents-clubhouse.${name}`)!;
+      expect(Object.keys(command.params.properties), name).toContain("key");
+      expect(Object.keys(command.params.properties), name).not.toContain("turn");
+      expect(command.params.required, name).toContain("key");
+      expect(command.result.required, name).toContain("member");
+    }
+  });
+});
