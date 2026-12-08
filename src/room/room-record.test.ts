@@ -116,16 +116,20 @@ describe("addressed views (docs/spec/room.md#addressed-views)", () => {
   const MEMBERS = [{ id: "lead", name: "Lead", session: "s-l" }, { id: "w1", name: "W1", session: "s-1" }, { id: "w2", name: "W2", session: "s-2" }];
   const route = leaderRoute(() => "s-l", () => MEMBERS);
 
-  it("gives the leader every line and a worker only the owner lines and the lines that mention it", () => {
+  // C220: the line of a member carries every record line, and the route names only the lines that call the member.
+  it("gives every member every line, and calls the leader by every line and a worker by the owner lines and the lines that mention it", () => {
     const record = createRoomRecord([], {}, nameOf, () => {}, {}, () => 0, {}, route);
     record.append("owner", "build a game");
     record.append("lead", "@W1 build the server");
     record.append("w2", "unrelated note");
     record.append("clubhouse", "@W2 claimed src/a.ts");
     expect(record.unsent("s-l", "lead")).toEqual([0, 2, 3]);
-    expect(record.unsent("s-1", "w1")).toEqual([0, 1]);
-    expect(record.unsent("s-2", "w2")).toEqual([0, 3]);
-    expect(record.length("s-1")).toBe(2);
+    expect(record.unsent("s-1", "w1")).toEqual([0, 1, 2, 3]);
+    expect(record.unsent("s-2", "w2")).toEqual([0, 1, 3]);
+    expect(record.calls("s-l", "lead")).toEqual([0, 2, 3]);
+    expect(record.calls("s-1", "w1")).toEqual([0, 1]);
+    expect(record.calls("s-2", "w2")).toEqual([0, 3]);
+    expect(record.length("s-1")).toBe(4);
   });
 
   it("counts sent and delivered as positions in the addressed list", () => {
@@ -136,11 +140,12 @@ describe("addressed views (docs/spec/room.md#addressed-views)", () => {
     expect(pending.count).toBe(2);
     record.markSent("s-1", pending.count);
     record.append("lead", "a line for nobody else");
-    expect(record.pending("s-1", "w1")).toBeNull();
+    expect(record.pending("s-1", "w1")?.text).toBe("[@lead] a line for nobody else");
+    expect(record.calls("s-1", "w1")).toEqual([]);
     record.append("lead", "@W1 and this");
-    expect(record.pending("s-1", "w1")?.text).toBe("[@lead] @W1 and this");
-    expect(() => record.markSent("s-1", 4)).toThrow("sent s-1 must be an integer from 0 to 3, got 4");
-    expect(record.addressed()["s-1"]).toEqual([0, 1, 3]);
+    expect(record.pending("s-1", "w1")?.text).toBe("[@lead] a line for nobody else | [@lead] @W1 and this");
+    expect(() => record.markSent("s-1", 5)).toThrow("sent s-1 must be an integer from 0 to 4, got 5");
+    expect(record.addressed()["s-1"]).toEqual([0, 1, 2, 3]);
   });
 
   // C198 (docs/spec/room.md#conversation-view): a line is received by each member whose session has it below its delivered position.

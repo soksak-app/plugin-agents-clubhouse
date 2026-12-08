@@ -56,7 +56,9 @@ export type LeaderPlace = { leader: string | null };
 // (docs/spec/room.md#leader).
 function placeRules(place: LeaderPlace): string[] {
   if (place.leader === null) return ["You lead: you get every line, and an owner message without a mention comes to you."];
-  return [`You work with @${place.leader}, who gets every line; you get the owner lines and the lines mentioning you.`, "Leave no background task running when you answer."];
+  // The lines of a worker carry every record line, and only the owner lines and the lines that mention it start its turn (C220,
+  // docs/spec/room.md#addressed-views).
+  return [`You work with @${place.leader}, who gets every line; your lines carry every line, and only owner lines and lines mentioning you start your turn.`, "Leave no background task running when you answer."];
 }
 
 // The worktree line of a member with a worktree, which the room submits after the protocol line, because the paths would take the room

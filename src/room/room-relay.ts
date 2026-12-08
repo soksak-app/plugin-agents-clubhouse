@@ -127,7 +127,7 @@ function leftNote(lines: PendingLines, surface: string): string {
   const left = lines.left;
   if (left === null) return "";
   const time = (at: number | null): string => (at === null ? "-" : formatISO(at));
-  return `[@clubhouse] ${left.count} earlier lines for you, entries ${left.first} to ${left.last} of the conversation from ${time(left.firstAt)} to ${time(left.lastAt)}, are not in this line; read them with sok status soksak-plugin-agents-clubhouse.conversation --surface ${surface} | `;
+  return `[@clubhouse] ${left.count} earlier lines omitted: entries ${left.first} to ${left.last} of the conversation from ${time(left.firstAt)} to ${time(left.lastAt)}; read them with sok status soksak-plugin-agents-clubhouse.conversation --surface ${surface} | `;
 }
 
 // The bound of the conversation of one message (docs/spec/room.md#conversation): whether the owner stopped the conversation, which has no
@@ -231,6 +231,8 @@ async function runRelay(
     if (lines === null) return null;
     const waiting = ports.harvest.awaiting(member.session);
     if (!waiting && !started.has(member.id)) return null;
+    // A line into a turn that runs is typed only for a line that calls the member; the others ride in its next line (C220).
+    if (waiting && !started.has(member.id) && record.calls(member.session, member.id).length === 0) return null;
     const owner = record.unsent(member.session, member.id).some((index) => record.lines[index].speaker === "owner");
     const text = waiting
       ? `${owner ? OWNER_INJECT_TEXT : STEER_TEXT} | ${leftNote(lines, ports.surface)}${lines.text}`
@@ -276,7 +278,7 @@ async function runRelay(
           // A line that core accepted after the stop waits for nothing.
           if (stopped()) ports.harvest.drop(one.session);
           // A line that arrived after the build of this line follows it into the turn that it opened (C197).
-          if (ports.harvest.awaiting(one.session) && record.unsent(one.session, member.id).length > 0) again.add(member.id);
+          if (ports.harvest.awaiting(one.session) && record.calls(one.session, member.id).length > 0) again.add(member.id);
         } while (again.has(member.id) && !halted());
       } catch (error) {
         // A stop during the open of a member or during the wait for a blocked session ends the conversation as a stop (C151).
@@ -336,7 +338,7 @@ async function runRelay(
     if (!replying && last !== undefined && workers.some((member) => member.id === last.speaker)) deliver(leader);
     for (const member of members) {
       const session = opened.get(member.id);
-      if (session !== undefined && took.has(member.id) && ports.harvest.awaiting(session) && record.unsent(session, member.id).length > 0) deliver(member, false);
+      if (session !== undefined && took.has(member.id) && ports.harvest.awaiting(session) && record.calls(session, member.id).length > 0) deliver(member, false);
     }
   });
   // A value of core.sessions that ends a block lets the waiting lines go on; lineFree follows it.

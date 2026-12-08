@@ -279,7 +279,8 @@ describe("relayMessage (docs/spec/room.md#receivers)", () => {
   });
 });
 
-// C143-2 (docs/spec/room.md#mentions): a line whose unsent lines exceed the bound names the left-out lines and where to read them.
+// C143-2, C220 (docs/spec/room.md#mentions): a line whose unsent lines exceed the bound counts the omitted lines and names where to read
+// them.
 describe("a turn line over the bound", () => {
   it("states the left-out lines with their entry positions and times before the newest lines", async () => {
     const core = mockCore([IDLE("s-1")]);
@@ -292,7 +293,7 @@ describe("a turn line over the bound", () => {
     await relayMessage(core.ports, [MEMBERS[0]], "now this", record, open("reviewer"));
     const time = formatISO(at);
     expect(core.submitted[0].text).toBe(
-      LINE(`[@clubhouse] 1 earlier lines for you, entries 0 to 0 of the conversation from ${time} to ${time}, are not in this line; read them with sok status soksak-plugin-agents-clubhouse.conversation --surface room-1 | [@owner] ${long} | [@owner] now this`),
+      LINE(`[@clubhouse] 1 earlier lines omitted: entries 0 to 0 of the conversation from ${time} to ${time}; read them with sok status soksak-plugin-agents-clubhouse.conversation --surface room-1 | [@owner] ${long} | [@owner] now this`),
     );
   });
 });
@@ -613,13 +614,13 @@ describe("a relay with a leader (docs/spec/room.md#leader)", () => {
 
 // C95 (docs/spec/room.md#mentions): `@all` addresses every checked member; only the owner and the leader start turns with it.
 describe("@all", () => {
-  it("an @all line enters the list of every checked worker once and of no unchecked member", () => {
+  it("an @all line calls every checked worker once and no unchecked member", () => {
     const record = leaderRecord();
     record.append("w1", "@all: the server is up");
     record.append("w1", "@all: the server is up again");
-    expect(record.unsent("s-2", "w2")).toEqual([0, 1]);
-    expect(record.unsent("s-l", "lead")).toEqual([0, 1]);
-    expect(record.unsent("s-9", "gone")).toEqual([]);
+    expect(record.calls("s-2", "w2")).toEqual([0, 1]);
+    expect(record.calls("s-l", "lead")).toEqual([0, 1]);
+    expect(record.calls("s-9", "gone")).toEqual([]);
   });
 
   it("an owner @W2 @all starts W2, then the other workers, then the leader, at once", async () => {

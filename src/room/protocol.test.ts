@@ -393,7 +393,8 @@ describe("the leader protocol", () => {
 
   it("tells a worker which lines it gets, and nothing of a worktree or a brief", () => {
     const line = roomProtocolLine("W1", "room-1", { leader: "Lead" });
-    expect(line).toContain("You work with @Lead, who gets every line; you get the owner lines and the lines mentioning you.");
+    // C220: the lines of a worker carry every record line, and only the owner lines and the lines that mention it start its turn.
+    expect(line).toContain("You work with @Lead, who gets every line; your lines carry every line, and only owner lines and lines mentioning you start your turn.");
     expect(line).toContain("@all addresses everyone, and yours starts no turn.");
     expect(line).toContain("Leave no background task running when you answer.");
     for (const gone of ["worktree", "brief", "integration", "merge"]) expect(line).not.toContain(gone);
@@ -431,7 +432,7 @@ describe("the protocol line bound", () => {
 // line states the roles, and the members and their roles are a read of the conversation status, so only the names of the member and
 // of its leader vary.
 // The lengths that docs/spec/room.md#soksak-knowledge states: no leader, the leader, another member of a room with a leader.
-const LENGTHS = [2579, 2667, 2764];
+const LENGTHS = [2579, 2667, 2802];
 
 describe("the protocol line bound at the largest configuration", () => {
   it("holds the leader and the worker lines at 3500 characters or less with names of the largest length", () => {

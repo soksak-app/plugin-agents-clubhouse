@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C220: Worker에게 치는 줄은 자기에게 향한 줄만이 아니라 보내지 않은 모든 record 줄을 싣고, 한계 안에서 최신 줄을 남기며 `<n> earlier lines omitted`를 밝힌다. Owner 메시지, mention, `@all`, leader만 turn을 시작하고, member를 부르는 줄만 진행 중인 turn에 친다.
 - C218: Protocol 줄과 각 turn 줄은 member에게 plain text로 답하고, 그 답이 방으로 가며, `@name`으로 상대를 부르라고 말한다. Protocol 줄은 방이 member를 읽을 수 없다고 더 말하지 않고, 보낸 답을 말하지 않으며, 모든 member에게 한 형식이다.
 - C217: 방은 각 member turn의 답을 agents plugin을 통해 그 session에서 읽고 한 번 기록한다. `answer`와 `read` command, 그 turn token, status, index 문장은 없어진다. 답 없는 turn은 record 줄이 아니라 status `noReply`다. Relay rules만 turn을 시작하고, 어떤 member에게도 기다리는 줄이 없으면 대화가 settle한다.
 - C221: `report`, `claim`, `release`는 turn의 token 대신 protocol 줄 뒤의 key 줄이 각 session에 주는 member key `{key, …}`를 받는다. Core F1999까지의 임시 수단이다. Claim은 그 member의 turn이 닫힐 때 끝난다.

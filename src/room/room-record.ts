@@ -1,8 +1,9 @@
-// The room record (docs/spec/room.md#room-record): the lines of the owner, the answers of the members and the lines of the room in the
-// order in which the room took them, and for each member session the addressed list of the lines addressed to it and its sent and
-// delivered positions in that list (docs/spec/room.md#addressed-views). Each turn line of a session carries its addressed lines from its
-// sent position to the end, and the delivered position rises only when the agent of the session took the line (docs/spec/room.md#delivery),
-// so every member reads each line addressed to it once and in order (docs/spec/room.md#conversation-first).
+// The room record (docs/spec/room.md#room-record): the lines of the owner, the replies of the members and the lines of the room in the
+// order in which the room took them, and for each member session its addressed list, which holds every record line since C220, and its
+// sent and delivered positions in that list (docs/spec/room.md#addressed-views). Each line of a session carries its addressed lines from
+// its sent position to the end, and the delivered position rises only when the agent of the session took the line
+// (docs/spec/room.md#delivery), so every member reads each line once and in order (docs/spec/room.md#conversation-first). The route of
+// the room names the lines that call a session, which alone type a line into a turn that runs (C220, docs/spec/room.md#relay-rules).
 
 import { mentionedMembers, mentionsAll } from "./mention";
 
@@ -63,6 +64,9 @@ export interface RoomRecord {
   pending(session: string, self: string): PendingLines | null;
   // The record indexes of the addressed lines of `session` from its sent position to the end, without the lines of `self`.
   unsent(session: string, self: string): number[];
+  // The unsent lines of `unsent` that call the session by the route of the room (C220): the lines that the relay types into a turn
+  // that runs; the other lines ride in the next line of the session (docs/spec/room.md#addressed-views).
+  calls(session: string, self: string): number[];
   // The length of the addressed list of `session`: the position up to which a turn line built now delivers.
   length(session: string): number;
   // Raises the delivered position of the session to count, and its sent position with it, when the agent took a line that delivers up to
@@ -88,12 +92,12 @@ export function receivedBy(record: RoomRecord, members: readonly { id: string; s
   return received;
 }
 
-// Whether a record line is addressed to a session; without a leader every line is (docs/spec/room.md#addressed-views).
+// Whether a record line calls a session (C220); without a leader every line does (docs/spec/room.md#addressed-views).
 export type AddressedTo = (line: RecordLine, session: string) => boolean;
 
-// The route of a room with a leader (docs/spec/room.md#addressed-views): the leader receives every line, and a checked worker the lines
-// of the owner and the lines that mention it or `@all`. `checked` gives the checked members, the same set that the relay runs; a session
-// of no checked member receives no line. Without a leader every line is addressed.
+// The route of a room with a leader (docs/spec/room.md#addressed-views): every line calls the leader, and the lines of the owner and the
+// lines that mention a checked worker or `@all` call that worker. `checked` gives the checked members, the same set that the relay runs;
+// no line calls a session of no checked member. Without a leader every line calls every session.
 export function leaderRoute(
   leaderSession: () => string | null,
   checked: () => { id: string; name: string; session: string }[],
@@ -118,7 +122,8 @@ export function createRoomRecord(
   // The sent positions of the tab state; a record without them starts at the delivered positions.
   sent: Record<string, number> = delivered,
   now: () => number = () => Date.now(),
-  // The addressed lists of the tab state; a session without one gets the lines addressed to it at its first use.
+  // The addressed lists of the tab state; a session without one gets every line at its first use (C220). A list of a state written
+  // before C220 holds only the lines that were addressed to its session, and every line after them.
   addressed: Record<string, number[]> = {},
   addressedTo: AddressedTo = () => true,
 ): RoomRecord {
@@ -128,7 +133,7 @@ export function createRoomRecord(
   const listOf = (session: string): number[] => {
     let list = lists.get(session);
     if (list === undefined) {
-      list = lines.flatMap((line, index) => (addressedTo(line, session) ? [index] : []));
+      list = lines.map((_, index) => index);
       lists.set(session, list);
     }
     return list;
@@ -160,7 +165,7 @@ export function createRoomRecord(
     append(speaker, text, answer) {
       const line = { speaker, text, at: now(), elapsedMs: answer?.elapsedMs ?? null, index: answer?.index ?? null };
       lines.push(line);
-      for (const [session, list] of lists) if (addressedTo(line, session)) list.push(lines.length - 1);
+      for (const list of lists.values()) list.push(lines.length - 1);
       changed();
       for (const listener of [...appended]) listener();
     },
@@ -189,6 +194,7 @@ export function createRoomRecord(
       };
     },
     unsent,
+    calls: (session, self) => unsent(session, self).filter((index) => addressedTo(lines[index], session)),
     length: (session) => listOf(session).length,
     markDelivered(session, given) {
       check("delivered", session, given);
