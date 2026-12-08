@@ -143,15 +143,30 @@ describe("arrangeGroup (C202)", () => {
     expect(host.calls.every((call) => call.params.group === "card-9")).toBe(true);
   });
 
-  it("spreads the members in the number of columns whose cards are nearest to a square, of the feasible plans of 1 to n columns", async () => {
+  // C202, A9 (design board `Room — 펼치기`, note 2: "1..n열을 core.layout.plan으로 재 보고 터미널이 가장 넓은 배치를 골라요. 방 카드 폭은
+  // 크기 가중치예요"): of the feasible plans of 1 to n columns in which the room card keeps its weighted width, the room takes the one whose
+  // smallest member card has the largest area.
+  it("spreads the members in the number of columns whose smallest member card is the largest, the room card keeping its width", async () => {
     const host = mockHost(1400, 640);
     const result = await arrangeGroup(host, { mode: "spread", roomTab: "tab-room", roomCard: "card-1", group: "card-9", members: members(11) });
-    // Of 1 to 11 columns beside a room card of 660 points, 3 columns of 4, 4 and 3 rows (cards of 235 × 151 and 235 × 205 points) are
-    // nearest to a square by their worst card, as the board `Room — 펼치기` of the design draws 11 members in 3 columns of 4 rows.
-    expect(result).toEqual({ state: "group", group: "card-9", mode: "spread", columns: 3 });
+    // Beside a room card of 660 points, 4 columns of 3, 3, 3 and 2 rows give member cards of at least 173 × 205 points; 6 to 9 columns would
+    // give 127 × 314 but only by narrowing the room card below its width, so they do not count.
+    expect(result).toEqual({ state: "group", group: "card-9", mode: "spread", columns: 4 });
     const applied = host.calls.at(-1)!;
     expect(applied.name).toBe("core.layout.apply");
-    expect(applied.params.tree.children.slice(1).map((column: any) => column.children.length)).toEqual([4, 4, 3]);
+    expect(applied.params.tree.children.slice(1).map((column: any) => column.children.length)).toEqual([3, 3, 3, 2]);
+    expect(applied.params.tree.children[0].weight).toBeCloseTo(roomWeight({ plane: 1400, others: 4, gap: 12, minimum: 127 }), 9);
+  });
+
+  it("takes the largest terminals over the most square ones (A9)", async () => {
+    // 5 members in a plane of 1800 × 1000: 3 columns are the most square (368 × 494), one row of 5 cards of 216 × 1000 is the largest.
+    const host = mockHost(1800, 1000);
+    expect(await arrangeGroup(host, { mode: "spread", roomTab: "tab-room", roomCard: "card-1", group: "card-9", members: members(5) })).toEqual({
+      state: "group",
+      group: "card-9",
+      mode: "spread",
+      columns: 5,
+    });
   });
 
   it("gathers the members as tabs when no number of columns is feasible, and reports the reason when the tabs are not either", async () => {

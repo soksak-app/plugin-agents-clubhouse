@@ -6,7 +6,7 @@
 - C237: commit이 없는 저장소는 첫 worktree 전에 빈 첫 commit `chore: Start the history of the repository`를 받는다. 그래서 모든 member가 `fatal: invalid reference: HEAD`로 실패하지 않고 거기서 시작한다.
 - C236: 방은 막힌 member의 질문과 선택지를 화면에서 읽고 session 소유자로서 답한다. core가 owned session에 거부하는 `agents.session.choices`는 더 묻지 않는다.
 - C235: owner가 대화를 멈추면 머리줄에 `다시 시작`이 보인다. 이 버튼은 `conversation.resume`을 실행해서 멈춘 대화를 아직 보내지 않은 모든 줄과 함께 leader에게 넘긴다.
-- C202: 방은 탭으로와 펼치기의 group card 배치를 가지며, 방 card는 660pt의 weight를 받는다. core F1975와 F1974에 맞춰 썼고, core가 그것을 가진 뒤에 방이 부른다.
+- C202: 방은 탭으로와 펼치기의 group card 배치를 가지며, 방 card는 660pt의 weight를 받고, 펼치기는 가장 작은 터미널이 가장 큰 열 수로 선다. core F1975와 F1974에 맞춰 썼고, core가 그것을 가진 뒤에 방이 부른다.
 - C234: 멤버 섹션은 자기 머리에 멤버 수 `멤버 <n>`을 적는다.
 - C233: 한국어 방은 스스로 그리는 줄을 한국어로 그린다: `대화가 마무리되었습니다`, `방장이 대화를 멈췄습니다`, `<이름> 기다리는 중: 답 · 프로그램 작업 중`, note `맡음`/`놓음`. Record는 영어 문장을 그대로 둔다.
 - C232: 메시지 입력은 placeholder의 줄 수만큼 늘어나서, 방이 어떤 폭이어도 `메시지… (Enter 전송, @이름 지목, @all 모두)`를 다 보인다.

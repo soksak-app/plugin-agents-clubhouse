@@ -4,8 +4,9 @@
 // until it does; src/room/arrangement.ts arranges the members today.
 //
 // The room card holds only the room tab. 탭으로 (`tabs`) gathers the member terminals as tabs of one work card beside it; 펼치기
-// (`spread`) gives each member a card, in the number of columns of 1 to n whose plan is feasible and whose member cards are nearest to a
-// square, as the `count` grid of core chooses its rows. The room card carries a weight so that it is the width of the room card of the
+// (`spread`) gives each member a card, in the number of columns of 1 to n whose plan is feasible and whose smallest member card has the
+// largest area, of the plans in which the room card keeps its weighted width (design board `Room — 펼치기`, note 2: the arrangement in
+// which the terminals are largest). The room card carries a weight so that it is the width of the room card of the
 // design beside the other columns, and never less than an equal share.
 
 export const GROUP_NAME = "Room";
@@ -88,8 +89,8 @@ export type GroupState =
 
 type Frame = { x: number; y: number; width: number; height: number };
 
-// How far the member cards of a plan are from a square: the largest absolute logarithm of the ratio of width and height.
-const squareness = (cards: { frame: Frame }[]): number => Math.max(...cards.map(({ frame }) => Math.abs(Math.log(frame.width / frame.height))));
+// The area of the smallest member card of a plan: the terminal that the arrangement gives the least room (A9).
+const smallestArea = (cards: { frame: Frame }[]): number => Math.min(...cards.map(({ frame }) => frame.width * frame.height));
 
 export async function arrangeGroup(port: GroupPort, options: ArrangeGroupOptions): Promise<GroupState> {
   const { roomTab, roomCard, members } = options;
@@ -105,17 +106,20 @@ export async function arrangeGroup(port: GroupPort, options: ArrangeGroupOptions
     if (![plane, minimum, gap].every(Number.isFinite)) throw new Error(`core.layout.plan gave no plane, minimum or frames: ${JSON.stringify(probe)}`);
     let chosen: { tree: unknown; mode: GroupMode; columns: number | null } | null = null;
     if (options.mode === "spread") {
-      let best = Infinity;
+      // The best plan in which the room card keeps its width, and the best of every feasible plan for a plane too narrow for that.
+      let kept: { area: number; tree: unknown; columns: number } | null = null;
+      let any: { area: number; tree: unknown; columns: number } | null = null;
       for (let columns = 1; columns <= members.length; columns += 1) {
         const tree = groupTree({ mode: "spread", roomTab, members, columns, weight: roomWeight({ plane, others: columns, gap, minimum }) });
         const planned = await plan(tree);
         if (planned?.feasible !== true) continue;
-        const score = squareness((planned.cards as { frame: Frame }[]).slice(1));
-        if (score < best) {
-          best = score;
-          chosen = { tree, mode: "spread", columns };
-        }
+        const cards = planned.cards as { frame: Frame }[];
+        const area = smallestArea(cards.slice(1));
+        if ((kept === null || area > kept.area) && cards[0]!.frame.width + 0.5 >= ROOM_TARGET_WIDTH) kept = { area, tree, columns };
+        if (any === null || area > any.area) any = { area, tree, columns };
       }
+      const best = kept ?? any;
+      if (best !== null) chosen = { tree: best.tree, mode: "spread", columns: best.columns };
     }
     if (chosen === null) {
       const tree = groupTree({ mode: "tabs", roomTab, members, weight: roomWeight({ plane, others: 1, gap, minimum }) });
