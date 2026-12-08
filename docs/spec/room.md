@@ -44,16 +44,16 @@ After the apply the room shows the member section of the room card in 탭으로 
 
 1. The member terminals open as the tabs of the work card, as in 탭으로 ([group arrangement](#group-arrangement)), so each is a tab of a content card of the shown space, which `core.layer.place` needs.
 2. For each member tab in the order of the group the room runs `core.layer.place {tab, shown: false}`: the tab leaves the work card, its surface, view and session stay, and its `home` is the work card. The frame is the default of core; the room sets none.
-3. The work card, now empty, leaves the group, so the group holds only the room card (note 1 `그룹에는 방 카드 하나만 남아요`).
+3. The work card, now empty, leaves the group: the room applies the group with the tree `{tabs: [{tab: <room tab>}]}`, an owned group of one card, which core allows for an owned group (decision of the coordinator, core-group), so the group holds only the room card (note 1 `그룹에는 방 카드 하나만 남아요`).
 
 A layer stays closed until the person asks for it (note 2 `원할 때만 확인`): a press of the row of a member in the [member section](#member-section) runs `member.show {member}`, which runs `core.layer.show {tab}` for a member whose tab `core.layers` lists, and `core.layout.select {tab}` otherwise. The head of the layer is the head of core (`닫기` runs `core.layer.hide`, `끄기` `core.layer.off`, `카드로 돌려놓기` `core.layout.move {tab, card: home}`); the room draws none of it. The session of a closed layer keeps running, and the room keeps relaying to it. The member section stays on the room card in 레이어로, as the board draws it. Leaving 레이어로 for 탭으로 or 펼치기 moves each member layer back into a card with `core.layout.move {tab, card}` before the apply of that arrangement.
 
-A tab whose plugin does not declare the presentation `"layer"` is refused by core with `plugin <plugin> does not declare the presentation layer`; the room reports the refusal as `room arrangement: <reason>` and keeps that member as a tab of the work card. The status bar icons of the layers, their `대기 N` fold and the three steps of a narrow status bar (note 3) are drawn by core F1983, not by the room.
+A tab whose plugin does not declare the presentation `"layer"` is refused by core with `plugin <plugin> does not declare the presentation layer`; the room reports the refusal as `room arrangement: member <title>: <reason>` and keeps that member as a tab of the work card; with a kept member the work card stays in the group and step 3 does not run. The status bar icons of the layers, their `대기 N` fold and the three steps of a narrow status bar (note 3) are drawn by core F1983, not by the room.
 
-Open before the Red of C211, each to be decided or measured, not assumed:
-- a group card of one card: core F1975 refuses a group whose tree is not a split (`a group of the tree holds at least two cards`), so step 3 needs either a group of one card in core or the room card outside a group in 레이어로;
-- whether `agents.session.submit` and the reply read of the room (C217) work for a closed layer, whose surface may not be mounted (room-plan C211, `screenError`);
-- whether the terminal plugin declares the presentation `"layer"`.
+Open points of C211, read in the code and not yet proven in the app:
+- the send to a member names its session (`core.session.send {session}`, src/room/session-channel.ts), so the send does not depend on a card; the room does not use `agents.session.submit`, which resolves a tab through the cards of `core.grid` and would refuse a layer tab;
+- the reply read (C217) is a blocker: `agents.session.read` reads the session file through the tracker of the agents plugin, and the tracker follows only the tabs of the cards of `core.grid`, while `core.layer.place` takes the tab out of its card, so a member in a layer drops out of `agents.session.list` and its waiting line would end without a reply; the agents plugin must follow the layer tabs (`core.layers`), or `core.grid` must list them, before the room calls this arrangement;
+- the terminal plugin declares no presentation (`plugin.json` has no `surface.presentations`), so core refuses every member; it needs `"presentations": ["tab", "layer"]` in its `surface`.
 
 ## Commands
 

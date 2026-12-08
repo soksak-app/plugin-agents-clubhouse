@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C211: The arrangement 레이어로 in src/room/layers-arrangement.ts, tested with a double of `core.layer.*`: it places every member closed and applies the room card alone, and a member press shows its layer; the room calls it once core and the agents plugin hold layers.
 - C211: The spec of 레이어로: every member terminal becomes a closed layer of core F1980 and the room card stands alone in the group; the code follows after the open points of the spec.
 - C244: The group arrangement hides the member section of the room card in 펼치기 and shows it in 탭으로, with `core.card.sidebar.show` of core F2013.
 - C243: A report bubble ends with the bar of its progress, the kit Progress of core F1985; a core without it shows the Badge alone.
