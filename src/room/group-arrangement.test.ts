@@ -112,15 +112,18 @@ describe("spreadColumns (C202)", () => {
 });
 
 describe("roomWeight (C202)", () => {
-  it("weighs the room card so that it is the design width beside the other columns, and no less than an equal share", () => {
+  it("weighs the room card so that it is the design width beside the other columns at any plane", () => {
     // A group plane of 1400 points with two member columns: the room card is 660 points of the 1400 less the two gaps of 12.
     const weight = roomWeight({ plane: 1400, others: 2, gap: 12, minimum: 127 });
     expect((1376 * weight) / (weight + 2)).toBeCloseTo(ROOM_TARGET_WIDTH, 6);
     // A narrow plane keeps the other columns at their minimum and gives the room the rest.
     const narrow = roomWeight({ plane: 760, others: 1, gap: 12, minimum: 127 });
     expect((748 * narrow) / (narrow + 1)).toBeCloseTo(748 - 127, 6);
-    // A room card that would be smaller than an equal share takes the equal share, weight 1.
-    expect(roomWeight({ plane: 4000, others: 1, gap: 12, minimum: 127 })).toBe(1);
+    // A5: the room card is 660 points on a wide plane too, as the board `Room — 탭으로` fixes it (`flex:0 0 660px`), and the other children
+    // take the rest; it is no equal share.
+    const wide = roomWeight({ plane: 4000, others: 1, gap: 12, minimum: 127 });
+    expect((3988 * wide) / (wide + 1)).toBeCloseTo(ROOM_TARGET_WIDTH, 6);
+    expect(wide).toBeLessThan(1);
   });
 });
 

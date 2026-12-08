@@ -4,6 +4,8 @@
 // arrangement status (core docs/spec/cli.md#layout, plan and apply rules). Core refuses nothing here: a refused command is
 // reported through the room error path and recorded in the status.
 
+import { roomWeight } from "./group-arrangement";
+
 export const ROOM_PLUGIN = "soksak-plugin-agents-clubhouse";
 const GROUP_NAME = "Room";
 
@@ -46,8 +48,9 @@ function plannedTabs(plan: any): { tab?: unknown; params?: { session?: unknown }
   return (plan?.cards ?? []).flatMap((card: any) => card?.tabs ?? []);
 }
 
-// A group whose tree is a row of the room card and a column of the member cards. A single member takes the row beside the room card.
-export function arrangementTree(members: Member[]): Record<string, unknown> {
+// A group whose tree is a row of the room card and one work card that holds every member terminal as a tab (A6, board `Room — 탭으로` of
+// the room design v19, note 5 `작업 카드 하나`). The room card carries `weight` (core F1974) when it is not 1 (A5).
+export function arrangementTree(members: Member[], weight = 1): Record<string, unknown> {
   if (members.length === 0) throw new Error("arrangement needs at least one member");
   if (members.some((m) => m.session === "")) throw new Error("arrangement member needs a session");
   for (const m of members) {
@@ -55,13 +58,13 @@ export function arrangementTree(members: Member[]): Record<string, unknown> {
       throw new Error(`arrangement member ${m.session}: the tab title must be a text of 1 to 256 characters without control characters`);
     }
   }
-  const memberCards = members.map((m) => ({ tabs: [{ plugin: m.plugin, params: memberParams(m) }] }));
-  const memberPart = memberCards.length === 1 ? memberCards[0] : { direction: "column", children: memberCards };
+  if (!(Number.isFinite(weight) && weight > 0)) throw new Error(`arrangement room weight must be a finite number above 0, got ${weight}`);
+  const room = { tabs: [{ plugin: ROOM_PLUGIN, params: null }], ...(weight === 1 ? {} : { weight }) };
   return {
     group: { name: GROUP_NAME },
     tree: {
       direction: "row",
-      children: [{ tabs: [{ plugin: ROOM_PLUGIN, params: null }] }, memberPart],
+      children: [room, { tabs: members.map((m) => ({ plugin: m.plugin, params: memberParams(m) })) }],
     },
   };
 }
@@ -100,6 +103,18 @@ export async function closeEndedTabs(
   return closed;
 }
 
+// The weight of the room card from a plan: roomWeight of the plane, the minimum card and the gap between the first two cards; 1 for a plan
+// that names none of them.
+function weightOf(plan: any): number {
+  const plane = Number(plan?.plane?.width);
+  const minimum = Number(plan?.minimum?.width);
+  const [first, second] = (plan?.cards ?? []) as { frame?: { x: number; width: number } }[];
+  if (first?.frame === undefined || second?.frame === undefined) return 1;
+  const gap = second.frame.x - (first.frame.x + first.frame.width);
+  if (![plane, minimum, gap].every(Number.isFinite)) return 1;
+  return roomWeight({ plane, others: 1, gap, minimum });
+}
+
 export async function arrangeMembers(
   port: ArrangementPort,
   members: Member[],
@@ -123,7 +138,15 @@ export async function arrangeMembers(
     }
     if (replaced) plan = await port.commands.execute("core.layout.plan", { tree });
     if (plan.feasible === true) {
-      await port.commands.execute("core.layout.apply", { tree });
+      // The plan of equal shares names the plane, the minimum card and the gap; the room card takes the weight that makes it the width of
+      // the design beside the work card (A5), when the weighted plan is feasible too.
+      const weight = weightOf(plan);
+      let applied = tree;
+      if (weight !== 1) {
+        const weighted = arrangementTree(members, weight);
+        if ((await port.commands.execute("core.layout.plan", { tree: weighted }))?.feasible === true) applied = weighted;
+      }
+      await port.commands.execute("core.layout.apply", { tree: applied });
       status.set({ state: "group" });
       return { state: "group" };
     }

@@ -7,7 +7,7 @@
 // (`spread`) gives each member a card, in the number of columns of 1 to n whose plan is feasible and whose smallest member card has the
 // largest area, of the plans in which the room card keeps its weighted width (design board `Room — 펼치기`, note 2: the arrangement in
 // which the terminals are largest). The room card carries a weight so that it is the width of the room card of the
-// design beside the other columns, and never less than an equal share.
+// design beside the other columns. It is 660 points at any plane (A5).
 
 export const GROUP_NAME = "Room";
 // The width in points of the room card of the room design v19 (board `Room — 탭으로`, `flex:0 0 660px`): the conversation of 464 points
@@ -60,11 +60,12 @@ export function groupTree({ mode, roomTab, members, weight, columns }: GroupTree
 }
 
 // The weight of the room card beside `others` children of weight 1 in a row of `plane` points with `gap` between children: the room card
-// is ROOM_TARGET_WIDTH wide, less when the other children would be below `minimum`, and an equal share (weight 1) when that is wider.
+// is ROOM_TARGET_WIDTH wide at any plane, as the board `Room — 탭으로` fixes it (`flex:0 0 660px`) and gives the rest to the work card (A5),
+// and less when the other children would be below `minimum`. A plane too small for a room card of `minimum` beside them takes weight 1.
 export function roomWeight({ plane, others, gap, minimum }: { plane: number; others: number; gap: number; minimum: number }): number {
   const space = plane - gap * others;
   const room = Math.min(ROOM_TARGET_WIDTH, space - others * minimum);
-  if (room <= space / (others + 1)) return 1;
+  if (room < minimum) return 1;
   return (room * others) / (space - room);
 }
 

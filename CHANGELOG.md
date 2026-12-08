@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C242: 탭으로 puts every member terminal as a tab of one work card, and the room card carries the weight that makes it 660 points wide beside it (core F1974).
 - C241: A member asks the owner with a section that starts `@owner?:`, as the decision line of the protocol now says; the bubble shows the warn Badge `답 기다림` until the owner's next line.
 - C240: The room setting `진행 보고 보이기` (`reports`, on by default) hides the report bubbles of the conversation when it is off; the member section keeps their progress.
 - C239: A member row names a failed check `실패` and an idle member whose last report reached its total `끝`, the states of the Badge sample of the room design v19.
