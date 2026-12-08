@@ -4,6 +4,7 @@
 
 - C246: A kept group card still named `Room` takes the name of the assigned group with `core.group.rename`; another name stays.
 - C245: A new group card of the room is named after the assigned group, cut to the 40 characters that core takes, and `Room` without one.
+- C211: 레이어로 moves each member tab into the room card before `core.layer.place`, so the layers have the room card as home and the work card closes with its last tab; a refused member moves back to the work card, or beside the room card once the work card has closed. The final apply of the room card alone is gone.
 - C211: A press of a member row shows its layer with `core.layer.show` when core.grid marks its tab with `layer` true, and selects the tab otherwise; the room reads no core.layers and needs no newer core for it.
 - C211: The arrangement 레이어로 in src/room/layers-arrangement.ts, tested with a double of `core.layer.*`: it places every member closed and applies the room card alone, and a member press shows its layer; the room calls it once core and the agents plugin hold layers.
 - C211: The spec of 레이어로: every member terminal becomes a closed layer of core F1980 and the room card stands alone in the group; the code follows after the open points of the spec.
