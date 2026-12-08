@@ -315,7 +315,7 @@ Turn은 session의 item에서 그 `turn` item으로 끝난다([replies](#replies
 
 ## Memory status
 
-선언된 status `soksak-plugin-agents-clubhouse.memory`는 방이 page 메모리에 쥐고 있는 것과 대화를 몇 번 만들고 그렸는지를 보인다(C248): `{lines, chars, sessions, indexes, reads, draws}`. `lines`와 `chars`는 [room record](#room-record)의 줄 수와 그 text의 글자 수이고, `sessions`와 `indexes`는 record가 가진 addressed list 수([addressed views](#addressed-views))와 그 안의 record index 수다. `reads`는 page가 시작한 뒤 만든 [conversation status](#conversation-status) 값의 수이고, `draws`는 [conversation view](#conversation-view)를 그린 횟수다. 방은 그릴 때마다, 그리고 session을 잊을 때마다 값을 알리고, 호출자가 읽거나 지켜볼 때만 값을 만든다. 측정은 조작 전후에 status를 읽는다: 방이 전달한 owner 줄 하나는 `reads`와 `draws`를 그것이 만든 변화 수만큼 올려야 하고, 그 몇 배로 올리지 않는다.
+선언된 status `soksak-plugin-agents-clubhouse.memory`는 방이 page 메모리에 쥐고 있는 것과 대화를 몇 번 만들고 그렸는지를 보인다(C248): `{lines, chars, sessions, indexes, reads, draws}`. `lines`와 `chars`는 [room record](#room-record)의 줄 수와 그 text의 글자 수이고, `sessions`와 `indexes`는 record가 가진 addressed list 수([addressed views](#addressed-views))와 그 안의 record index 수다. `reads`는 page가 시작한 뒤 만든 [conversation status](#conversation-status) 값의 수이고, `draws`는 [conversation view](#conversation-view)를 그린 횟수다. 방은 그릴 때마다, 그리고 session을 잊을 때마다 값을 알리고, 호출자가 읽거나 지켜볼 때만 값을 만든다. 측정은 조작 전후에 status를 읽는다: 방이 전달한 owner 줄 하나는 `reads`와 `draws`를 그것이 만든 변화 수만큼 올려야 하고, 그 몇 배로 올리지 않는다. record, 기다림, `core.sessions`의 변화 하나는 conversation status 값을 한 번 만든다. view, member row, 다시 시작 button, 질문은 그 값을 받고, member row는 다음 변화까지 마지막 값에서 기다림과 대화 시작 시각을 읽는다(C249).
 
 ## Questions
 

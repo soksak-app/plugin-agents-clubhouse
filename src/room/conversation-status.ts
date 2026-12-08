@@ -89,6 +89,9 @@ export interface ConversationStatus {
   waiting: BeginWaiting;
   // The number of values built since the start (C248, docs/spec/room.md#memory-status).
   reads(): number;
+  // The last value that a change published or a read built, built once when there is none (C249): a change builds the value once, and
+  // the page reads its waits and entries from it until the next change.
+  latest(): ConversationValue;
 }
 
 function programOf(sessions: { session?: unknown }[], session: string): WaitingMember["program"] {
@@ -109,12 +112,13 @@ export function createConversationStatus(
   const listeners = new Set<(value: ConversationValue) => void>();
   const waits = new Set<{ member: string; session: string; step: WaitingStep }>();
   let reads = 0;
+  let last: ConversationValue | null = null;
   const read = (): ConversationValue => {
     reads += 1;
     const value = sessions();
     if (!Array.isArray(value)) throw new Error("core.sessions is not a list");
     const receivers = received();
-    return {
+    return last = {
       entries: lines.map((line, index) => ({
         speaker: line.speaker, text: line.text, at: line.at, elapsedMs: line.elapsedMs, index: line.index, sections: sections(line), receivedBy: [...(receivers[index] ?? [])],
       })),
@@ -135,6 +139,7 @@ export function createConversationStatus(
     },
     changed,
     reads: () => reads,
+    latest: () => last ?? read(),
     waiting(member, step) {
       const wait = { member: member.id, session: member.session, step };
       waits.add(wait);

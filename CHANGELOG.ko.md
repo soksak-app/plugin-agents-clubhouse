@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C249: 변화 하나는 view, member row, 다시 시작 button, 질문을 위해 conversation status를 한 번 만들고, 어떤 읽기도 addressed list를 복사하지 않는다.
 - C248: status `soksak-plugin-agents-clubhouse.memory`가 보관한 record 줄과 글자 수, addressed list, 대화를 만들고 그린 횟수를 보인다.
 - C247: member의 item 읽기는 읽기 상태를 바꾸었을 때만 tab state를 쓴다. 그래서 일하는 agent의 row 변화마다 state 전체를 직렬화해 보내지 않는다.
 - C246: 아직 `Room`인 유지되는 group card는 `core.group.rename`으로 할당된 group의 이름을 단다. 다른 이름은 남는다.

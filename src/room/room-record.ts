@@ -94,11 +94,12 @@ export interface RecordMemory {
 // The members come in the given order, and the speaker of a line is not among its receivers.
 export function receivedBy(record: RoomRecord, members: readonly { id: string; session: string }[]): string[][] {
   const received: string[][] = record.lines.map(() => []);
-  const addressed = record.addressed();
   const delivered = record.delivered();
   for (const member of members) {
-    const list = addressed[member.session] ?? [];
-    for (const index of list.slice(0, delivered[member.session] ?? 0)) {
+    const list = record.addressedOf(member.session);
+    const end = Math.min(list.length, delivered[member.session] ?? 0);
+    for (let at = 0; at < end; at += 1) {
+      const index = list[at];
       if (index < received.length && record.lines[index].speaker !== member.id) received[index].push(member.id);
     }
   }

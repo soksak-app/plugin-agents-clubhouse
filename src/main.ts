@@ -34,7 +34,7 @@ import { CLAIM_COMMAND, RELEASE_COMMAND, REPORT_COMMAND, createWorkReports, type
 import { answerSections } from "./room/sections";
 import { createRoomRecord, leaderRoute, receivedBy, settledRelay } from "./room/room-record";
 import { agentFileText, agentNameOf, roleFileOf } from "./room/agent-file";
-import { createConversationStatus } from "./room/conversation-status";
+import { createConversationStatus, type ConversationValue } from "./room/conversation-status";
 import { noteText, systemText, waitText } from "./room/system-text";
 import { createRoomCheck, type RoomCheckValue } from "./room/check";
 import { createMemberOpen, relayGroup } from "./room/member-open";
@@ -434,7 +434,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   });
   // Shows 다시 시작 only while no relay runs and the last conversation ended with the stop of the owner (C235).
   function syncResume(): void {
-    const hidden = busy || !stoppedLast(conversationStatus.read().entries);
+    const hidden = busy || !stoppedLast(conversationStatus.latest().entries);
     if (resume.hidden !== hidden) resume.hidden = hidden;
   }
   function showStates(): void {
@@ -926,10 +926,11 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     for (const listener of [...memoryListeners]) listener(value);
   };
   // Below the entries the page shows one line per member whose turn the room waits for (docs/spec/room.md#conversation-status).
-  const showConversation = (): void => {
+  // A change gives its value; a draw without one, such as a change of the members, builds it (C249).
+  const showConversation = (given?: ConversationValue): void => {
     let value;
     try {
-      value = conversationStatus.read();
+      value = given ?? conversationStatus.read();
     } catch (error) {
       report("room conversation", String((error as Error)?.message ?? error));
       return;
@@ -1117,19 +1118,23 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   // The members of the room whose session received the protocol, and the record lines that each has not received, which its next turn
   // line carries (docs/spec/room.md#conversation-status).
   const roomMembers = () => openMembers().filter((member) => taughtSessions.has(member.session));
-  const deliveryEntries = () =>
-    roomMembers().map((member) => {
+  // One copy of the positions per value, and the length of each addressed list without a copy of the lists (C249).
+  const deliveryEntries = () => {
+    const sent = record.sent();
+    const delivered = record.delivered();
+    return roomMembers().map((member) => {
       return {
         member: member.id,
         name: member.name,
         session: member.session,
-        sent: record.sent()[member.session] ?? 0,
-        delivered: record.delivered()[member.session] ?? 0,
-        length: record.addressed()[member.session]?.length ?? 0,
+        sent: sent[member.session] ?? 0,
+        delivered: delivered[member.session] ?? 0,
+        length: record.addressedOf(member.session).length,
         unreceived: record.unsent(member.session, member.id).length,
         noReply: harvester.noReply(member.session),
       };
     });
+  };
   // The questions of the blocked members by session, and the sessions whose screen the room reads (docs/spec/room.md#questions).
   const questions = new Map<string, { member: string; question: MemberQuestion }>();
   const questionReads = new Set<string>();
@@ -1146,11 +1151,12 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     // The members of the group that received each line, by the delivered position of their session (docs/spec/room.md#conversation-view).
     () => receivedBy(record, members.flatMap((entry) => (memberSessions.has(entry.id) ? [{ id: entry.id, session: memberSessions.get(entry.id)! }] : []))),
   );
-  conversationStatus.subscribe(() => showConversation());
+  // Every subscriber takes the value of the change, so a change builds the conversation once (C249).
+  conversationStatus.subscribe((value) => showConversation(value));
   // The member cards show answering while the room waits for an answer of the member (docs/spec/room.md#header).
-  waitedMembers = () => new Set(conversationStatus.read().waiting.map((wait) => wait.member));
-  askingMembers = () => new Set(conversationStatus.read().waiting.filter((wait) => wait.program === "blocked").map((wait) => wait.member));
-  conversationStartAt = () => conversationStart(conversationStatus.read().entries);
+  waitedMembers = () => new Set(conversationStatus.latest().waiting.map((wait) => wait.member));
+  askingMembers = () => new Set(conversationStatus.latest().waiting.filter((wait) => wait.program === "blocked").map((wait) => wait.member));
+  conversationStartAt = () => conversationStart(conversationStatus.latest().entries);
   conversationStatus.subscribe(() => showStates());
   conversationStatus.subscribe(() => syncResume());
   // The question of each blocked member (docs/spec/room.md#questions): the room reads the screen of its session once when its program
@@ -1165,7 +1171,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       questionReader
         .read(member, session)
         .then((question) => {
-          if (!conversationStatus.read().waiting.some((wait) => wait.session === session && wait.program === "blocked")) return;
+          if (!conversationStatus.latest().waiting.some((wait) => wait.session === session && wait.program === "blocked")) return;
           roomReport.clear("room question");
           questions.set(session, { member, question });
           conversationStatus.changed();
@@ -1319,7 +1325,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       record.append("clubhouse", text);
       return record.lines.length - 1;
     },
-    resumable: () => stoppedLast(conversationStatus.read().entries),
+    resumable: () => stoppedLast(conversationStatus.latest().entries),
     busy: (value) => {
       busy = value;
       // A relay in progress keeps the tab loaded: an unload would end the page that waits for the turns.

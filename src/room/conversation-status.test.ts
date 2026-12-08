@@ -127,3 +127,26 @@ describe("questions of the conversation status (docs/spec/room.md#questions)", (
     expect(status.read().questions).toEqual(questions);
   });
 });
+
+// C249 (docs/spec/room.md#memory-status): a change of the record builds the value of the conversation once; every subscriber receives
+// that value, and latest gives it again without a build.
+describe("one build per change (C249)", () => {
+  it("builds the value once per change and counts the builds", () => {
+    const lines: RecordLine[] = [{ speaker: "owner", text: "one", at: null, elapsedMs: null, index: null }];
+    const status = createConversationStatus(lines, () => [], () => []);
+    const seen: unknown[] = [];
+    for (let one = 0; one < 4; one += 1) status.subscribe((value) => seen.push(value));
+    expect(status.reads()).toBe(0);
+    status.changed();
+    expect(status.reads()).toBe(1);
+    expect(new Set(seen).size).toBe(1);
+    expect(status.latest()).toBe(seen[0]);
+    expect(status.reads()).toBe(1);
+  });
+
+  it("builds a value at the first latest when no change published one", () => {
+    const status = createConversationStatus([], () => [], () => []);
+    expect(status.latest().entries).toEqual([]);
+    expect(status.reads()).toBe(1);
+  });
+});
