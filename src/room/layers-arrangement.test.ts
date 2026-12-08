@@ -11,54 +11,72 @@ const members = (count: number): GroupMember[] =>
 
 function host(options: { refuse?: string[] } = {}) {
   const calls: { name: string; params: any }[] = [];
+  // The tabs of each content card and the layers with their home card, as core.grid of the one model of core F1980 holds them.
+  const cards = new Map<string, string[]>();
   const layers: { tab: string; shown: boolean; home: string }[] = [];
+  const holder = (tab: string) => [...cards.entries()].find(([, tabs]) => tabs.includes(tab))?.[0];
   const execute = async (name: string, params: any) => {
     calls.push({ name, params });
     if (name === "core.layout.plan") return { feasible: true, reason: null, plane: { width: 1400, height: 640 }, minimum: { width: 127, height: 96 }, cards: [{ frame: { x: 0, y: 0, width: 694, height: 640 } }, { frame: { x: 706, y: 0, width: 694, height: 640 } }] };
     if (name === "core.layout.apply") {
       const tree = params.tree;
-      const cards = Array.isArray(tree.tabs)
-        ? [{ card: "room-card", tabs: [{ tab: "tab-room" }] }]
-        : [{ card: "room-card", tabs: [{ tab: "tab-room" }] }, { card: "work-card", tabs: tree.children[1].tabs.map((entry: any) => ({ tab: `tab-${entry.params.session}`, params: entry.params })) }];
-      return { tree, cards, kept: [], closed: [], group: "group-1" };
+      const work = tree.children[1].tabs.map((entry: any) => ({ tab: `tab-${entry.params.session}`, params: entry.params }));
+      cards.set("room-card", ["tab-room"]);
+      cards.set("work-card", work.map((entry: { tab: string }) => entry.tab));
+      return { tree, cards: [{ card: "room-card", tabs: [{ tab: "tab-room" }] }, { card: "work-card", tabs: work }], kept: [], closed: [], group: "group-1" };
+    }
+    if (name === "core.layout.move") {
+      // A move joins the target as its last tab, and a card that the move leaves without tabs closes (core docs/spec/cli.md).
+      if (!cards.has(params.card)) throw new Error(`card ${params.card} is not a card of the active space`);
+      const from = holder(params.tab)!;
+      cards.set(from, cards.get(from)!.filter((tab) => tab !== params.tab));
+      if (cards.get(from)!.length === 0) cards.delete(from);
+      cards.get(params.card)!.push(params.tab);
+      return { card: params.card, tab: params.tab };
     }
     if (name === "core.layer.place") {
       if (options.refuse?.includes(params.tab)) throw new Error("plugin terminal does not declare the presentation layer");
-      layers.push({ tab: params.tab, shown: params.shown !== false, home: "work-card" });
+      layers.push({ tab: params.tab, shown: params.shown !== false, home: holder(params.tab)! });
       return { tab: params.tab, frame: { x: 80, y: 80, width: 640, height: 420 } };
     }
-    if (name === "core.card.sidebar.show") return params;
     throw new Error(`unknown command ${name}`);
   };
-  return { commands: { execute }, calls, layers };
+  return { commands: { execute }, calls, layers, cards };
 }
 
+// The decision of the coordinator (2026-12-09): 레이어로 moves each member tab into the room card and makes it a layer there, so its home is
+// the room card, the work card closes with its last tab, and the group shows the room card alone (note 1); the layers belong to the room.
 describe("arrangeLayers (C211)", () => {
-  it("opens the members as tabs of the work card, places each tab as a closed layer in the order of the group, and leaves the room card alone in the group", async () => {
+  it("moves each member tab into the room card and places it there as a closed layer in the order of the group, so the work card closes", async () => {
     const h = host();
     const result = await arrangeLayers(h, { roomTab: "tab-room", roomCard: "card-1", group: "group-1", members: members(3) });
     expect(result).toEqual({ state: "layers", group: "group-1", layers: ["tab-s1", "tab-s2", "tab-s3"], kept: [] });
-    expect(h.calls.filter((call) => call.name === "core.layer.place").map((call) => call.params)).toEqual([
-      { tab: "tab-s1", shown: false },
-      { tab: "tab-s2", shown: false },
-      { tab: "tab-s3", shown: false },
+    expect(h.calls.filter((call) => call.name !== "core.layout.plan").map((call) => `${call.name} ${JSON.stringify(call.params.tab ?? call.params.group)}`)).toEqual([
+      'core.layout.apply "group-1"',
+      'core.layout.move "tab-s1"', 'core.layer.place "tab-s1"',
+      'core.layout.move "tab-s2"', 'core.layer.place "tab-s2"',
+      'core.layout.move "tab-s3"', 'core.layer.place "tab-s3"',
     ]);
-    // The last apply holds the room card alone, an owned group of one card.
-    const applies = h.calls.filter((call) => call.name === "core.layout.apply");
-    expect(applies.at(-1)!.params).toEqual({ group: "group-1", tree: { tabs: [{ tab: "tab-room" }] } });
-    // Every place comes after the first apply and before the last.
-    const order = h.calls.map((call) => call.name);
-    expect(order.indexOf("core.layer.place")).toBeGreaterThan(order.indexOf("core.layout.apply"));
-    expect(order.lastIndexOf("core.layer.place")).toBeLessThan(order.lastIndexOf("core.layout.apply"));
+    expect(h.calls.filter((call) => call.name === "core.layout.move").every((call) => call.params.card === "room-card")).toBe(true);
+    expect(h.layers).toEqual(["tab-s1", "tab-s2", "tab-s3"].map((tab) => ({ tab, shown: false, home: "room-card" })));
+    expect([...h.cards.keys()]).toEqual(["room-card"]);
   });
 
-  it("keeps a member whose plugin declares no layer as a tab of the work card, reports it, and keeps the work card in the group", async () => {
+  it("moves a member whose plugin declares no layer back to the work card, reports it, and keeps the work card", async () => {
     const h = host({ refuse: ["tab-s2"] });
     const reports: string[] = [];
     const result = await arrangeLayers(h, { roomTab: "tab-room", roomCard: "card-1", group: "group-1", members: members(3), report: (text) => reports.push(text) });
     expect(result).toEqual({ state: "layers", group: "group-1", layers: ["tab-s1", "tab-s3"], kept: ["tab-s2"] });
     expect(reports).toEqual(["member m2: plugin terminal does not declare the presentation layer"]);
+    expect(h.cards.get("work-card")).toEqual(["tab-s2"]);
     expect(h.calls.filter((call) => call.name === "core.layout.apply")).toHaveLength(1);
+  });
+
+  it("moves a refused last member beside the room card, because the work card closed with its last tab", async () => {
+    const h = host({ refuse: ["tab-s2"] });
+    await arrangeLayers(h, { roomTab: "tab-room", roomCard: "card-1", group: "group-1", members: members(2), report: () => {} });
+    const moves = h.calls.filter((call) => call.name === "core.layout.move").map((call) => call.params);
+    expect(moves.slice(-2)).toEqual([{ tab: "tab-s2", card: "work-card" }, { tab: "tab-s2", card: "room-card", side: "right" }]);
   });
 });
 

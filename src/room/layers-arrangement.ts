@@ -1,8 +1,8 @@
 // 레이어로 (C211, docs/spec/room.md#layers) of the room design v19 (board `Room — 레이어로`, Layers.dc.html, notes 1 and 2): every member
 // terminal becomes a layer of core F1980 (`core.layer.*`, core branch feat/layers-F1979), created closed, which core keeps as a tab of its
-// home card with `layer` true in core.grid (one model). The last apply, the room card alone (note 1), is open under that model, because the
-// work card still holds the layer tabs (docs/spec/room.md#layers). The room does not call this module; src/room/arrangement.ts arranges the
-// members today.
+// home card with `layer` true in core.grid (one model). Each member tab moves into the room card before it becomes a layer, so its home is
+// the room card, the work card closes and the group shows the room card alone (note 1, docs/spec/room.md#layers). The room does not call
+// this module; src/room/arrangement.ts arranges the members today.
 import { groupTree, type GroupMember } from "./group-arrangement";
 import { DEFAULT_GROUP_NAME } from "./title";
 
@@ -41,23 +41,32 @@ export async function arrangeLayers(port: LayersPort, options: ArrangeLayersOpti
         if (typeof entry?.tab === "string" && typeof entry?.params?.session === "string") tabs.set(entry.params.session, entry.tab);
       }
     }
-    // 2. Each member tab, in the order of the group, becomes a closed layer whose home is the work card.
+    const [roomEntry, workEntry] = (applied?.cards ?? []) as { card?: unknown }[];
+    const room = roomEntry?.card;
+    const work = workEntry?.card;
+    if (typeof room !== "string" || typeof work !== "string") throw new Error(`core.layout.apply named no room card and work card: ${JSON.stringify(applied)}`);
+    // 2. Each member tab, in the order of the group, moves into the room card and becomes a closed layer there, so its home is the room
+    // card and the layers belong to the room (decision of 2026-12-09). The work card closes with its last tab, so the group shows the room
+    // card alone (note 1). A refused member moves back to the work card, or beside the room card when the work card has closed.
     const layers: string[] = [];
     const kept: string[] = [];
     for (const member of members) {
       const tab = tabs.get(member.session);
       if (tab === undefined) throw new Error(`core.layout.apply named no tab of member ${member.title}`);
+      await port.commands.execute("core.layout.move", { tab, card: room });
       try {
         await port.commands.execute("core.layer.place", { tab, shown: false });
         layers.push(tab);
       } catch (error) {
         options.report?.(`member ${member.title}: ${error instanceof Error ? error.message : String(error)}`);
         kept.push(tab);
+        try {
+          await port.commands.execute("core.layout.move", { tab, card: work });
+        } catch {
+          await port.commands.execute("core.layout.move", { tab, card: room, side: "right" });
+        }
       }
     }
-    // 3. The group with the room card alone (note 1); open under the one model of core, whose work card keeps the layer tabs. A kept member
-    // keeps the work card.
-    if (kept.length === 0) await port.commands.execute("core.layout.apply", { group, tree: { tabs: [{ tab: roomTab }] } });
     return { state: "layers", group, layers, kept };
   } catch (error) {
     return { state: "error", reason: error instanceof Error ? error.message : String(error) };
