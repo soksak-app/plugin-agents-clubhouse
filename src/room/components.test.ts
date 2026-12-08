@@ -163,3 +163,17 @@ describe("the message field at a narrow width (C232)", () => {
     expect(declarations(ROOM_CSS, ".ch-field textarea:disabled+.ch-hint")).toEqual({ opacity: "var(--set-input-disabled-opacity)" });
   });
 });
+
+// C241: the meta line holds nodes after its texts, such as the warn Badge `답 기다림` of the board `Room — 탭으로`.
+describe("Bubble meta nodes (C241)", () => {
+  it("appends the nodes of metaExtras to the meta line after its texts", () => {
+    const badge = document.createElement("span");
+    badge.textContent = "답 기다림";
+    const bubble = components().Bubble({
+      side: "member", name: "manager-spec", parts: ["@방장 e2e 스펙 범위를 정해 주세요."], mentions: ["방장"],
+      meta: ["14:08"], metaExtras: [badge], received: [], receivedLabel: "읽음",
+    });
+    expect(bubble.querySelector(".ch-meta")!.textContent).toBe("14:08답 기다림");
+    expect(bubble.querySelector(".ch-meta")!.lastElementChild).toBe(badge);
+  });
+});

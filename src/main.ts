@@ -991,6 +991,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
         parts,
         mentions,
         meta: [...(time === null ? [] : [time]), ...(item.elapsedMs === null ? [] : [elapsedLabel(item.elapsedMs, lang)])],
+        // A question to the owner (`@owner?:`) carries the warn Badge `답 기다림` until the owner's next line (C241).
+        metaExtras: item.awaitsOwner === true ? [kit.Badge({ text: t("awaitsOwner", lang), tone: "warn" })] : [],
         received: receivedNames(item.index),
         receivedLabel: t("readLabel", lang),
         notes: item.notes.map(noteLine),

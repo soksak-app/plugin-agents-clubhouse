@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C241: A member asks the owner with a section that starts `@owner?:`, as the decision line of the protocol now says; the bubble shows the warn Badge `답 기다림` until the owner's next line.
 - C240: The room setting `진행 보고 보이기` (`reports`, on by default) hides the report bubbles of the conversation when it is off; the member section keeps their progress.
 - C239: A member row names a failed check `실패` and an idle member whose last report reached its total `끝`, the states of the Badge sample of the room design v19.
 - C238: An error of the room stays on its tab only while its cause lasts: a relay that ends without a failure and a question that the room read withdraw their errors, and the tab returns to `ready` when none is left.

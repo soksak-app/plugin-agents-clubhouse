@@ -44,6 +44,8 @@ export type ViewItem =
       notes: { kind: NoteKind; text: string }[];
       // The speakers of the lines that the member received in the turn of this answer: owner or a member id; empty for the owner.
       to: string[];
+      // A member bubble with a section `@owner?:` that no later owner line answered (C241).
+      awaitsOwner?: true;
     };
 
 type Bubble = Extract<ViewItem, { kind: "bubble" }>;
@@ -61,6 +63,8 @@ export function conversationView(entries: readonly StatusEntry[], order: readonl
   const reports = new Map<string, Report>();
   // The speakers of the lines that each member received since its last answer, in the order of their first line.
   const heard = new Map<string, string[]>();
+  // The member bubbles that ask the owner and wait for the owner's next line (C241).
+  const awaiting: Bubble[] = [];
   for (const [index, entry] of entries.entries()) {
     if (entry.speaker !== "clubhouse") {
       for (const member of entry.receivedBy ?? []) {
@@ -75,6 +79,8 @@ export function conversationView(entries: readonly StatusEntry[], order: readonl
       continue;
     }
     if (entry.speaker === "owner") {
+      // An owner line answers every question to the owner before it (C241).
+      for (const asking of awaiting.splice(0)) delete asking.awaitsOwner;
       items.push({ kind: "bubble", index, side: "right", speaker: "owner", color: null, text: entry.text, sections: entry.sections, elapsedMs: null, notes: [], to: [] });
       continue;
     }
@@ -131,6 +137,10 @@ export function conversationView(entries: readonly StatusEntry[], order: readonl
     if (report !== undefined) report.open = false;
     reports.delete(entry.speaker);
     heard.delete(entry.speaker);
+    if (entry.sections.some((section) => section.asks === true)) {
+      bubble.awaitsOwner = true;
+      awaiting.push(bubble);
+    }
     last.set(entry.speaker, bubble);
     items.push(bubble);
   }

@@ -141,7 +141,7 @@ describe("memoryLine", () => {
 // only what only the owner can answer, and offers a choice only of real plans that depend on what only the owner can weigh.
 describe("decisionLine", () => {
   const COMMON =
-    "[@clubhouse] decisions: the room decides by discussion: give your reasons, answer each objection and converge on one plan. Ask @owner only what only the owner can answer: their intent, a fact the room cannot find, or approval of an act that cannot be undone or that the owner reserved, such as a release or a deletion. Ask it as one plain question with your recommendation and its reason. Offer a choice only when each option is a real plan the room would carry out and the pick depends on what only the owner can weigh, such as time against completeness; state the cost of each and recommend one. Never add an option you would not recommend, never mix good and bad options, and never ask what the owner's instructions already answer or what the room can decide.";
+    "[@clubhouse] decisions: the room decides by discussion: give your reasons, answer each objection and converge on one plan. Ask @owner only what only the owner can answer: their intent, a fact the room cannot find, or approval of an act that cannot be undone or that the owner reserved, such as a release or a deletion. Ask it as one plain question with your recommendation and its reason; start the section with @owner?: instead of @owner:, so the room shows that it waits for the owner's answer. Offer a choice only when each option is a real plan the room would carry out and the pick depends on what only the owner can weigh, such as time against completeness; state the cost of each and recommend one. Never add an option you would not recommend, never mix good and bad options, and never ask what the owner's instructions already answer or what the room can decide.";
 
   it("tells the leader to decide when the discussion does not converge", () => {
     expect(decisionLine({ leader: null })).toBe(`${COMMON} You lead: when the discussion does not converge, decide and say why. This line takes no answer.`);
@@ -453,5 +453,14 @@ describe("the protocol line bound at the largest configuration", () => {
       roomProtocolLine(`${name}-16`, "tab-2fm4e7", { leader: name }).length,
     ];
     expect(lengths).toEqual(LENGTHS);
+  });
+});
+
+// C241: the decision line tells a member to ask the owner in a section that starts @owner?:, the mark of a line that waits for the
+// owner's answer.
+describe("decisionLine asks mark (C241)", () => {
+  it("names the mark @owner?: for a question to the owner", () => {
+    expect(decisionLine(null)).toContain("start the section with @owner?: instead of @owner:");
+    expect(decisionLine(null).length).toBeLessThanOrEqual(3500);
   });
 });

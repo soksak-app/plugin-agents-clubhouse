@@ -166,3 +166,14 @@ describe("drawsItem (C240)", () => {
     expect(drawsItem(system as any, false)).toBe(true);
   });
 });
+
+// C241: a member bubble with a section `@owner?:` waits for the owner's answer until the owner's next line.
+describe("conversationView awaitsOwner (C241)", () => {
+  const asks = [{ to: "owner", text: "범위를 정해 주세요", asks: true as const }];
+  it("marks a member bubble that asks the owner until a later owner line, and no other bubble", () => {
+    const open = conversationView([entry("owner", "go"), entry("a", "@owner?: 범위를 정해 주세요", 10, asks), entry("b", "@owner: done", 10, [{ to: "owner", text: "done" }])], ["a", "b"]);
+    expect(open.map((item) => (item.kind === "bubble" ? item.awaitsOwner === true : null))).toEqual([false, true, false]);
+    const answered = conversationView([entry("owner", "go"), entry("a", "@owner?: 범위를 정해 주세요", 10, asks), entry("owner", "전투만")], ["a"]);
+    expect(answered.map((item) => (item.kind === "bubble" ? item.awaitsOwner === true : null))).toEqual([false, false, false]);
+  });
+});

@@ -124,6 +124,10 @@ const strings = {
     en: "previous report {time}",
     ko: "이전 보고 {time}",
   },
+  awaitsOwner: {
+    en: "awaits your answer",
+    ko: "답 기다림",
+  },
   readLabel: {
     en: "read",
     ko: "읽음",

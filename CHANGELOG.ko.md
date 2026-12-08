@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C241: member는 `@owner?:`로 시작하는 section으로 owner에게 묻는다. protocol의 decision line이 이제 그렇게 알린다. 말풍선은 owner의 다음 줄까지 warn Badge `답 기다림`을 보인다.
 - C240: 방 설정 `진행 보고 보이기`(`reports`, 기본 켬)를 끄면 대화의 보고 말풍선을 숨긴다. 멤버 섹션은 그 진행을 그대로 보인다.
 - C239: 멤버 줄은 실패한 check를 `실패`로, 마지막 보고가 total에 닿은 idle member를 `끝`으로 부른다. 방 디자인 v19의 Badge 견본 상태다.
 - C238: 방의 오류는 원인이 있는 동안만 tab에 남는다. 실패 없이 끝난 relay와 방이 읽은 질문은 자기 오류를 거두고, 남은 오류가 없으면 tab은 `ready`로 돌아간다.

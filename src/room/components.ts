@@ -74,6 +74,8 @@ export interface BubbleProps {
   mentions: readonly string[];
   // The texts of the meta line under the bubble, such as the time, and the names of the members that received the line.
   meta: string[];
+  // Nodes of the meta line after its texts and Chips, such as the warn Badge `답 기다림` (C241).
+  metaExtras?: Node[];
   received: string[];
   receivedLabel: string;
   // Small lines under the bubble, such as a claim.
@@ -133,7 +135,7 @@ export function createRoomComponents(doc: Document, kit: Kit, bindRow: (row: HTM
   };
 
   /** Bubble: the sender outside, the body inside, and the meta line of the time and the received Chips under it. */
-  function Bubble({ side, name, role = null, extras = [], parts, mentions, meta, received, receivedLabel, notes = [] }: BubbleProps): HTMLElement {
+  function Bubble({ side, name, role = null, extras = [], parts, mentions, meta, metaExtras = [], received, receivedLabel, notes = [] }: BubbleProps): HTMLElement {
     const box = part("div", side === "owner" ? "ch-bub me" : "ch-bub");
     const who = part("div", "ch-who");
     who.append(part("b", "", name));
@@ -150,6 +152,7 @@ export function createRoomComponents(doc: Document, kit: Kit, bindRow: (row: HTM
     if (meta.length > 0) line.append(part("span", "", meta.join(" · ")));
     // The first Chip names the mark, `읽음 · <name>`, and each further Chip one more member.
     for (const [index, member] of received.entries()) line.append(kit.Chip({ text: index === 0 ? `${receivedLabel} · ${member}` : member }));
+    line.append(...metaExtras);
     box.append(who, body);
     if (line.childNodes.length > 0) box.append(line);
     for (const note of notes) box.append(part("div", "ch-note", note));
