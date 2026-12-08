@@ -49,7 +49,7 @@ import { createLoginGate } from "./room/login";
 import { roomTitle } from "./room/title";
 import { measuredCardSize } from "./room/card-size";
 import { createRoomOperations, shownByRoom } from "./room/operations";
-import { createMessageInput } from "./room/composer";
+import { createMessageField } from "./room/composer";
 import { conversationStart, minutesLabel, nextMinuteChange } from "./room/summary";
 
 const EXPOSE = "soksak-plugin-agents-clubhouse";
@@ -339,13 +339,14 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   // The transport status, shown above the composer only while the room cannot take a message or a member is not isolated.
   const statusLine = el("div", "ch-status");
   const composer = el("div", "ch-composer");
-  const input = createMessageInput(document, t("placeholder", lang));
+  // The input grows to the lines of the hint of its placeholder, so the placeholder shows whole at any width (C232).
+  const { field: inputField, input } = createMessageField(document, t("placeholder", lang));
   input.className = "set-input set-input--multi";
   input.disabled = true;
   input.title = transport.reason;
   const send = kit.Button({ label: t("sendBtn", lang), variant: "primary", disabled: true, command: SEND, params: {}, expose: `${EXPOSE}.send` });
   send.title = transport.reason;
-  composer.append(input, send);
+  composer.append(inputField, send);
   const stopState = createStopState(stop, () => publishView());
   let busy = false;
   // The refusal of the last read of the agents definitions, or null after a read that the room took (C188).

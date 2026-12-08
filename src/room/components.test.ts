@@ -143,3 +143,23 @@ describe("the room head at a narrow width (C231)", () => {
     expect(declarations(narrow!, ".ch-sum")).toEqual({ order: "3", flex: "1 0 100%" });
   });
 });
+
+// C232 (docs/spec/room.md#mood): the hint of the placeholder wraps at the width of the input and the input grows to its height, so no
+// width cuts it; the placeholder of the input itself is drawn transparent and decides through :placeholder-shown whether the hint shows.
+describe("the message field at a narrow width (C232)", () => {
+  it("stacks the input and the hint in one grid cell and stretches the input to the height of the hint", () => {
+    expect(declarations(ROOM_CSS, ".ch-field")).toMatchObject({ display: "grid", flex: "1", "min-width": "0" });
+    expect(declarations(ROOM_CSS, ".ch-field>*")).toEqual({ "grid-area": "1/1" });
+    expect(declarations(ROOM_CSS, ".ch-field textarea")).toMatchObject({ "align-self": "stretch", "min-width": "0", resize: "none" });
+  });
+
+  it("wraps the hint at the width of the input without a cut and shows it only while the input shows its placeholder", () => {
+    expect(declarations(ROOM_CSS, ".ch-field>.ch-hint")).toMatchObject({
+      "pointer-events": "none", "border-color": "transparent", background: "transparent", color: "var(--muted)",
+      "white-space": "pre-wrap", "overflow-wrap": "anywhere", overflow: "visible", height: "auto",
+    });
+    expect(declarations(ROOM_CSS, ".ch-field textarea::placeholder")).toEqual({ color: "transparent" });
+    expect(declarations(ROOM_CSS, ".ch-field textarea:not(:placeholder-shown)+.ch-hint")).toEqual({ visibility: "hidden" });
+    expect(declarations(ROOM_CSS, ".ch-field textarea:disabled+.ch-hint")).toEqual({ opacity: "var(--set-input-disabled-opacity)" });
+  });
+});

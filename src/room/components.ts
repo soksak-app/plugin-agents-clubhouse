@@ -25,7 +25,13 @@ export const ROOM_CSS = `
 .ch-status{padding:4px 12px 0;font-size:11px;color:var(--muted);flex:0 0 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ch-status[hidden]{display:none}
 .ch-composer{border-top:1px solid var(--rule);padding:8px 10px;display:flex;gap:6px;align-items:flex-end;flex:0 0 auto;position:relative}
-.ch-composer textarea{flex:1;min-width:0;resize:none;max-height:120px}
+.ch-field{position:relative;display:grid;flex:1;min-width:0}
+.ch-field>*{grid-area:1/1}
+.ch-field textarea{align-self:stretch;min-width:0;resize:none}
+.ch-field textarea::placeholder{color:transparent}
+.ch-field>.ch-hint{pointer-events:none;border-color:transparent;background:transparent;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible;height:auto}
+.ch-field textarea:not(:placeholder-shown)+.ch-hint{visibility:hidden}
+.ch-field textarea:disabled+.ch-hint{opacity:var(--set-input-disabled-opacity)}
 .ch-bub{max-width:80%;display:flex;flex-direction:column;align-self:flex-start;min-width:0}
 .ch-bub.me{align-self:flex-end;align-items:flex-end}
 .ch-who{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-bottom:3px;padding:0 2px}

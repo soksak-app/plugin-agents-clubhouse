@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C232: The message input grows to the lines of its placeholder, so `메시지… (Enter 전송, @이름 지목, @all 모두)` shows whole at any width of the room.
 - C231: The room head keeps its summary Badges and its stop button whole at any width; the group name ends with an ellipsis, and a conversation column of at most 360 points shows the summary on its own line.
 - C230: The members are the card sidebar section `멤버` of the room card (`ui/members.html`), in the right sidebar of the room cards by default; it follows the room tab of its card through the new status `members`, and a press on a row shows the terminal of the member. The member section of the room view, its fold, the command `members.fold` and the element `fold` are removed.
 - C229: The working Badge of the head shows `<n>명 작업 · <m>분`, the whole minutes since the first owner line of the running conversation, written again at each change of the minute.
