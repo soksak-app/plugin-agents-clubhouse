@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C191: 방은 member grid 대신 root의 크기를 관찰하므로 ResizeObserver loop 오류를 내지 않는다.
 - C189: version 0.0.36이 릴리즈됐다.
 - C189: version은 0.0.36이다.
 - C188: agents definition을 읽지 못한 방은 group 없는 방의 상태 대신 그 거부를 전송 상태에 적는다.

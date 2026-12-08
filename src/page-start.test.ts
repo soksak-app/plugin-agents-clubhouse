@@ -184,6 +184,12 @@ describe("the start of the room page (C96)", () => {
       transport: "ready",
     });
     expect({ errors: view.observed.errors, failures: view.observed.failures, tab: view.observed.tab.error }).toEqual({ errors: [], failures: [], tab: null });
+    // C191 (docs/spec/room.md#header): the member grid takes its columns from the width of the room, so the room observes the size of its
+    // root, which only the view sets; an observer of the grid saw the grid change its own height in its callback, and WebKit reported the
+    // loop of the observer as an uncaught error of the page.
+    const root = view.window.document.querySelector(".st");
+    expect(view.observers.filter((observer: { targets: unknown[] }) => observer.targets.length > 0).map((observer: { targets: unknown[] }) => observer.targets))
+      .toEqual([[root]]);
     await close();
   });
 

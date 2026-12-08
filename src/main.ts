@@ -420,7 +420,10 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   bound(expose.bind(header.fold, `${EXPOSE}.members.fold`, () => ({ folded: !folded }), { failed: failed("members.fold") }), "members.fold");
   // The grid lays out its cards again at each change of its width, which the observer reports, and at each draw of the cards.
   const layoutGrid = (): void => header.layout(tabsEl.clientWidth, folded);
-  new ResizeObserver(layoutGrid).observe(tabsEl);
+  // The layout sets the columns of the grid and hides the folded cards, which changes the height of the grid, so the room observes its
+  // root, whose size only the view sets: an observer of the grid saw the grid resize in its own callback, and WebKit reported that loop
+  // as an uncaught error of the page (C191).
+  new ResizeObserver(layoutGrid).observe(root);
   // The mode buttons right of the group select, one per mode, the set mode marked (docs/spec/room.md#modes).
   function renderMode(): void {
     header.modes.replaceChildren();

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C191: The room observes the size of its root instead of its member grid, so it raises no ResizeObserver loop error.
 - C189: Version 0.0.36 is released.
 - C189: The version is 0.0.36.
 - C188: A room that cannot read the agents definitions states the refusal in its transport status instead of the status of a room without a group.
