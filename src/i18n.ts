@@ -19,8 +19,8 @@ const strings = {
     ko: "전송",
   },
   stopBtn: {
-    en: "Stop",
-    ko: "중지",
+    en: "Stop the conversation",
+    ko: "대화 멈추기",
   },
   busy: {
     en: "Working…",
@@ -58,17 +58,41 @@ const strings = {
     en: "The project has no group. Add a group in the agents sidebar.",
     ko: "그룹이 없습니다. 에이전트 사이드바에서 그룹을 추가하세요.",
   },
-  foldButton: {
-    en: "Fold",
-    ko: "접기",
+  membersLabel: {
+    en: "Members {count}",
+    ko: "멤버 {count}",
   },
-  unfoldButton: {
-    en: "Unfold",
-    ko: "펼치기",
+  stateWorking: {
+    en: "working",
+    ko: "작업",
   },
-  stateAnswering: {
-    en: "answering",
-    ko: "응답 중",
+  stateAsks: {
+    en: "needs you",
+    ko: "확인 필요",
+  },
+  stateProblem: {
+    en: "problem",
+    ko: "문제",
+  },
+  leader: {
+    en: "leader",
+    ko: "리더",
+  },
+  summaryWorking: {
+    en: "{count} working",
+    ko: "{count}명 작업",
+  },
+  summaryAsks: {
+    en: "{count} need you",
+    ko: "{count}명 확인 필요",
+  },
+  ownerName: {
+    en: "owner",
+    ko: "방장",
+  },
+  readLabel: {
+    en: "read",
+    ko: "읽음",
   },
   stateIdle: {
     en: "idle",

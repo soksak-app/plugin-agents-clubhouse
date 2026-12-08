@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { UI_STYLE } from "@soksak/plugin-api/ui";
 import { createStopState } from "./stop-state";
 
 describe("createStopState", () => {
@@ -24,8 +25,11 @@ describe("createStopState", () => {
     expect(changes).toBe(3);
   });
 
+  // C205: the send and stop buttons are kit Buttons, which the stylesheet of the kit draws faded while disabled.
   it("draws a disabled composer button differently from an enabled one", () => {
-    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "main.ts"), "utf8");
-    expect(css).toMatch(/\.st-in button:disabled\{[^}]*opacity:/);
+    const main = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "main.ts"), "utf8");
+    expect(main).toMatch(/const stop = kit\.Button\(/);
+    expect(main).toMatch(/const send = kit\.Button\(/);
+    expect(UI_STYLE).toMatch(/\.set-btn:disabled[^{]*\{[^}]*opacity:/);
   });
 });

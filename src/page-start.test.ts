@@ -72,22 +72,24 @@ describe("the start of the room page (C96)", () => {
     const state = (await view.request("soksak-plugin-agents-clubhouse.state", {})) as State;
     expect({ group: state.group, members: state.members, transport: state.transport.state }).toEqual({ group: null, members: [], transport: "unavailable" });
     const document = view.window.document;
-    expect(document.querySelectorAll(".st-tab").length).toBe(0);
-    const select = document.querySelector(".st-group") as HTMLSelectElement;
+    expect(document.querySelectorAll(".ch-mrow").length).toBe(0);
+    const select = document.querySelector(".ch-group") as HTMLSelectElement;
     expect([...select.options].map((option) => option.textContent)).toEqual(["그룹 선택", "Team"]);
     // C119 (docs/spec/room.md#header): a room without a member reports the plugin name as its tab title.
     expect(view.observed.tab.title).toBe(manifest.name);
-    // group.set assigns the group: its leader shows the star before its name.
+    // group.set assigns the group: the row of its leader shows the Badge 리더 (C205).
     expect(await view.request("soksak-plugin-agents-clubhouse.group.set", { group: "g1" })).toEqual({ group: "g1" });
     const assigned = (await view.request("soksak-plugin-agents-clubhouse.state", {})) as State;
     expect({ group: assigned.group, members: assigned.members }).toEqual({ group: "g1", members: [{ id: "harness", leader: true }] });
     // C142 (docs/spec/room.md#header): the composer takes input while the group has a member, before any member session is open.
     expect(assigned.transport.state).toBe("ready");
     expect((view.window.document.querySelector("textarea") as HTMLTextAreaElement).disabled).toBe(false);
-    expect([...document.querySelectorAll(".st-tab .nm")].map((name) => name.textContent)).toEqual(["\u2B50 harness"]);
+    expect([...document.querySelectorAll(".ch-mrow")].map((row) => [row.querySelector(".n")!.textContent, row.querySelector(".set-badge")?.textContent])).toEqual([["harness", "리더"]]);
     expect(select.value).toBe("g1");
-    // C155 (docs/spec/room.md#worktrees): a member card has no button 끝내기; the leader cleans up a member through the conversation.
-    expect(document.querySelectorAll(".st-tab button")).toHaveLength(0);
+    // C155 (docs/spec/room.md#worktrees): a member row has no button 끝내기; the leader cleans up a member through the conversation. C205: the
+    // row itself is the button that shows the terminal of the member, disabled while no tab shows its session.
+    expect(document.querySelectorAll(".ch-mrow button")).toHaveLength(0);
+    expect([...document.querySelectorAll<HTMLButtonElement>(".ch-mrow")].map((row) => row.disabled)).toEqual([true]);
     // C115 (docs/spec/room.md#group): a member that the agents plugin adds to the group reaches the room through the data changes of
     // the agents plugin, which runtime.data.on follows only with {plugin}.
     view.change!.dependencyData("agents", "groups", { g1: { name: "Team", members: ["harness", "reviewer"], leader: "harness" } });
@@ -98,17 +100,17 @@ describe("the start of the room page (C96)", () => {
     expect({ errors: view.observed.errors, failures: view.observed.failures, tab: view.observed.tab.error }).toEqual({ errors: [], failures: [], tab: null });
     // C159 (docs/spec/room.md#commands): the send button runs message.send, and its refusal of an empty text shows through the error
     // display of the window.
-    (document.querySelector(".st-in button") as HTMLButtonElement).click();
+    (document.querySelector(".ch-composer .set-btn") as HTMLButtonElement).click();
     for (let step = 0; step < 20; step += 1) await turn();
     await view.settled();
     expect(view.observed.tab.error).toBe('room relay: text must be a non-empty string, got ""');
     // A refusal of the registry before message.send runs shows through the error display too (C159): a mood that the declaration does not
     // list is refused by the schema of message.send.
-    const mood = document.querySelector(".st-mood") as HTMLSelectElement;
+    const mood = document.querySelector(".ch-mood") as HTMLSelectElement;
     mood.append(new view.window.Option("x", "sleepy"));
     mood.value = "sleepy";
     (document.querySelector("textarea") as HTMLTextAreaElement).value = "hi";
-    (document.querySelector(".st-in button") as HTMLButtonElement).click();
+    (document.querySelector(".ch-composer .set-btn") as HTMLButtonElement).click();
     for (let step = 0; step < 20; step += 1) await turn();
     await view.settled();
     expect(view.observed.tab.error).toBe("message.send: invalid params for soksak-plugin-agents-clubhouse.message.send");
@@ -188,12 +190,9 @@ describe("the start of the room page (C96)", () => {
       transport: "ready",
     });
     expect({ errors: view.observed.errors, failures: view.observed.failures, tab: view.observed.tab.error }).toEqual({ errors: [], failures: [], tab: null });
-    // C191 (docs/spec/room.md#header): the member grid takes its columns from the width of the room, so the room observes the size of its
-    // root, which only the view sets; an observer of the grid saw the grid change its own height in its callback, and WebKit reported the
-    // loop of the observer as an uncaught error of the page.
-    const root = view.window.document.querySelector(".st");
-    expect(view.observers.filter((observer: { targets: unknown[] }) => observer.targets.length > 0).map((observer: { targets: unknown[] }) => observer.targets))
-      .toEqual([[root]]);
+    // C191, C205 (docs/spec/room.md#header): the member section lays itself out, so the room observes no size; the observer of the member
+    // grid that WebKit once reported as an uncaught error of the page is gone with the grid.
+    expect(view.observers.filter((observer: { targets: unknown[] }) => observer.targets.length > 0)).toEqual([]);
     await close();
   });
 

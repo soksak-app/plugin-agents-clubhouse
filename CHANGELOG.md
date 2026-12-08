@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C205: The room view is drawn from the component kit of core (`@soksak/plugin-api/ui`, core 0.0.76 and later): a head with the group select, summary Badges and the stop button, Bubbles with the time and the received Chips, and a member section of rows whose press shows the terminal of the member; the member card grid and its element `tab` are replaced by the rows and the element `member`.
 - C226: The placeholder of the message input is `메시지… (Enter 전송, @이름 지목, @all 모두)`, in English `Message… (Enter to send, @name to mention, @all for everyone)`, and shows whole in the input of two lines.
 - C224: `message.send` answers `{entry}`, the position of the owner line in the conversation status, once core accepted a submit of the relay, instead of `{answers}` after the whole conversation; the replies are read from the status `soksak-plugin-agents-clubhouse.conversation`.
 - C223: A member session that the agents plugin has not read yet is no delivery error: the room records nothing and reads it again at the next value of `agents.session.list`.

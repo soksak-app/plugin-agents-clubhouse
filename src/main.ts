@@ -5,6 +5,7 @@
 // registers the commands, elements and status that plugin.json declares (src/room/page.ts).
 
 import { createExpose } from "@soksak/plugin-api";
+import { createUi } from "@soksak/plugin-api/ui";
 import { createViewBridge, type ViewBridge } from "@soksak/plugin-api/view";
 import manifest from "../plugin.json";
 import { t, tp } from "./i18n";
@@ -15,7 +16,8 @@ import { startRoomPage, type RoomContext } from "./room/page";
 import type { RoomPort } from "./room/port";
 import { createRoomReport } from "./room/report";
 import { closeEndedTabs, createArrangementStatus, endedRoomSession } from "./room/arrangement";
-import { HEADER_CSS, createRoomHeader, fillGroupSelect } from "./room/header";
+import { fillGroupSelect } from "./room/group-select";
+import { ROOM_CSS, createRoomComponents, type MemberRowProps } from "./room/components";
 import { isolatedProgram } from "./room/isolation";
 import { conversationView, elapsedLabel, lineTime, nextLabelChange } from "./room/bubbles";
 import { createFollow, type FollowState } from "./room/follow";
@@ -43,7 +45,7 @@ import { ownedSessionIds, sessionProgram, shownByOf } from "./room/session-chann
 import { createQuestionReader, type MemberQuestion, showMember } from "./room/question";
 import { insertMention, mentionCandidates, mentionQuery } from "./room/mention-hint";
 import { groupMembers, readGroups, type AgentGroup, type RoomMember } from "./room/members";
-import { initialsOf, memberState } from "./room/member-card";
+import { memberRowState } from "./room/member-card";
 import { createLoginGate } from "./room/login";
 import { roomTitle } from "./room/title";
 import { measuredCardSize } from "./room/card-size";
@@ -58,89 +60,29 @@ const AGENTS_LAUNCH = "agents.definition.launch";
 // The rows of the agent tabs that the agents plugin follows (agents docs/spec/sessions.md#rows).
 const AGENTS_ROWS = "agents.session.list";
 
-// The number of member colors; a member takes the color of its place in the group modulo this number.
-const MEMBER_COLORS = 6;
 
 const CSS = `
-.st{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg,#1e1e1e);color:var(--fg,#ddd);font:13px system-ui,-apple-system,sans-serif;overflow:hidden}
-.st-tab{min-width:0;box-sizing:border-box}
-.st-tab{display:inline-flex;align-items:center;gap:7px;padding:4px 9px 4px 5px;border-radius:9px;border:1px solid rgba(127,127,127,.28);background:rgba(127,127,127,.06);font-size:12px}
-.st-tab.none{border-style:dashed}
-.st-tab .ini{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;background:rgba(127,127,127,.22);flex:0 0 auto}
-.st-tab .txt{display:flex;flex-direction:column;min-width:0;line-height:1.25}
-.st-tab .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-tab.problem .state{white-space:normal}
-.st-tab .sub{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--fg3,#888);white-space:nowrap}
+.st{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg,#1e1e1e);color:var(--fg,#ddd);font:12.5px var(--font,system-ui,-apple-system,sans-serif);overflow:hidden}
 .st-msgs-box{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
-.st-pill{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);padding:3px 12px;border-radius:999px;border:1px solid rgba(127,127,127,.35);background:var(--card,#2a2a2a);color:var(--fg,#ddd);font-size:11.5px;cursor:pointer}
+.st-pill{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);padding:3px 12px;border-radius:999px;border:1px solid var(--edge);background:var(--card);color:var(--fg);font-size:11.5px;cursor:pointer}
 .st-pill[hidden]{display:none}
-.st-msgs{flex:1;min-height:0;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
-.st-row{display:flex;flex-direction:column;gap:3px;max-width:88%}
-.st-row.user{align-self:flex-end;align-items:flex-end}
-.st-row.assistant{align-self:flex-start}
-.st-bubble{padding:8px 11px;border-radius:10px;white-space:pre-wrap;word-break:break-word;line-height:1.45}
-.st-row.user .st-bubble{background:var(--acc,#2d6cdf);color:#fff}
-.st-row[data-color="0"] .st-bubble{background:color-mix(in srgb,var(--card,#2a2a2a) 80%,#4f9d69)}
-.st-row[data-color="1"] .st-bubble{background:color-mix(in srgb,var(--card,#2a2a2a) 80%,#c7853a)}
-.st-row[data-color="2"] .st-bubble{background:color-mix(in srgb,var(--card,#2a2a2a) 80%,#8a63c9)}
-.st-row[data-color="3"] .st-bubble{background:color-mix(in srgb,var(--card,#2a2a2a) 80%,#3a9fb0)}
-.st-row[data-color="4"] .st-bubble{background:color-mix(in srgb,var(--card,#2a2a2a) 80%,#c15b78)}
-.st-row[data-color="5"] .st-bubble{background:color-mix(in srgb,var(--card,#2a2a2a) 80%,#8f9b3c)}
-.st-who-role{opacity:.8}
-.st-section+.st-section{margin-top:6px;padding-top:6px;border-top:1px solid rgba(127,127,127,.25)}
-.st-section-to{font-size:10.5px;font-weight:600;color:var(--fg3,#888)}
-.st-section-text{white-space:pre-wrap}
-.st-note{font-size:11px;color:var(--fg3,#888);padding:0 6px}
-.st-received{font-size:10px;color:var(--fg3,#888);opacity:.6;padding:0 4px}
-.st-system{align-self:center;font-size:11px;color:var(--fg3,#888);text-align:center;max-width:88%}
-.st-round{display:flex;align-items:center;gap:8px;font-size:10.5px;color:var(--fg3,#888)}
-.st-round::before,.st-round::after{content:"";flex:1;border-top:1px solid rgba(127,127,127,.25)}
-.st-row.assistant .st-bubble{background:rgba(127,127,127,.14)}
-.st-who{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:10.5px;color:var(--fg3,#888);padding:0 4px}
-.st-who-name{font-weight:600}
-.st-who-time{font-weight:400;opacity:.75;font-variant-numeric:tabular-nums}
-.st-who-at{font-weight:400;opacity:.75;font-variant-numeric:tabular-nums}
-.st-at{margin-left:6px;opacity:.75;font-variant-numeric:tabular-nums}
-.st-think{cursor:pointer;font-weight:400;font-size:10px;color:var(--fg3,#888);border:1px solid rgba(127,127,127,.3);border-radius:6px;padding:0 5px;user-select:none}
-.st-think:hover{border-color:rgba(127,127,127,.55)}
-.st-think.open{color:var(--fg2,#bbb);background:rgba(127,127,127,.12)}
-.st-think-body{align-self:flex-start;max-width:88%;margin:2px 0 0;font-size:11px;line-height:1.45;color:var(--fg3,#888);background:rgba(127,127,127,.06);border-left:2px solid rgba(127,127,127,.35);border-radius:4px;padding:6px 9px;white-space:pre-wrap;word-break:break-word}
-.st-tool{align-self:flex-start;max-width:88%;border:1px solid rgba(127,127,127,.25);border-radius:8px;padding:6px 9px;font-size:12px;background:rgba(127,127,127,.06)}
-.st-pending{align-self:flex-start;font-size:11px;color:var(--fg3,#888);display:flex;align-items:center;gap:6px}
-.st-question{align-self:stretch;border:1px solid var(--warn,#d9a441);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
-.st-question-title{font-size:12px;color:var(--warn,#d9a441)}
-.st-question-screen{margin:0;font:11px/1.4 ui-monospace,monospace;white-space:pre-wrap;color:var(--fg2,#ccc);max-height:220px;overflow:auto}
+.st-msgs{flex:1;min-height:0;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.st-received{font-size:10px;color:var(--muted);padding:0 4px}
+.st-system{align-self:center;font-size:11px;color:var(--muted);text-align:center;max-width:88%}
+.st-round{display:flex;align-items:center;gap:8px;font-size:10.5px;color:var(--muted)}
+.st-round::before,.st-round::after{content:"";flex:1;border-top:1px solid var(--rule)}
+.st-at{margin-left:6px;font-variant-numeric:tabular-nums}
+.st-pending{align-self:flex-start;font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.st-question{align-self:stretch;border:1px solid var(--warn);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;background:var(--bg)}
+.st-question-title{font-size:12px;color:var(--warn)}
+.st-question-screen{margin:0;font:11px/1.4 var(--font-mono,ui-monospace,monospace);white-space:pre-wrap;color:var(--fg2);max-height:220px;overflow:auto}
 .st-question-answer{align-self:flex-start}
 .st-question-choices{display:flex;flex-wrap:wrap;gap:6px}
-.st-dot{width:6px;height:6px;border-radius:50%;background:currentColor;animation:st-pulse 1.1s ease-in-out infinite}
-.st-fail{align-self:flex-start;max-width:88%;font-size:11.5px;color:var(--danger-soft,#d77);border:1px solid var(--danger-soft,#d77);border-radius:8px;padding:6px 9px;white-space:pre-wrap;word-break:break-word;opacity:.85}
-.st-box-time{display:block;text-align:right;font-size:9px;opacity:.5;margin-top:3px;font-variant-numeric:tabular-nums}
-@keyframes st-pulse{0%,100%{opacity:.25}50%{opacity:1}}
-/* 지속 활동 인디케이터 — running 인데 활성 스트리밍 발화가 없는 구간(백그라운드 작업 대기·턴
-   사이·다음 발화 준비)에 "작업 중…"을 항상 보여 대화가 멈춘 듯 보이지 않게 한다. 활성 스트리밍
-   땐 per-turn .st-pending(응답 중…)이 담당하므로 이건 actives 가 빌 때만 뜬다. */
-.st-busy{display:none;align-items:center;gap:6px;font-size:11px;color:var(--acc,#0a6fde);padding:0 12px 8px;flex:0 0 auto}
-.st-in{display:flex;gap:8px;padding:8px 10px;border-top:1px solid rgba(127,127,127,.2);flex:0 0 auto;position:relative}
-.st-mention{position:absolute;left:10px;bottom:calc(100% + 4px);min-width:160px;background:var(--card,#262626);border:1px solid rgba(127,127,127,.35);border-radius:8px;padding:4px;box-shadow:0 6px 20px rgba(0,0,0,.4);z-index:20}
+.st-mention{position:absolute;left:10px;bottom:calc(100% + 4px);min-width:160px;background:var(--card);border:1px solid var(--edge);border-radius:8px;padding:4px;box-shadow:0 6px 20px rgba(0,0,0,.3);z-index:20}
 .st-mention-item{display:flex;align-items:center;gap:5px;padding:5px 9px;border-radius:6px;cursor:pointer;font-size:12.5px}
-.st-mention-item.on{background:rgba(127,127,127,.2)}
-.st-mention-at{opacity:.6}
-.st-mention-nm{font-weight:600;color:var(--fg,#ddd)}
-.st-in textarea{flex:1;resize:none;background:rgba(127,127,127,.1);color:inherit;border:1px solid rgba(127,127,127,.25);border-radius:7px;padding:7px 9px;font:inherit;max-height:120px}
-.st-in select.st-mood{background:rgba(127,127,127,.1);color:inherit;border:1px solid rgba(127,127,127,.25);border-radius:7px;padding:0 6px;font:inherit}
-.st-in button{background:var(--acc,#2d6cdf);color:#fff;border:0;border-radius:7px;padding:0 14px;cursor:pointer;font:inherit;font-weight:600}
-.st-in button:disabled{opacity:.4;cursor:default}
-.st-cut{font-weight:400;opacity:.7;font-size:9px;font-style:italic} /* 참견으로 중단된 부분응답 표식 */
-.st-row.queued .st-bubble{opacity:.45;border:1px dashed rgba(255,255,255,.4)} /* 대기 중 사람 입력(미반영) */
-.st-queued-tag{font-weight:400;opacity:.7;font-size:10px;font-style:italic}
-.st-modal{position:absolute;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:50}
-.st-modal-box{background:var(--card,#262626);border:1px solid rgba(127,127,127,.4);border-radius:12px;padding:16px 18px;max-width:300px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
-.st-modal-title{font-weight:700;font-size:13px;margin-bottom:4px}
-.st-modal-msg{font-size:12px;color:var(--fg3,#aaa);margin-bottom:14px;line-height:1.4}
-.st-modal-btns{display:flex;gap:6px;flex-wrap:wrap}
-.st-modal-btn{flex:1;min-width:74px;appearance:none;border:1px solid rgba(127,127,127,.35);background:rgba(127,127,127,.1);color:inherit;border-radius:7px;padding:7px 8px;font:inherit;font-size:12px;cursor:pointer}
-.st-modal-btn:hover{background:rgba(127,127,127,.2)}
-.st-modal-btn.primary{background:#2d6cdf;border-color:#2d6cdf;color:#fff;font-weight:600}
+.st-mention-item.on{background:var(--bg4)}
+.st-mention-at{color:var(--muted)}
+.st-mention-nm{font-weight:600;color:var(--fg)}
 `;
 
 
@@ -315,18 +257,55 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     return definition !== undefined && isolatedProgram(definition.program);
   };
   const arrangement = createArrangementStatus();
+  // The value of core.sessions, which the relay and the member rows read.
+  let sessionsValue: unknown = [];
   const state = (): RoomState => ({
     group,
     members: members.map((member) => ({ id: member.id, leader: member.leader })),
     transport: { ...transport, notIsolated: [...transport.notIsolated] },
   });
 
+  // The view draws with the component kit of core (@soksak/plugin-api/ui) and the two components of the room, Bubble and MemberRow
+  // (C205, src/room/components.ts). Each press of a kit component runs its declared command through the exposure binder of the page;
+  // message.send takes the text of the input and the mood at the press. A refused binding or a failed run is shown through the error
+  // display, except a refusal that message.send already showed (C159).
+  const SEND = `${EXPOSE}.message.send`;
+  const sendParams = () => ({ text: input.value, mood: mood.value });
+  const kit = createUi({
+    root: document,
+    binder: {
+      bind: (element, command, params, options) =>
+        command === SEND
+          ? expose.bind(element as HTMLElement, command, sendParams, { ...(options as object), failed: (error: unknown) => shownBySend(error) })
+          : expose.bind(element as HTMLElement, command, params as Record<string, unknown>, options as never),
+    },
+    report: (error) => {
+      if (!shownByRoom(error)) report("view", String((error as Error)?.message ?? error));
+    },
+  });
+  const failed = (where: string) => (error: unknown) => report(where, String((error as Error)?.message ?? error));
+  // A binding is refused only for an undeclared command; the refusal is reported.
+  const bound = (binding: Promise<unknown>, where: string): void => void binding.catch(failed(`bind ${where}`));
+  // A press on a member row shows the terminal of the member: member.show makes the tab of its session active (docs/spec/room.md#header).
+  const components = createRoomComponents(document, kit, (row, member) => {
+    row.dataset.expose = `${EXPOSE}.member`;
+    bound(expose.bind(row, `${EXPOSE}.member.show`, { member }, { failed: failed("member.show") }), "member.show");
+  });
   const style = document.createElement("style");
-  style.textContent = HEADER_CSS + CSS;
+  style.textContent = ROOM_CSS + CSS;
   const root = el("div", "st");
-  const header = createRoomHeader(transport.reason, { fold: t("foldButton", lang), unfold: t("unfoldButton", lang) });
-  const { bar, grid: tabsEl, statusBar } = header;
-  const msgs = el("div", "st-msgs");
+  // The head of the conversation (docs/spec/room.md#header): the group select, which shows the name of the assigned group, the summary
+  // Badges of the members and the stop button.
+  const head = el("div", "ch-head");
+  const groupSelect = document.createElement("select");
+  groupSelect.className = "ch-group";
+  const summary = el("span", "ch-sum");
+  const headEnd = el("div", "ch-head-end");
+  // The stop button ends the conversation of the relayed message; it is enabled only while a message is relayed.
+  const stop = kit.Button({ label: t("stopBtn", lang), variant: "ghost", size: "sm", disabled: true, command: `${EXPOSE}.conversation.stop`, params: {}, expose: `${EXPOSE}.stop` });
+  headEnd.append(stop);
+  head.append(groupSelect, summary, headEnd);
+  const msgs = el("div", "st-msgs ch-lines");
   // The view follows new entries only at the bottom; in reading mode the pill counts the unseen entries (docs/spec/room.md#follow-mode).
   const msgsBox = el("div", "st-msgs-box");
   const pill = el("button", "st-pill") as HTMLButtonElement;
@@ -359,28 +338,23 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     { root: msgs, threshold: 1 },
   );
   let drawnEntries = 0;
-  const composer = el("div", "st-in");
+  // The transport status, shown above the composer only while the room cannot take a message or a member is not isolated.
+  const statusLine = el("div", "ch-status");
+  const composer = el("div", "ch-composer");
   const input = createMessageInput(document, t("placeholder", lang));
+  input.className = "set-input set-input--multi";
   input.disabled = true;
   input.title = transport.reason;
-  const send = document.createElement("button");
-  send.type = "button";
-  send.textContent = t("sendBtn", lang);
-  send.disabled = true;
-  send.title = transport.reason;
-  // The stop button ends the conversation of the relayed message; it is enabled only while a message is relayed.
-  const stop = document.createElement("button");
-  stop.type = "button";
-  stop.textContent = t("stopBtn", lang);
-  stop.disabled = true;
   // The mood choice of the composer: an optional emoji that the room puts before the text of the next message (C150,
   // docs/spec/room.md#mood). The send resets it to no mood.
   const mood = document.createElement("select");
-  mood.className = "st-mood";
+  mood.className = "ch-mood";
   mood.title = t("moodTitle", lang);
   mood.disabled = true;
   mood.append(new Option(t("moodNone", lang), ""), ...MOODS.map((one) => new Option(one.emoji, one.id)));
-  composer.append(mood, input, send, stop);
+  const send = kit.Button({ label: t("sendBtn", lang), variant: "primary", disabled: true, command: SEND, params: {}, expose: `${EXPOSE}.send` });
+  send.title = transport.reason;
+  composer.append(mood, input, send);
   const stopState = createStopState(stop, () => publishView());
   let busy = false;
   // The refusal of the last read of the agents definitions, or null after a read that the room took (C188).
@@ -394,7 +368,9 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     transport.reason =
       (ready ? t("transportReady", lang) : unavailable) +
       (transport.notIsolated.length > 0 ? ` ${tp("notIsolated", lang, { members: transport.notIsolated.join(", ") })}` : "");
-    header.setStatus(transport.reason);
+    statusLine.textContent = transport.reason;
+    statusLine.title = transport.reason;
+    statusLine.hidden = ready && transport.notIsolated.length === 0;
     input.disabled = !ready;
     mood.disabled = !ready;
     input.title = transport.reason;
@@ -402,60 +378,79 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     send.title = transport.reason;
     for (const listener of [...transportListeners]) listener({ ...transport });
   };
-  root.append(bar, msgsBox, statusBar, composer);
+  // The member section beside the conversation (docs/spec/room.md#header): a folded kit Section of one MemberRow per member.
+  const membersBox = el("aside", "ch-members");
+  const talk = el("div", "ch-talk");
+  talk.append(head, msgsBox, statusLine, composer);
+  const roomBox = el("div", "ch-room");
+  roomBox.append(talk, membersBox);
+  root.append(roomBox);
   document.head.append(style);
   document.body.style.cssText = "margin:0;height:100%";
   document.body.replaceChildren(root);
 
-  const failed = (where: string) => (error: unknown) => report(where, String((error as Error)?.message ?? error));
-  // A binding is refused only for an undeclared command; the refusal is reported.
-  const bound = (binding: Promise<unknown>, where: string): void => void binding.catch(failed(`bind ${where}`));
-  // The members that the room waits for an answer of; the conversation status gives them once it exists (docs/spec/room.md#header).
+  // The members that the room waits for an answer of, and the members whose program asks a question; the conversation status gives them
+  // once it exists (docs/spec/room.md#header).
   let waitedMembers: () => ReadonlySet<string> = () => new Set();
-  // The member part of the header (C138, C140): the group select on the first line, and one card per member in the grid. Choosing a
-  // group runs group.set with it (docs/spec/room.md#header).
-  header.group.dataset.expose = `${EXPOSE}.group`;
-  bound(expose.bind(header.group, `${EXPOSE}.group.set`, () => ({ group: header.group.value }), { event: "change", failed: failed("group.set") }), "group.set");
-  const showGroups = (): void => fillGroupSelect(header.group, groups, group, t("groupChoose", lang), t("groupNone", lang));
-  // The fold button runs members.fold with the toggled fold (docs/spec/room.md#header).
-  header.fold.dataset.expose = `${EXPOSE}.fold`;
-  bound(expose.bind(header.fold, `${EXPOSE}.members.fold`, () => ({ folded: !folded }), { failed: failed("members.fold") }), "members.fold");
-  // The grid lays out its cards again at each change of its width, which the observer reports, and at each draw of the cards.
-  const layoutGrid = (): void => header.layout(tabsEl.clientWidth, folded);
-  // The layout sets the columns of the grid and hides the folded cards, which changes the height of the grid, so the room observes its
-  // root, whose size only the view sets: an observer of the grid saw the grid resize in its own callback, and WebKit reported that loop
-  // as an uncaught error of the page (C191).
-  new ResizeObserver(layoutGrid).observe(root);
+  let askingMembers: () => ReadonlySet<string> = () => new Set();
+  // Choosing a group runs group.set with it (docs/spec/room.md#header).
+  groupSelect.dataset.expose = `${EXPOSE}.group`;
+  bound(expose.bind(groupSelect, `${EXPOSE}.group.set`, () => ({ group: groupSelect.value }), { event: "change", failed: failed("group.set") }), "group.set");
+  const showGroups = (): void => fillGroupSelect(groupSelect, groups, group, t("groupChoose", lang), t("groupNone", lang));
   function renderTabs(): void {
     showGroups();
-    tabsEl.replaceChildren();
-    for (const entry of members) {
-      const tab = el("span", "st-tab");
-      tab.dataset.id = entry.id;
-      tab.dataset.expose = `${EXPOSE}.tab`;
-      const text = el("span", "txt");
-      const sub = el("span", "sub");
-      // The leader shows the star U+2B50 before its name (docs/spec/room.md#header).
-      text.append(elText("span", entry.leader ? `\u2B50 ${entry.name}` : entry.name, "nm"), sub);
-      tab.append(elText("span", initialsOf(entry.name), "ini"), text);
-      sub.append(elText("span", "", "state"));
-      tabsEl.append(tab);
-    }
     showStates();
-    layoutGrid();
   }
-  // Shows the state of each member card without drawing the cards again.
+  // Whether a tab shows the session of a member; a value of core.sessions of another form is reported and shows no tab.
+  const shownSession = (id: string): boolean => {
+    const session = memberSessions.get(id);
+    if (session === undefined) return false;
+    try {
+      return shownByOf(sessionsValue, session) !== null;
+    } catch (error) {
+      report("core.sessions", String((error as Error)?.message ?? error));
+      return false;
+    }
+  };
+  // The member rows and the summary Badges, drawn again only when a row or a count changed.
+  let drawnMembers = "";
   function showStates(): void {
     const waited = waitedMembers();
-    for (const tab of tabsEl.querySelectorAll<HTMLElement>(".st-tab")) {
-      const id = tab.dataset.id!;
-      const state = memberState(memberSessions.has(id), waited.has(id));
-      tab.classList.toggle("none", state === "none");
-      // A member with a problem of the last check shows it in its state line (docs/spec/room.md#check).
-      const problem = roomCheck.problemOf(id);
-      tab.querySelector(".state")!.textContent = problem ?? t(state === "answering" ? "stateAnswering" : state === "idle" ? "stateIdle" : "stateNone", lang);
-      tab.classList.toggle("problem", problem !== null);
+    const asking = askingMembers();
+    const rows: MemberRowProps[] = members.map((entry) => {
+      const state = memberRowState(memberSessions.has(entry.id), waited.has(entry.id), asking.has(entry.id));
+      // A member with a problem of the last check shows it as its Badge (docs/spec/room.md#check).
+      const problem = roomCheck.problemOf(entry.id);
+      const badge: MemberRowProps["badge"] =
+        problem !== null ? { text: t("stateProblem", lang), tone: "err", title: problem }
+        : state === "wait" ? { text: t("stateAsks", lang), tone: "warn" }
+        : entry.leader ? { text: t("leader", lang), tone: state === "work" ? "acc" : "neutral" }
+        : state === "work" ? { text: t("stateWorking", lang), tone: "acc" }
+        : null;
+      const words = { work: "stateWorking", wait: "stateAsks", idle: "stateIdle", none: "stateNone" } as const;
+      return { id: entry.id, name: entry.name, state, badge, shown: shownSession(entry.id), title: `${entry.name} · ${problem ?? t(words[state], lang)}` };
+    });
+    const working = rows.filter((row) => row.state === "work").length;
+    const waiting = rows.filter((row) => row.state === "wait").length;
+    const key = JSON.stringify([rows, folded, working, waiting]);
+    if (key === drawnMembers) return;
+    drawnMembers = key;
+    summary.replaceChildren(
+      ...(working > 0 ? [kit.Badge({ text: tp("summaryWorking", lang, { count: String(working) }), tone: "acc" })] : []),
+      ...(waiting > 0 ? [kit.Badge({ text: tp("summaryAsks", lang, { count: String(waiting) }), tone: "warn" })] : []),
+    );
+    membersBox.hidden = rows.length === 0;
+    if (rows.length === 0) {
+      membersBox.replaceChildren();
+      return;
     }
+    // The head of the section runs members.fold with the toggled fold, which keeps it in the tab state.
+    const section = kit.Section({
+      label: tp("membersLabel", lang, { count: String(rows.length) }),
+      rows: rows.map((row) => components.MemberRow(row)),
+      fold: { folded, command: `${EXPOSE}.members.fold`, params: {}, expose: `${EXPOSE}.fold` },
+    });
+    membersBox.replaceChildren(section);
   }
 
   renderTabs();
@@ -518,8 +513,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   bridge!.runtime.data.on(() => refreshDefinitions(), { plugin: AGENTS_PLUGIN });
   refreshDefinitions();
 
-  // The value of core.sessions, which the relay reads, and the listeners that the relay watches it with.
-  let sessionsValue: unknown = [];
+  // The listeners that the relay watches core.sessions with; sessionsValue, declared before the view, holds its value.
   const sessionListeners = new Set<(value: unknown) => void>();
   // The value of core.roles, which gives the agent file of the role of each definition (docs/spec/room.md#group).
   let rolesValue: unknown = undefined;
@@ -904,14 +898,20 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       report("room conversation", String((error as Error)?.message ?? error));
       return;
     }
-    // The small mark of the members that received a line, null for a line that no member received (C198).
+    // The members that received a line, by name (C198).
+    const receivedNames = (index: number): string[] => (value.entries[index]?.receivedBy ?? []).map(memberName);
+    // The small mark of the members that received a room line, null for a line that no member received (C198).
     const receivedMark = (index: number): HTMLElement | null => {
-      const names = (value.entries[index]?.receivedBy ?? []).map(memberName);
+      const names = receivedNames(index);
       return names.length === 0 ? null : elText("div", tp("receivedBy", lang, { members: names.join(", ") }), "st-received");
     };
     // The time of each line is read against the clock of this draw (C199, docs/spec/room.md#timing).
     const now = Date.now();
-    // Each entry is a bubble, a room line or a round divider (docs/spec/room.md#conversation-view).
+    // The words that a bubble marks as mentions: the member names, all and the owner.
+    const mentions = [...members.map((entry) => entry.name), "all", "owner"];
+    const leaderId = members.find((entry) => entry.leader)?.id ?? null;
+    const noteText = (note: { kind: string; text: string }): string => `${note.kind} · ${note.text}`;
+    // Each entry is a Bubble, a room line or a round divider (docs/spec/room.md#conversation-view).
     const rows = conversationView(value.entries, members.map((entry) => entry.id)).map((item) => {
       if (item.kind === "divider") return elText("div", tp("round", lang, { round: String(item.round) }), "st-round");
       if (item.kind === "system") {
@@ -924,36 +924,31 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       }
       // The claims and reports of an open turn show under the name of their member until the answer of the turn takes them.
       if (item.kind === "notes") {
-        const row = el("div", "st-row assistant");
-        if (item.color !== null) row.dataset.color = String(item.color % MEMBER_COLORS);
-        const who = el("div", "st-who");
-        who.append(elText("span", memberName(item.speaker), "st-who-name"));
-        row.append(who);
-        for (const note of item.notes) row.append(elText("div", `${note.kind} · ${note.text}`, `st-note st-note-${note.kind}`));
-        return indexed(row, item.index);
+        const box = el("div", "ch-bub");
+        const who = el("div", "ch-who");
+        who.append(elText("b", memberName(item.speaker)));
+        box.append(who, ...item.notes.map((note) => elText("div", noteText(note), "ch-note")));
+        return indexed(box, item.index);
       }
       const owner = item.side === "right";
-      const row = el("div", `st-row ${owner ? "user" : "assistant"}`);
-      if (item.color !== null) row.dataset.color = String(item.color % MEMBER_COLORS);
-      const who = el("div", "st-who");
-      who.append(elText("span", owner ? (lang === "ko" ? "나" : "You") : memberName(item.speaker), "st-who-name"));
       const time = lineTime(value.entries[item.index]?.at ?? null, now, lang);
-      if (time !== null) who.append(elText("span", time, "st-who-at"));
-      if (item.elapsedMs !== null) who.append(elText("span", elapsedLabel(item.elapsedMs, lang), "st-who-time"));
-      const bubble = el("div", "st-bubble");
-      if (item.sections.length === 0) bubble.textContent = item.text;
-      // An answer with sections shows one block per addressee, so a reader sees who answered whom.
-      for (const section of item.sections) {
-        const block = el("div", "st-section");
+      // An answer with sections shows one part per addressee, headed by its addressee, so a reader sees who answered whom.
+      const parts = item.sections.length === 0 ? [item.text] : item.sections.map((section) => {
         const to = section.to === "all" ? "@all" : section.to === "owner" ? "@owner" : `@${memberName(section.to)}`;
-        block.append(elText("div", to, "st-section-to"), elText("div", section.text, "st-section-text"));
-        bubble.append(block);
-      }
-      row.append(who, bubble);
-      for (const note of item.notes) row.append(elText("div", `${note.kind} · ${note.text}`, `st-note st-note-${note.kind}`));
-      const received = receivedMark(item.index);
-      if (received !== null) row.append(received);
-      return indexed(row, item.index);
+        return `${to}\n${section.text}`;
+      });
+      const bubble = components.Bubble({
+        side: owner ? "owner" : "member",
+        name: owner ? t("ownerName", lang) : memberName(item.speaker),
+        role: !owner && item.speaker === leaderId ? t("leader", lang) : null,
+        parts,
+        mentions,
+        meta: [...(time === null ? [] : [time]), ...(item.elapsedMs === null ? [] : [elapsedLabel(item.elapsedMs, lang)])],
+        received: receivedNames(item.index),
+        receivedLabel: t("readLabel", lang),
+        notes: item.notes.map(noteText),
+      });
+      return indexed(bubble, item.index);
     });
     // A waiting member shows the time since the room began to wait for it, which tickWaits writes at each change of its label.
     const waitRows = value.waiting.map((wait) => {
@@ -965,7 +960,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       return line;
     });
     // A blocked member shows the question that its program asks and the button that makes the tab of its session active, where the
-    // person answers it (docs/spec/room.md#questions).
+    // person answers it (docs/spec/room.md#questions). The buttons are kit Buttons.
     const questionRows = value.questions.map((question) => {
       const box = el("div", "st-question");
       box.append(elText("div", tp("questionAsks", lang, { name: memberName(question.member) }), "st-question-title"));
@@ -974,16 +969,14 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       if (question.choices.length > 0) {
         const choices = el("div", "st-question-choices");
         for (const choice of question.choices) {
-          const button = elText("button", choice, "st-question-choice");
-          button.dataset.expose = `${EXPOSE}.question.choice`;
-          bound(expose.bind(button, `${EXPOSE}.question.answer`, { member: question.member, choice }, { failed: failed("question.answer") }), "question.answer");
+          const button = kit.Button({ label: choice, size: "sm", command: `${EXPOSE}.question.answer`, params: { member: question.member, choice }, expose: `${EXPOSE}.question.choice` });
+          button.classList.add("st-question-choice");
           choices.append(button);
         }
         box.append(choices);
       }
-      const answer = elText("button", tp("questionAnswer", lang, { name: memberName(question.member) }), "st-question-answer");
-      answer.dataset.expose = `${EXPOSE}.question`;
-      bound(expose.bind(answer, `${EXPOSE}.member.show`, { member: question.member }, { failed: failed("member.show") }), "member.show");
+      const answer = kit.Button({ label: tp("questionAnswer", lang, { name: memberName(question.member) }), variant: "primary", size: "sm", command: `${EXPOSE}.member.show`, params: { member: question.member }, expose: `${EXPOSE}.question` });
+      answer.classList.add("st-question-answer");
       box.append(answer);
       return box;
     });
@@ -1081,6 +1074,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   conversationStatus.subscribe(() => showConversation());
   // The member cards show answering while the room waits for an answer of the member (docs/spec/room.md#header).
   waitedMembers = () => new Set(conversationStatus.read().waiting.map((wait) => wait.member));
+  askingMembers = () => new Set(conversationStatus.read().waiting.filter((wait) => wait.program === "blocked").map((wait) => wait.member));
   conversationStatus.subscribe(() => showStates());
   // The question of each blocked member (docs/spec/room.md#questions): the room reads the screen of its session once when its program
   // reports blocked, at the value of core.sessions that carries the state, and drops the question when the state changes.
@@ -1275,9 +1269,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   const shownBySend = (error: unknown): void => {
     if (!shownByRoom(error)) report("message.send", String((error as Error)?.message ?? error));
   };
-  bound(expose.bind(send, `${EXPOSE}.message.send`, () => ({ text: input.value, mood: mood.value }), { failed: shownBySend }), "message.send");
   bound(expose.bind(pill, `${EXPOSE}.conversation.scroll.bottom`, {}, { failed: failed("conversation.scroll.bottom") }), "conversation.scroll.bottom");
-  bound(expose.bind(stop, `${EXPOSE}.conversation.stop`, {}, { failed: failed("conversation.stop") }), "conversation.stop");
   // The mention hint (C102, docs/spec/room.md#mention-hint): while the word before the caret starts with @, the list above the composer
   // shows all and the names of the members that start with its text. A click on an item, or Enter
   // or Tab on the marked item, runs mention.insert; the arrow keys move the mark and Escape closes the list.
@@ -1357,16 +1349,16 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     "message.send",
   );
 
-  const tabTargets = (): object[] => [...tabsEl.querySelectorAll<HTMLElement>(".st-tab")];
+  const memberRows = (): object[] => [...membersBox.querySelectorAll<HTMLElement>(".ch-mrow")];
   const elements: Record<string, ElementTarget> = {
     [`${EXPOSE}.send`]: send,
     [`${EXPOSE}.stop`]: stop,
     [`${EXPOSE}.pill`]: pill,
     [`${EXPOSE}.mood`]: mood,
     [`${EXPOSE}.input`]: input,
-    [`${EXPOSE}.tab`]: tabTargets,
-    [`${EXPOSE}.group`]: header.group,
-    [`${EXPOSE}.fold`]: header.fold,
+    [`${EXPOSE}.member`]: memberRows,
+    [`${EXPOSE}.group`]: groupSelect,
+    [`${EXPOSE}.fold`]: () => [...membersBox.querySelectorAll<HTMLElement>(".set-fold")],
     [`${EXPOSE}.question`]: () => [...msgs.querySelectorAll<HTMLElement>(".st-question-answer")],
     [`${EXPOSE}.question.choice`]: () => [...msgs.querySelectorAll<HTMLElement>(".st-question-choice")],
     [`${EXPOSE}.mention`]: () => [...mentionBox.querySelectorAll<HTMLElement>(".st-mention-item")],

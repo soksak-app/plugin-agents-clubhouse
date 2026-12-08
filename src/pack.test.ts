@@ -14,9 +14,9 @@ const manifest = JSON.parse(read("plugin.json")) as {
 };
 
 describe("core range", () => {
-  // The room declares the core range that C181 set: 0.0.61 is the first core release that reads the member maker of plugin.json.
-  it("declares engines.soksak ^0.0.61", () => {
-    expect(pkg.engines).toEqual({ soksak: "^0.0.61" });
+  // The room declares the core range of the view component kit (C205): core 0.0.76 is the first release that serves @soksak/plugin-api/ui.
+  it("declares engines.soksak ^0.0.76", () => {
+    expect(pkg.engines).toEqual({ soksak: "^0.0.76" });
   });
 });
 

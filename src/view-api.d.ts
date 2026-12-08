@@ -83,3 +83,27 @@ declare module "@soksak/plugin-api/testing" {
   export function openView(name: string, options: Record<string, unknown>): Promise<any>;
   export function turn(): Promise<void>;
 }
+
+// The view component kit of core (core docs/spec/plugins.md#view-component-kit), which the import map serves to a view as
+// @soksak/plugin-api/ui. Only the components and the props that the room uses are declared.
+declare module "@soksak/plugin-api/ui" {
+  type Nodes = Node[];
+  interface Bound { command: string; params?: Record<string, unknown>; expose: string }
+  export type Tone = "ok" | "warn" | "err" | "acc" | "neutral";
+  export interface Kit {
+    Section(props: {
+      label?: string | null; description?: string | null; rows?: Nodes | null; card?: Node | null; content?: Node | null; before?: Nodes; after?: Nodes;
+      fold?: ({ folded: boolean; end?: Nodes; summary?: Node | null } & Bound) | null;
+    }): HTMLElement;
+    Caption(props: { text: string; help?: boolean }): HTMLElement;
+    Button(props: { label: string; variant?: "primary" | "secondary" | "ghost" | "danger"; size?: "md" | "sm"; icon?: string | null; iconOnly?: boolean; disabled?: boolean; title?: string | null } & Bound): HTMLButtonElement;
+    Badge(props: { text: string; tone?: Tone; icon?: string | null; title?: string | null }): HTMLElement;
+    Chip(props: { text: string; missing?: string | null; remove?: ({ label: string } & Bound) | null }): HTMLElement;
+  }
+  export function createUi(options: {
+    root: Document | ShadowRoot;
+    binder: { bind(element: Element, command: string, params: unknown, options?: unknown): unknown };
+    report: (error: unknown) => void;
+  }): Kit;
+  export const UI_STYLE: string;
+}

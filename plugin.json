@@ -290,7 +290,7 @@
       },
       {
         "name": "soksak-plugin-agents-clubhouse.members.fold",
-        "description": "Fold the member grid of the header to its first two rows, or unfold it; the fold is kept in the tab state of the room.",
+        "description": "Fold the member section beside the conversation to its head, or unfold it; the fold is kept in the tab state of the room.",
         "params": {
           "type": "object",
           "properties": { "folded": { "type": "boolean" } },
@@ -414,17 +414,17 @@
         "description": "Message input field: Enter without Shift runs message.send with its text. Disabled while the transport status is unavailable."
       },
       {
-        "name": "soksak-plugin-agents-clubhouse.tab",
-        "description": "Member card of the header: the initials, the name after a star for the leader, and the state of the member; it runs no command",
+        "name": "soksak-plugin-agents-clubhouse.member",
+        "description": "Member row of the member section beside the conversation: the dot of the state, the name and a Badge of the leader, the work, a question or a problem of the check; a press runs member.show, which shows the terminal of the member, and the row is disabled while no tab shows its session",
         "many": true
       },
       {
         "name": "soksak-plugin-agents-clubhouse.group",
-        "description": "Group select at the left of the status bar above the composer: lists the groups of the agents plugin by name and runs group.set with the chosen group"
+        "description": "Group select at the left of the head of the conversation: shows the name of the assigned group, lists the groups of the agents plugin by name and runs group.set with the chosen group"
       },
       {
         "name": "soksak-plugin-agents-clubhouse.fold",
-        "description": "Fold button below the member grid, shown while the grid has three rows or more: it runs members.fold with the toggled fold"
+        "description": "Head of the member section: it runs members.fold with the toggled fold"
       },
       {
         "name": "soksak-plugin-agents-clubhouse.question",

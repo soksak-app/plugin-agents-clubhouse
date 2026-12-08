@@ -1,26 +1,12 @@
-// The values of the member cards (C123, docs/spec/room.md#header): initials, state and count.
+// The state of a member row (C205, docs/spec/room.md#header).
 import { describe, expect, it } from "vitest";
-import { initialsOf, memberState } from "./member-card";
+import { memberRowState } from "./member-card";
 
-describe("initialsOf", () => {
-  it("takes the first character of the first two words, or the first two characters of one word, in upper case", () => {
-    expect(initialsOf("manager spec")).toBe("MS");
-    expect(initialsOf("  Code   Reviewer  Lead ")).toBe("CR");
-    expect(initialsOf("codex")).toBe("CO");
-    expect(initialsOf("기획자")).toBe("기획");
-    expect(initialsOf("x")).toBe("X");
-    expect(initialsOf("😀smile")).toBe("😀S");
-    expect(initialsOf("")).toBe("");
+describe("memberRowState", () => {
+  it("is none without an open session, wait while the program asks, work while an answer is awaited, and idle otherwise", () => {
+    expect(memberRowState(false, true, true)).toBe("none");
+    expect(memberRowState(true, true, true)).toBe("wait");
+    expect(memberRowState(true, true, false)).toBe("work");
+    expect(memberRowState(true, false, false)).toBe("idle");
   });
 });
-
-describe("memberState", () => {
-  it("is none without an open session, answering while an answer is awaited, and idle otherwise", () => {
-    expect(memberState(false, false)).toBe("none");
-    expect(memberState(false, true)).toBe("none");
-    expect(memberState(true, true)).toBe("answering");
-    expect(memberState(true, false)).toBe("idle");
-  });
-
-});
-
