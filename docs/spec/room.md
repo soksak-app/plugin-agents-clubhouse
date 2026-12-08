@@ -38,6 +38,23 @@ The arrangement of the room design v19 is written against core that main does no
 
 After the apply the room shows the member section of the room card in 탭으로 and hides it in 펼치기, where each member has its own card, as the board `Room — 펼치기` draws the room card without it (C244, A13): it runs `core.card.sidebar.show {card, side: "right", shown}` of core F2013 on the room card, the first card of the applied plan. Core main does not hold F2013 yet, so this, like the rest of the group arrangement, waits for it.
 
+### Layers
+
+레이어로 (C211) is the third arrangement of the room design v19 (board `Room — 레이어로`, Layers.dc.html, notes 1 to 3): every member terminal is a layer of core F1980 (`core.layer.*`, `docs/spec/plugins.md#layers` of the core branch `feat/layers-F1979`), created closed, and the group holds only the room card. The room arranges it in this order, each command through the exposure of the view:
+
+1. The member terminals open as the tabs of the work card, as in 탭으로 ([group arrangement](#group-arrangement)), so each is a tab of a content card of the shown space, which `core.layer.place` needs.
+2. For each member tab in the order of the group the room runs `core.layer.place {tab, shown: false}`: the tab leaves the work card, its surface, view and session stay, and its `home` is the work card. The frame is the default of core; the room sets none.
+3. The work card, now empty, leaves the group, so the group holds only the room card (note 1 `그룹에는 방 카드 하나만 남아요`).
+
+A layer stays closed until the person asks for it (note 2 `원할 때만 확인`): a press of the row of a member in the [member section](#member-section) runs `member.show {member}`, which runs `core.layer.show {tab}` for a member whose tab `core.layers` lists, and `core.layout.select {tab}` otherwise. The head of the layer is the head of core (`닫기` runs `core.layer.hide`, `끄기` `core.layer.off`, `카드로 돌려놓기` `core.layout.move {tab, card: home}`); the room draws none of it. The session of a closed layer keeps running, and the room keeps relaying to it. The member section stays on the room card in 레이어로, as the board draws it. Leaving 레이어로 for 탭으로 or 펼치기 moves each member layer back into a card with `core.layout.move {tab, card}` before the apply of that arrangement.
+
+A tab whose plugin does not declare the presentation `"layer"` is refused by core with `plugin <plugin> does not declare the presentation layer`; the room reports the refusal as `room arrangement: <reason>` and keeps that member as a tab of the work card. The status bar icons of the layers, their `대기 N` fold and the three steps of a narrow status bar (note 3) are drawn by core F1983, not by the room.
+
+Open before the Red of C211, each to be decided or measured, not assumed:
+- a group card of one card: core F1975 refuses a group whose tree is not a split (`a group of the tree holds at least two cards`), so step 3 needs either a group of one card in core or the room card outside a group in 레이어로;
+- whether `agents.session.submit` and the reply read of the room (C217) work for a closed layer, whose surface may not be mounted (room-plan C211, `screenError`);
+- whether the terminal plugin declares the presentation `"layer"`.
+
 ## Commands
 
 Every operation of the room runs a declared command, and the elements of the room are connected to these commands through the binder of the page (`expose.bind`), so a click and a command call run the same path. Each command refuses an invalid parameter with an error that names the parameter and the value.

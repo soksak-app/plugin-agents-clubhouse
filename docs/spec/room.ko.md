@@ -38,6 +38,23 @@ Summon 뒤 방은 방 card와, 모든 member terminal을 tab으로 가진 작업
 
 apply 뒤 방은 탭으로에서는 방 card의 멤버 섹션을 보이고, member마다 card가 있는 펼치기에서는 숨긴다. board `Room — 펼치기`가 방 card를 멤버 섹션 없이 그리기 때문이다(C244, A13). 방은 apply한 plan의 첫 card인 방 card에 core F2013의 `core.card.sidebar.show {card, side: "right", shown}`을 실행한다. core main에는 아직 F2013이 없으므로, 이것도 group arrangement의 나머지처럼 그것을 기다린다.
 
+### Layers
+
+레이어로(C211)는 방 디자인 v19의 세 번째 배치다(board `Room — 레이어로`, Layers.dc.html, 주석 1~3). 모든 member terminal은 core F1980의 layer(`core.layer.*`, core branch `feat/layers-F1979`의 `docs/spec/plugins.md#layers`)이며 닫힌 채로 생기고, group에는 방 card만 남는다. 방은 이 순서로 배치하며, 각 명령은 view의 노출을 거친다.
+
+1. member terminal은 탭으로처럼 작업 card의 tab으로 열린다([group arrangement](#group-arrangement)). 그래서 각각은 `core.layer.place`가 요구하는, 보이는 space의 content card의 tab이다.
+2. 방은 group 순서대로 각 member tab에 `core.layer.place {tab, shown: false}`를 실행한다. tab은 작업 card를 떠나고, surface, view, session은 그대로이며, `home`은 작업 card다. frame은 core의 기본값이고 방은 정하지 않는다.
+3. 비게 된 작업 card는 group을 떠나므로, group에는 방 card만 남는다(주석 1 `그룹에는 방 카드 하나만 남아요`).
+
+layer는 사람이 원할 때까지 닫혀 있다(주석 2 `원할 때만 확인`). [member section](#member-section)의 member 줄을 누르면 `member.show {member}`가 실행되고, 이는 `core.layers`가 tab을 나열하는 member에는 `core.layer.show {tab}`을, 아니면 `core.layout.select {tab}`을 실행한다. layer 머리줄은 core의 것이다(`닫기`는 `core.layer.hide`, `끄기`는 `core.layer.off`, `카드로 돌려놓기`는 `core.layout.move {tab, card: home}`). 방은 그중 아무것도 그리지 않는다. 닫힌 layer의 session은 계속 돌고, 방은 계속 그곳에 relay한다. 멤버 섹션은 board가 그리는 대로 레이어로에서도 방 card에 남는다. 레이어로에서 탭으로나 펼치기로 바꿀 때는 그 배치의 apply 전에 각 member layer를 `core.layout.move {tab, card}`로 card에 되돌린다.
+
+plugin이 presentation `"layer"`를 선언하지 않은 tab은 core가 `plugin <plugin> does not declare the presentation layer`로 거부한다. 방은 그 거부를 `room arrangement: <reason>`으로 보고하고 그 member를 작업 card의 tab으로 둔다. layer의 상태 막대 아이콘, `대기 N` 접기, 좁은 상태 막대의 세 단계(주석 3)는 방이 아니라 core F1983이 그린다.
+
+C211의 Red 전에 열려 있는 것. 각각 가정하지 않고 결정하거나 재야 한다.
+- card 하나의 group card: core F1975는 tree가 split이 아닌 group을 거부한다(`a group of the tree holds at least two cards`). 그래서 3단계에는 core의 card 하나 group이나, 레이어로에서 group 밖의 방 card가 필요하다.
+- 닫힌 layer, 곧 surface가 mount되지 않았을 수 있는 layer에 `agents.session.submit`과 방의 답 읽기(C217)가 되는지(room-plan C211, `screenError`).
+- terminal plugin이 presentation `"layer"`를 선언하는지.
+
 ## Command
 
 방의 모든 operation은 선언된 command를 실행하고, 방의 element는 page의 binder(`expose.bind`)로 이 command에 연결된다. 그래서 click과 command 호출은 같은 경로를 실행한다. 각 command는 잘못된 parameter를 그 parameter와 값을 밝힌 error로 거부한다.

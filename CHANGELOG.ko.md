@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C211: 레이어로의 spec. 모든 member terminal은 core F1980의 닫힌 layer가 되고 방 card만 group에 남는다. 코드는 spec의 열린 점 다음에 온다.
 - C244: group arrangement는 펼치기에서 방 card의 멤버 섹션을 숨기고 탭으로에서 보인다. core F2013의 `core.card.sidebar.show`를 쓴다.
 - C243: 보고 말풍선은 진행 막대, 곧 core F1985의 kit Progress로 끝난다. 그것이 없는 core는 Badge만 보인다.
 - C242: 탭으로는 모든 member terminal을 작업 card 하나의 tab으로 두고, 방 card는 그 옆에서 660pt가 되는 weight를 가진다(core F1974).
