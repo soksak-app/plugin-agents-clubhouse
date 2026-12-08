@@ -241,6 +241,8 @@ export function createHarvester(ports: HarvestPorts, restored: Record<string, Se
     const cursor = cursors.get(session)!;
     const tab = tabOf(session);
     if (!followed(cursor) || tab === null) return;
+    // The cursor before the read: a read that leaves it as it was writes no tab state (C247).
+    const before = JSON.stringify(cursor);
     let base = cursor.from;
     let generation = cursor.generation;
     let rescan = generation === null || base === 0;
@@ -311,7 +313,7 @@ export function createHarvester(ports: HarvestPorts, restored: Record<string, Se
     cursor.generation = generation;
     cursor.from = start === null ? base + items.length : base + start;
     trim(cursor);
-    changed();
+    if (JSON.stringify(cursor) !== before) changed();
   };
   // A line typed while the member works can wait in the queue of the CLI before it becomes an item (claude, C206).
   const readQueue = async (session: string): Promise<void> => {

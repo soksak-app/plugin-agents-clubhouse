@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C247: A read of the items of a member writes the tab state only when it changed the reading state, so the row changes of a working agent no longer serialize and send the whole state each time.
 - C246: A kept group card still named `Room` takes the name of the assigned group with `core.group.rename`; another name stays.
 - C245: A new group card of the room is named after the assigned group, cut to the 40 characters that core takes, and `Room` without one.
 - C211: 레이어로 moves each member tab into the room card before `core.layer.place`, so the layers have the room card as home and the work card closes with its last tab; a refused member moves back to the work card, or beside the room card once the work card has closed. The final apply of the room card alone is gone.

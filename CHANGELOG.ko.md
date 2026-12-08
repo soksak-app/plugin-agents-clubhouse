@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C247: member의 item 읽기는 읽기 상태를 바꾸었을 때만 tab state를 쓴다. 그래서 일하는 agent의 row 변화마다 state 전체를 직렬화해 보내지 않는다.
 - C246: 아직 `Room`인 유지되는 group card는 `core.group.rename`으로 할당된 group의 이름을 단다. 다른 이름은 남는다.
 - C245: 방의 새 group card는 할당된 group의 이름을 core가 받는 40자로 잘라 달고, 없으면 `Room`이다.
 - C211: 레이어로는 `core.layer.place` 전에 각 member tab을 방 card로 옮긴다. 그래서 layer의 home은 방 card이고 작업 card는 마지막 tab과 함께 닫힌다. 거부된 member는 작업 card로 돌아가고, 작업 card가 닫혔으면 방 card 옆에 놓인다. 방 card만 apply하던 마지막 단계는 없어졌다.

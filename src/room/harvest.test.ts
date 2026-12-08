@@ -245,3 +245,30 @@ describe("the reply of a turn (C217)", () => {
     expect(events).toEqual([{ kind: "reply", session: "s-1", text: "after" }]);
   });
 });
+
+describe("the writes of a read (C247)", () => {
+  it("calls changed after a read only when the read changed a cursor, so a row change during a turn writes no tab state", async () => {
+    const agents = mockAgents();
+    let writes = 0;
+    const harvester = createHarvester(agents.ports, {}, () => void (writes += 1));
+    harvester.sent("s-1", "turn line", 2);
+    await flush();
+    agents.state.items.push({ kind: "user", text: "turn line" });
+    agents.row({ state: "working", last: "t1" });
+    await flush();
+    expect(harvester.cursors()["s-1"].lines[0].state).toBe("taken");
+    const afterTaken = writes;
+    // The agent works: its row changes with each screen change, and no item of the turn changes a cursor.
+    agents.state.items.push({ kind: "text", text: "thinking" }, { kind: "tool" });
+    for (const last of ["t2", "t3", "t4"]) {
+      agents.row({ state: "working", last });
+      await flush();
+    }
+    expect(writes).toBe(afterTaken);
+    agents.state.items.push({ kind: "text", text: "done" }, { kind: "turn" });
+    agents.row({ state: "idle", last: "t5" });
+    await flush();
+    expect(harvester.cursors()["s-1"].lines[0].state).toBe("replied");
+    expect(writes).toBeGreaterThan(afterTaken);
+  });
+});
