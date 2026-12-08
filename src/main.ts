@@ -381,12 +381,16 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   composer.append(mood, input, send, stop);
   const stopState = createStopState(stop, () => publishView());
   let busy = false;
-  // Sets the transport state and the composer. A status subscriber receives each new value.
+  // The refusal of the last read of the agents definitions, or null after a read that the room took (C188).
+  let definitionsRefusal: string | null = null;
+  // Sets the transport state and the composer. A status subscriber receives each new value. A room that is not ready because it could
+  // not read the agents definitions states that refusal, not a room without a group (docs/spec/room.md#group).
   const setTransport = (ready: boolean): void => {
     transport.state = ready ? "ready" : "unavailable";
     transport.notIsolated = [...memberSessions.keys()].filter((id) => !isolatedMember(id));
+    const unavailable = definitionsRefusal === null ? t("transportUnavailable", lang) : tp("transportDefinitions", lang, { error: definitionsRefusal });
     transport.reason =
-      t(ready ? "transportReady" : "transportUnavailable", lang) +
+      (ready ? t("transportReady", lang) : unavailable) +
       (transport.notIsolated.length > 0 ? ` ${tp("notIsolated", lang, { members: transport.notIsolated.join(", ") })}` : "");
     header.setStatus(transport.reason);
     input.disabled = !ready;
@@ -498,6 +502,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   const refreshDefinitions = (): void => {
     Promise.all([readAgentDefinitions(agentData, (text) => report("room members", text)), agentData("groups")])
       .then(([next, stored]) => {
+        definitionsRefusal = null;
         definitions = next;
         groups = readGroups(stored);
         const before = members.map((entry) => entry.id).join("\n");
@@ -512,7 +517,12 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
         // (docs/spec/room.md#group, docs/spec/room.md#restart).
         if (members.length > 0 && members.map((entry) => entry.id).join("\n") !== before) summon();
       })
-      .catch((error: unknown) => report("agents.definitions", String((error as Error)?.message ?? error)));
+      .catch((error: unknown) => {
+        const text = String((error as Error)?.message ?? error);
+        definitionsRefusal = text;
+        setTransport(members.length > 0);
+        report("agents.definitions", text);
+      });
   };
   // The definitions are data of the agents plugin, whose changes runtime.data.on follows only with {plugin} (C115).
   bridge!.runtime.data.on(() => refreshDefinitions(), { plugin: AGENTS_PLUGIN });

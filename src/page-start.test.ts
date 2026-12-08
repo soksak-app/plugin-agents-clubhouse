@@ -114,4 +114,96 @@ describe("the start of the room page (C96)", () => {
     delete (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
     delete (globalThis.navigator as { language?: string }).language;
   });
+
+  // The room opens with the values of the agents plugin, the language of the page fixed to Korean.
+  async function openRoom(values: Record<string, unknown>) {
+    execFileSync("node", ["build.mjs"], { cwd: new URL("..", import.meta.url), stdio: "ignore" });
+    const view = await openView("soksak-plugin-agents-clubhouse", {
+      start: { surface: "tab-1", params: null, project: { id: "p-1", root: "/work" } },
+      declarations: manifest.exposes,
+      html,
+      page: "ui/clubhouse.html",
+      host: {
+        surface: "tab-1",
+        declarations: manifest.exposes,
+        settings,
+        data: manifest.data,
+        project: { id: "p-1", root: "/work" },
+        statuses: { "core.sessions": [], "core.roles": [] },
+        state: { read: () => null, write: () => {} },
+        dependencies: {
+          "@soksak/plugin-agents": {
+            plugin: "agents",
+            data: {
+              definitions: { schema: { type: "object" }, default: {} },
+              accounts: { schema: { type: "array" }, default: [] },
+              "account-folder": { schema: { type: "string" }, default: null },
+              groups: { schema: { type: "object" }, default: {} },
+            },
+            values,
+          },
+        },
+        commands: {},
+      },
+    });
+    const observer = class { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } };
+    Object.assign(globalThis, { IntersectionObserver: observer });
+    Object.defineProperty(globalThis.navigator, "language", { value: "ko-KR", configurable: true });
+    await view.load(new URL("../ui/clubhouse.js", import.meta.url));
+    for (let step = 0; step < 20; step += 1) await turn();
+    await view.settled();
+    expect(await view.request("soksak-plugin-agents-clubhouse.group.set", { group: "moai" })).toEqual({ group: "moai" });
+    for (let step = 0; step < 20; step += 1) await turn();
+    await view.settled();
+    const close = async () => {
+      await view.close();
+      delete (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+      delete (globalThis.navigator as { language?: string }).language;
+    };
+    return { view, close };
+  }
+
+  type Transport = { group: string | null; members: { id: string; leader: boolean }[]; transport: { state: string; reason: string } };
+  const MAKER = { maker: "moai", account: "claude-main", plugin: "terminal", cwd: "/work" };
+  const LAUNCH = { args: ["--plugin-dir", "/m/moai", "--add-dir", "/m/moai"], env: { MOAI_PLUGIN: "/m/moai" }, secrets: {} };
+  const ACCOUNTS = { accounts: [{ id: "claude-main", kind: "claude" }], "account-folder": "/c/plugin-data/agents/accounts" };
+
+  // C187 (docs/spec/room.md#group): the members of a maker group, whose launch holds secrets since agents A75, reach the room.
+  it("shows the members of a maker group whose launch holds secrets (C187)", async () => {
+    const { view, close } = await openRoom({
+      ...ACCOUNTS,
+      definitions: {
+        "moai-builder-harness": { ...MAKER, name: "builder-harness", role: "moai-builder-harness", launch: LAUNCH },
+        "moai-sync-auditor": { ...MAKER, name: "sync-auditor", role: "moai-sync-auditor", launch: { ...LAUNCH, secrets: { MOAI_TOKEN: { plugin: "moai", key: "token" } } } },
+      },
+      groups: { moai: { name: "moai", members: ["moai-builder-harness", "moai-sync-auditor"], leader: "moai-builder-harness" } },
+    });
+    const state = (await view.request("soksak-plugin-agents-clubhouse.state", {})) as Transport;
+    expect({ members: state.members, transport: state.transport.state }).toEqual({
+      members: [{ id: "moai-builder-harness", leader: true }, { id: "moai-sync-auditor", leader: false }],
+      transport: "ready",
+    });
+    expect({ errors: view.observed.errors, failures: view.observed.failures, tab: view.observed.tab.error }).toEqual({ errors: [], failures: [], tab: null });
+    await close();
+  });
+
+  // C188 (docs/spec/room.md#group): definitions that the room cannot read leave the room without members, and the transport status states
+  // the refusal, not a room without a group.
+  it("states the refusal of the definitions in the transport status (C188)", async () => {
+    const { view, close } = await openRoom({
+      ...ACCOUNTS,
+      definitions: { "moai-builder-harness": { ...MAKER, name: "builder-harness", role: "moai-builder-harness", launch: { args: [], env: {} } } },
+      groups: { moai: { name: "moai", members: ["moai-builder-harness"], leader: "moai-builder-harness" } },
+    });
+    const state = (await view.request("soksak-plugin-agents-clubhouse.state", {})) as Transport;
+    const refusal =
+      "agents project data definitions: definition moai-builder-harness launch must be {args, env, secrets} with args a list of text, env an object of variable name to text and secrets an object of variable name to {plugin, key} texts";
+    expect({ group: state.group, members: state.members, transport: state.transport }).toEqual({
+      group: "moai",
+      members: [],
+      transport: { state: "unavailable", reason: `에이전트 정의를 읽지 못했습니다: ${refusal}`, notIsolated: [] },
+    });
+    expect((view.window.document.querySelector("textarea") as HTMLTextAreaElement).disabled).toBe(true);
+    await close();
+  });
 });

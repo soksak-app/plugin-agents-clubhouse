@@ -54,6 +54,10 @@ const strings = {
     en: "No group with members is assigned to the room.",
     ko: "멤버가 있는 그룹이 방에 지정되지 않았습니다.",
   },
+  transportDefinitions: {
+    en: "The agents definitions could not be read: {error}",
+    ko: "에이전트 정의를 읽지 못했습니다: {error}",
+  },
   groupChoose: {
     en: "Choose a group",
     ko: "그룹 선택",

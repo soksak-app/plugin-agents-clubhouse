@@ -97,8 +97,13 @@ describe("readAgentDefinitions", () => {
   });
 
   // The agents plugin stores maker with launch on a definition that a maker group listed (agents docs/spec/definitions.md).
-  it("reads a definition with maker and launch, and refuses maker without launch and a launch of another form (A35)", async () => {
-    const launch = { args: ["--plugin-dir", "/m/plugin", "--add-dir", "/m/plugin"], env: { MOAI_PLUGIN: "/m/plugin" } };
+  // Since agents A75 the launch holds secrets, each secret variable as {plugin, key} with no value (C187).
+  it("reads a definition with maker and launch, and refuses maker without launch and a launch of another form (A35, C187)", async () => {
+    const launch = {
+      args: ["--plugin-dir", "/m/plugin", "--add-dir", "/m/plugin"],
+      env: { MOAI_PLUGIN: "/m/plugin" },
+      secrets: { MOAI_TOKEN: { plugin: "moai", key: "token" } },
+    };
     const listed = { reviewer: { ...DEFINITIONS.reviewer, maker: "moai", launch } };
     const read = await readAgentDefinitions(roomOf(listed).get, fail);
     expect(read.map((definition) => definition.launch)).toEqual([launch]);
@@ -106,9 +111,18 @@ describe("readAgentDefinitions", () => {
     for (const record of [{ ...DEFINITIONS.reviewer, maker: "moai" }, { ...DEFINITIONS.reviewer, launch }, { ...DEFINITIONS.reviewer, maker: 1, launch }]) {
       await expect(readAgentDefinitions(roomOf({ a: record }).get, fail)).rejects.toThrow(members);
     }
-    await expect(readAgentDefinitions(roomOf({ a: { ...DEFINITIONS.reviewer, maker: "moai", launch: { args: [], env: { "1X": "a" } } } }).get, fail)).rejects.toThrow(
-      "agents project data definitions: definition a launch must be {args, env} with args a list of text and env an object of variable name to text",
-    );
+    const shape =
+      "agents project data definitions: definition a launch must be {args, env, secrets} with args a list of text, env an object of variable name to text and secrets an object of variable name to {plugin, key} texts";
+    for (const other of [
+      { args: [], env: { "1X": "a" }, secrets: {} },
+      { args: [], env: {} },
+      { args: [], env: {}, secrets: { "1X": { plugin: "moai", key: "token" } } },
+      { args: [], env: {}, secrets: { TOKEN: { plugin: "moai" } } },
+      { args: [], env: {}, secrets: { TOKEN: { plugin: "moai", key: 1 } } },
+      { args: [], env: {}, secrets: [] },
+    ]) {
+      await expect(readAgentDefinitions(roomOf({ a: { ...DEFINITIONS.reviewer, maker: "moai", launch: other } }).get, fail)).rejects.toThrow(shape);
+    }
   });
 
   it("refuses accounts of another form, naming the agents project data and the key", async () => {
@@ -140,12 +154,12 @@ describe("startFolders", () => {
 
   it("lists the start folder and each folder of --add-dir in the launch arguments, once", () => {
     expect(startFolders(definition, "/work")).toEqual(["/work"]);
-    expect(startFolders({ ...definition, launch: { args: ["--add-dir", "/a", "/b", "--verbose", "--add-dir", "/m"], env: {} } }, "/tree"))
+    expect(startFolders({ ...definition, launch: { args: ["--add-dir", "/a", "/b", "--verbose", "--add-dir", "/m"], env: {}, secrets: {} } }, "/tree"))
       .toEqual(["/tree", "/a", "/b", "/m"]);
-    expect(startFolders({ ...definition, launch: { args: ["--add-dir=/a", "--add-dir", "/work"], env: {} } }, "/work")).toEqual(["/work", "/a"]);
+    expect(startFolders({ ...definition, launch: { args: ["--add-dir=/a", "--add-dir", "/work"], env: {}, secrets: {} } }, "/work")).toEqual(["/work", "/a"]);
   });
 
   it("refuses a folder of --add-dir that is not an absolute path, because its trust would name another folder", () => {
-    expect(() => startFolders({ ...definition, launch: { args: ["--add-dir", "rel"], env: {} } }, "/work")).toThrow("definition d: --add-dir rel is not an absolute path");
+    expect(() => startFolders({ ...definition, launch: { args: ["--add-dir", "rel"], env: {}, secrets: {} } }, "/work")).toThrow("definition d: --add-dir rel is not an absolute path");
   });
 });

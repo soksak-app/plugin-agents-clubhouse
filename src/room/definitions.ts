@@ -20,8 +20,9 @@ export interface AgentDefinition {
   program: Kind;
   // The configuration home of the account, {variable, folder}, with folder <account-folder>/<account id>.
   home: { variable: string; folder: string };
-  // The launch of a definition that a maker group listed: the arguments and variables of a session of the maker folder, or null.
-  launch: { args: string[]; env: Record<string, string> } | null;
+  // The launch of a definition that a maker group listed: the arguments and variables of a session of the maker folder and its secret
+  // variables, each the plugin and the setting key that holds its value (agents A75), or null.
+  launch: Launch | null;
   role: string;
   cwd: string;
 }
@@ -37,10 +38,16 @@ const ACCOUNT_MEMBERS = ["id", "kind"];
 const KINDS = Object.keys(HOME_VARIABLE);
 const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 
-// Whether a value is {args, env}: args a list of text and env an object of variable name to text.
-function isLaunch(value: unknown): value is { args: string[]; env: Record<string, string> } {
-  return isRecord(value) && sameMembers(value, ["args", "env"]) && Array.isArray(value.args) && value.args.every((arg) => typeof arg === "string")
-    && isRecord(value.env) && Object.entries(value.env).every(([name, text]) => VARIABLE.test(name) && typeof text === "string");
+// The launch that the agents plugin stores on a definition of a maker group (agents docs/spec/makers.md, A75).
+export type Launch = { args: string[]; env: Record<string, string>; secrets: Record<string, { plugin: string; key: string }> };
+
+// Whether a value is {args, env, secrets}: args a list of text, env an object of variable name to text and secrets an object of variable
+// name to {plugin, key} texts, the form that the agents plugin checks when it stores a launch (agents ui/definition-records.js).
+function isLaunch(value: unknown): value is Launch {
+  return isRecord(value) && sameMembers(value, ["args", "env", "secrets"]) && Array.isArray(value.args) && value.args.every((arg) => typeof arg === "string")
+    && isRecord(value.env) && Object.entries(value.env).every(([name, text]) => VARIABLE.test(name) && typeof text === "string")
+    && isRecord(value.secrets) && Object.entries(value.secrets).every(([name, reference]) => VARIABLE.test(name) && isRecord(reference)
+      && sameMembers(reference, ["key", "plugin"]) && typeof reference.plugin === "string" && typeof reference.key === "string");
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -85,7 +92,7 @@ export async function readAgentDefinitions(get: AgentDataGet, report: (text: str
       throw new Error(`${WHERE} definitions: definition ${id} must have the members account, cwd, name, plugin and role, and maker with launch or neither`);
     }
     if (Object.hasOwn(record, "launch") && !isLaunch(record.launch)) {
-      throw new Error(`${WHERE} definitions: definition ${id} launch must be {args, env} with args a list of text and env an object of variable name to text`);
+      throw new Error(`${WHERE} definitions: definition ${id} launch must be {args, env, secrets} with args a list of text, env an object of variable name to text and secrets an object of variable name to {plugin, key} texts`);
     }
     const account = (accounts as Record<string, unknown>[]).find((entry) => entry.id === record.account);
     // The settings window removes an account without reading the definitions, so only the definition of a removed account is refused.
@@ -102,7 +109,13 @@ export async function readAgentDefinitions(get: AgentDataGet, report: (text: str
       plugin: record.plugin as string,
       program: kind,
       home: { variable: HOME_VARIABLE[kind], folder: `${accountFolder}/${account.id as string}` },
-      launch: isLaunch(record.launch) ? { args: [...record.launch.args], env: { ...record.launch.env } } : null,
+      launch: isLaunch(record.launch)
+        ? {
+            args: [...record.launch.args],
+            env: { ...record.launch.env },
+            secrets: Object.fromEntries(Object.entries(record.launch.secrets).map(([name, { plugin, key }]) => [name, { plugin, key }])),
+          }
+        : null,
       role: record.role as string,
       cwd: record.cwd as string,
     };

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- C188: agents definition을 읽지 못한 방은 group 없는 방의 상태 대신 그 거부를 전송 상태에 적는다.
+- C187: 방은 agents plugin이 A75부터 저장하는 launch `{args, env, secrets}`를 받으므로, maker group의 definition이 방에 들어온다.
 - C186: main push는 검사만 실행한다. 사람이 `gh workflow run release.yml -R soksak-app/plugin-agents-clubhouse --ref main`으로 release를 시작한다.
 - C185: version 0.0.35가 릴리즈됐다.
 - C185: version은 0.0.35이다.
