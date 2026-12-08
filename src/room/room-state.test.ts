@@ -164,3 +164,26 @@ describe("parseRoomState", () => {
     expect(manifest.surface.unload).toEqual({ format: 4, maxBytes: 1048576 });
   });
 });
+
+describe("the record form of C252 (docs/spec/room.md#restart)", () => {
+  const { conversation: _conversation, addressed: _addressed, ...rest } = state;
+  const recorded = {
+    ...rest,
+    record: { name: "room.jsonl", length: 2, size: 240, checkpoints: [{ index: 0, offset: 0 }] },
+    delivered: { "owned-1": 2 },
+    sent: { "owned-1": 2 },
+  };
+
+  it("reads record in place of conversation and addressed, with sent and delivered as record indexes", () => {
+    expect(parseRoomState(recorded)).toMatchObject({ record: recorded.record, delivered: { "owned-1": 2 }, sent: { "owned-1": 2 } });
+  });
+
+  it("refuses record together with the earlier form and a position past the record", () => {
+    expect(() => parseRoomState({ ...recorded, conversation: state.conversation })).toThrow("room tab state: ");
+    expect(() => parseRoomState({ ...recorded, sent: { "owned-1": 3 } })).toThrow("room tab state: sent owned-1 must be an integer from 2 to 2, got 3");
+  });
+
+  it("still reads the earlier form, which the room moves into the record file at start", () => {
+    expect(parseRoomState(state)?.conversation).toEqual(state.conversation);
+  });
+});
