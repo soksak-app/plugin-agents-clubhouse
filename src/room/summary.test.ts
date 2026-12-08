@@ -1,7 +1,7 @@
 // The summary of the room head (C229, docs/spec/room.md#header): the working Badge carries the time since the conversation started, in
 // whole minutes, as the room design v19 shows `4명 작업 · 12분`; the view writes it again only at the next change of its label.
 import { describe, expect, it } from "vitest";
-import { conversationStart, minutesLabel, nextMinuteChange } from "./summary";
+import { conversationStart, minutesLabel, nextMinuteChange, stoppedLast } from "./summary";
 import type { StatusEntry } from "./conversation-status";
 
 const line = (speaker: string, text: string, at: number | null): StatusEntry => ({ speaker, text, at, elapsedMs: null, index: null, sections: [], receivedBy: [] });
@@ -53,5 +53,21 @@ describe("nextMinuteChange", () => {
     // A start after the clock of the view, such as after a change of the clock, shows 0 and waits until the start.
     expect(minutesLabel(-5000, "ko")).toBe("0분");
     expect(nextMinuteChange(-5000)).toBe(65_000);
+  });
+});
+
+// C235 (docs/spec/room.md#resume): a resume starts a conversation at its line, and only a conversation whose last end is the stop of the
+// owner can be resumed.
+describe("a resumed conversation (C235)", () => {
+  const line = (speaker: string, text: string, at: number) => ({ speaker, text, at, sections: [], receivedBy: [] }) as never;
+  it("starts at the resume line, and stoppedLast tells whether the last end of a conversation is the stop of the owner", () => {
+    const stopped = [line("owner", "go", 1), line("clubhouse", "the conversation ended: the owner stopped it", 2)];
+    expect(stoppedLast(stopped)).toBe(true);
+    const resumed = [...stopped, line("clubhouse", "the owner resumed the conversation: go on from where it stopped", 3)];
+    expect(conversationStart(resumed)).toBe(3);
+    expect(stoppedLast(resumed)).toBe(false);
+    expect(stoppedLast([...resumed, line("clubhouse", "the conversation settled", 4)])).toBe(false);
+    expect(stoppedLast([line("owner", "go", 1), line("clubhouse", "the conversation settled", 2)])).toBe(false);
+    expect(stoppedLast([])).toBe(false);
   });
 });

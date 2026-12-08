@@ -16,6 +16,10 @@ export interface OperationDeps {
   summon: () => void;
   // Shows the accepted text in the conversation and clears the input; returns the index of its entry in the conversation.
   accept: (text: string) => number;
+  // Appends a line of the room, such as the resume line, and returns the index of its entry (C235).
+  acceptRoom: (text: string) => number;
+  // Whether the last conversation of the record ended with the stop of the owner (C235, stoppedLast of summary.ts).
+  resumable: () => boolean;
   busy: (value: boolean) => void;
   // Relays the text; `stopped` tells whether the owner stopped the conversation of this relay (docs/spec/room.md#conversation), and the
   // relay calls `accepted` after each submit that core accepted. It resolves when the conversation ends.
@@ -41,6 +45,10 @@ export function shownByRoom(error: unknown): boolean {
   return typeof error === "object" && error !== null && shown.has(error);
 }
 
+// The room line of conversation.resume (C235, docs/spec/room.md#resume): it reaches the leader, which receives every line, with each line
+// that the leader has not been sent, and starts the relay again from that turn.
+export const RESUME_LINE = "the owner resumed the conversation: go on from where it stopped";
+
 export function createRoomOperations(deps: OperationDeps): Record<string, (params: any) => Promise<any>> {
   let relaying = false;
   // Whether conversation.stop ended the conversation of the current relay.
@@ -65,6 +73,18 @@ export function createRoomOperations(deps: OperationDeps): Record<string, (param
       if (relaying) stopped = true;
       return { stopped: true };
     },
+    // conversation.resume continues a conversation that the owner stopped, by the resume line (C235); a stop ends it as it ends a message.
+    [`${P}.conversation.resume`]: async () => {
+      try {
+        if (relaying) throw new Error("the room relays a message; stop it before a resume");
+        if (deps.group() === null) throw new Error("no group is assigned");
+        if (!deps.resumable()) throw new Error("the last conversation was not stopped");
+        return await relayText(RESUME_LINE, deps.acceptRoom);
+      } catch (error) {
+        deps.failed(error instanceof Error ? error.message : String(error));
+        throw error;
+      }
+    },
     // message.send reports each refusal and failure itself, so a command call that no element started shows it in the room too.
     [`${P}.message.send`]: async (params) => {
       try {
@@ -88,7 +108,7 @@ export function createRoomOperations(deps: OperationDeps): Record<string, (param
   // and the conversation goes on: the host records a command without a result 10 seconds after it was sent as an error (core
   // docs/spec/endpoint.md), so a caller reads the replies from the conversation status (C224, docs/spec/room.md#commands). A relay that
   // core accepted nothing of rejects the send; a later failure of the relay is reported through the error display.
-  async function relayText(text: string): Promise<{ entry: number }> {
+  async function relayText(text: string, accept: (text: string) => number = deps.accept): Promise<{ entry: number }> {
     if (relaying) {
       // The running relay takes the owner line: a member with a waiting line receives it in its turn, and the members that the line names,
       // the leader and each member of the relay take a turn for it (docs/spec/room.md#owner-follow-up).
@@ -110,7 +130,7 @@ export function createRoomOperations(deps: OperationDeps): Record<string, (param
       };
       void (async () => {
         try {
-          entry = deps.accept(text);
+          entry = accept(text);
           await deps.relay(text, () => stopped, answer);
           relaying = false;
           deps.busy(false);

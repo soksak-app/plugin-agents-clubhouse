@@ -39,6 +39,8 @@ const strings = {
   // The lines that the room appends to its record, drawn in the language of the page (C233); the English text is the record text.
   systemSettled: { en: "the conversation settled", ko: "대화가 마무리되었습니다" },
   systemStopped: { en: "the conversation ended: the owner stopped it", ko: "방장이 대화를 멈췄습니다" },
+  systemResumed: { en: "the owner resumed the conversation: go on from where it stopped", ko: "방장이 대화를 다시 시작했습니다" },
+  resumeBtn: { en: "Resume", ko: "다시 시작" },
   systemRelayFailed: { en: "the relay failed: {error}", ko: "전달하지 못했습니다: {error}" },
   systemNewSession: {
     en: "@{name} starts a new session: its folder {cwd} left the repository {root}, and its worktree {worktree} stays",

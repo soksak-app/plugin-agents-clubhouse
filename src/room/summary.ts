@@ -6,6 +6,9 @@ import type { StatusEntry } from "./conversation-status";
 const MINUTE_MS = 60_000;
 // The lines of the room that end a conversation: its settling, its stop and a failed relay (docs/spec/room.md#conversation).
 const ENDED = /^(the conversation settled$|the conversation ended:|the relay failed:)/;
+const STOPPED = "the conversation ended: the owner stopped it";
+// The resume line of conversation.resume (RESUME_LINE of operations.ts), which starts a conversation as an owner line does (C235).
+const RESUMED = "the owner resumed the conversation: go on from where it stopped";
 
 // The time of the first owner line after the end of the last conversation, or null while no conversation runs or when that line has no
 // time, because the room took it before it recorded times.
@@ -13,7 +16,7 @@ export function conversationStart(entries: readonly StatusEntry[]): number | nul
   let first: StatusEntry | null = null;
   for (const entry of entries) {
     if (entry.speaker === "clubhouse" && ENDED.test(entry.text)) first = null;
-    else if (entry.speaker === "owner" && first === null) first = entry;
+    else if (first === null && (entry.speaker === "owner" || (entry.speaker === "clubhouse" && entry.text === RESUMED))) first = entry;
   }
   return first?.at ?? null;
 }
@@ -28,4 +31,15 @@ export function minutesLabel(ms: number, lang: "en" | "ko"): string {
 export function nextMinuteChange(ms: number): number {
   if (ms < 0) return MINUTE_MS - ms;
   return MINUTE_MS - (ms % MINUTE_MS);
+}
+
+// Whether the last line that ends a conversation is the stop of the owner and no conversation started after it, so conversation.resume
+// can continue it (C235, docs/spec/room.md#resume).
+export function stoppedLast(entries: readonly StatusEntry[]): boolean {
+  let stopped = false;
+  for (const entry of entries) {
+    if (entry.speaker === "clubhouse" && ENDED.test(entry.text)) stopped = entry.text === STOPPED;
+    else if (entry.speaker === "owner" || (entry.speaker === "clubhouse" && entry.text === RESUMED)) stopped = false;
+  }
+  return stopped;
 }

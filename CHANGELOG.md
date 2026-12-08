@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C235: The head shows `다시 시작` after the owner stopped a conversation; it runs `conversation.resume`, which hands the stopped conversation to the leader with every line that it has not been sent.
 - C202: The room has the arrangement of its group card for 탭으로 and 펼치기 with the room card weighted to 660 points, written against core F1975 and F1974; the room calls it once core holds them.
 - C234: The member section names the count of the members in its own head, `멤버 <n>`.
 - C233: A Korean room draws its own lines in Korean: `대화가 마무리되었습니다`, `방장이 대화를 멈췄습니다`, `<이름> 기다리는 중: 답 · 프로그램 작업 중` and the notes `맡음`/`놓음`; the record keeps the English text.

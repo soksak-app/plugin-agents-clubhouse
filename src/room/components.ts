@@ -11,6 +11,7 @@ export const ROOM_CSS = `
 .ch-talk{flex:1;min-width:0;display:flex;flex-direction:column;container:room/inline-size}
 .ch-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;row-gap:6px;padding:8px 12px;border-bottom:1px solid var(--rule);flex:0 0 auto;min-width:0}
 .ch-head-end{margin-left:auto;display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.ch-head-end>[hidden]{display:none}
 .ch-group-box{position:relative;display:flex;align-items:center;flex:1 1 48px;min-width:48px;max-width:max-content;margin-left:-6px}
 .ch-group-name{font-weight:600;font-size:13px;color:var(--fg);border:1px solid transparent;border-radius:6px;padding:2px 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}
 .ch-group-box:hover .ch-group-name,.ch-group-box:focus-within .ch-group-name{border-color:var(--rule)}

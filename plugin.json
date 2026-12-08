@@ -374,6 +374,16 @@
         }
       },
       {
+        "name": "soksak-plugin-agents-clubhouse.conversation.resume",
+        "description": "Continue the conversation that the owner stopped: append the room line `the owner resumed the conversation: go on from where it stopped`, which reaches the leader with every line that it has not been sent, and relay it as a message. Answers {entry}, the entry of that line, once core accepted a submit. Refused while a message is relayed, without a group and when the last conversation did not end with a stop.",
+        "params": { "type": "object", "properties": {} },
+        "result": {
+          "type": "object",
+          "properties": { "entry": { "type": "integer" } },
+          "required": ["entry"]
+        }
+      },
+      {
         "name": "soksak-plugin-agents-clubhouse.conversation.scroll.bottom",
         "description": "Scroll the conversation view to its last entry and follow new entries again; the unseen count becomes 0. Calling it at the bottom changes nothing.",
         "params": { "type": "object", "properties": {} },
@@ -440,6 +450,10 @@
       {
         "name": "soksak-plugin-agents-clubhouse.stop",
         "description": "Stop button: runs conversation.stop, which ends the conversation and the waits of the kept tokens. Enabled only while a message is relayed or a kept token is open."
+      },
+      {
+        "name": "soksak-plugin-agents-clubhouse.resume",
+        "description": "Resume button (다시 시작): runs conversation.resume. Shown only while no message is relayed and the last conversation ended with the stop of the owner."
       },
       {
         "name": "soksak-plugin-agents-clubhouse.pill",

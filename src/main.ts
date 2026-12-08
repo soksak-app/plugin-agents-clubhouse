@@ -51,7 +51,7 @@ import { roomTitle } from "./room/title";
 import { measuredCardSize } from "./room/card-size";
 import { createRoomOperations, shownByRoom } from "./room/operations";
 import { createMessageField } from "./room/composer";
-import { conversationStart, minutesLabel, nextMinuteChange } from "./room/summary";
+import { conversationStart, minutesLabel, nextMinuteChange, stoppedLast } from "./room/summary";
 
 const EXPOSE = "soksak-plugin-agents-clubhouse";
 // The plugin whose stored definitions and accounts the room reads (agents docs/spec/definitions.md, dependencies in plugin.json).
@@ -302,7 +302,11 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   const headEnd = el("div", "ch-head-end");
   // The stop button ends the conversation of the relayed message; it is enabled only while a message is relayed.
   const stop = kit.Button({ label: t("stopBtn", lang), variant: "ghost", size: "sm", disabled: true, command: `${EXPOSE}.conversation.stop`, params: {}, expose: `${EXPOSE}.stop` });
-  headEnd.append(stop);
+  // 다시 시작 continues a conversation that the owner stopped (C235); it shows only while no relay runs and the last conversation ended
+  // with the stop of the owner.
+  const resume = kit.Button({ label: t("resumeBtn", lang), size: "sm", command: `${EXPOSE}.conversation.resume`, params: {}, expose: `${EXPOSE}.resume` });
+  resume.hidden = true;
+  headEnd.append(resume, stop);
   head.append(groupBox, summary, headEnd);
   const msgs = el("div", "st-msgs ch-lines");
   // The view follows new entries only at the bottom; in reading mode the pill counts the unseen entries (docs/spec/room.md#follow-mode).
@@ -417,6 +421,11 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     if (summaryTimer !== null) clearTimeout(summaryTimer);
     summaryTimer = null;
   });
+  // Shows 다시 시작 only while no relay runs and the last conversation ended with the stop of the owner (C235).
+  function syncResume(): void {
+    const hidden = busy || !stoppedLast(conversationStatus.read().entries);
+    if (resume.hidden !== hidden) resume.hidden = hidden;
+  }
   function showStates(): void {
     const waited = waitedMembers();
     const asking = askingMembers();
@@ -1101,6 +1110,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   askingMembers = () => new Set(conversationStatus.read().waiting.filter((wait) => wait.program === "blocked").map((wait) => wait.member));
   conversationStartAt = () => conversationStart(conversationStatus.read().entries);
   conversationStatus.subscribe(() => showStates());
+  conversationStatus.subscribe(() => syncResume());
   // The question of each blocked member (docs/spec/room.md#questions): the room reads the screen of its session once when its program
   // reports blocked, at the value of core.sessions that carries the state, and drops the question when the state changes.
   conversationStatus.subscribe((value) => {
@@ -1261,6 +1271,12 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       record.append("owner", text);
       return record.lines.length - 1;
     },
+    // The resume line is a line of the room (C235).
+    acceptRoom: (text) => {
+      record.append("clubhouse", text);
+      return record.lines.length - 1;
+    },
+    resumable: () => stoppedLast(conversationStatus.read().entries),
     busy: (value) => {
       busy = value;
       // A relay in progress keeps the tab loaded: an unload would end the page that waits for the turns.
@@ -1268,6 +1284,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       send.disabled = value || transport.state !== "ready";
       syncKeptWaits();
       stopState.update(value, keptOpen());
+      syncResume();
     },
     relay: relayMessage,
     // The relay types the owner line into each member that it starts (docs/spec/room.md#owner-follow-up).

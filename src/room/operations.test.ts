@@ -1,6 +1,6 @@
 // The commands of the room operations (C35, C140, docs/spec/room.md#commands): group.set, message.send and conversation.stop.
 import { describe, expect, it } from "vitest";
-import { createRoomOperations, shownByRoom, type OperationDeps } from "./operations";
+import { RESUME_LINE, createRoomOperations, shownByRoom, type OperationDeps } from "./operations";
 
 const P = "soksak-plugin-agents-clubhouse";
 
@@ -18,6 +18,8 @@ function room(overrides: Partial<OperationDeps> = {}) {
     changed: () => void log.push("changed"),
     summon: () => void log.push("summon"),
     accept: (text) => (log.push(`accept ${text}`), (accepted += 1) - 1),
+    acceptRoom: (text) => (log.push(`room ${text}`), (accepted += 1) - 1),
+    resumable: () => false,
     busy: (value) => void log.push(`busy ${value}`),
     relay: async (_text, _stopped, accepted) => accepted(),
     stopWaits: () => 0,
@@ -192,5 +194,41 @@ describe("conversation.stop (docs/spec/room.md#conversation)", () => {
     expect(seen[1]()).toBe(false);
     finish();
     await second;
+  });
+});
+
+// C235 (docs/spec/room.md#resume): 다시 시작 of the design (board `Room — 컴포넌트`, Button) continues a conversation that the owner
+// stopped: conversation.resume appends the room line RESUME_LINE, which reaches the leader with every line that it has not been sent, the
+// replies that came after the stop among them, and the relay runs again from that turn by the relay rules.
+describe("conversation.resume (C235)", () => {
+  it("appends the resume line and relays it, answering its entry once core accepted a submit", async () => {
+    const relayed: string[] = [];
+    const r = room({ resumable: () => true, relay: async (text, _stopped, accepted) => void (relayed.push(text), accepted()) });
+    expect(await r.commands[`${P}.conversation.resume`]({})).toEqual({ entry: 0 });
+    expect(r.log).toEqual(["busy true", `room ${RESUME_LINE}`, "busy false"]);
+    expect(relayed).toEqual([RESUME_LINE]);
+    expect(RESUME_LINE).toBe("the owner resumed the conversation: go on from where it stopped");
+  });
+
+  it("refuses a resume while a message is relayed, without a group and when the last conversation was not stopped", async () => {
+    await expect(room({ resumable: () => false }).commands[`${P}.conversation.resume`]({})).rejects.toThrow("the last conversation was not stopped");
+    await expect(room({ resumable: () => true, group: () => null }).commands[`${P}.conversation.resume`]({})).rejects.toThrow("no group is assigned");
+    let finish: () => void = () => {};
+    const r = room({ resumable: () => true, relay: (_text, _stopped, accepted) => (accepted(), new Promise<void>((resolve) => (finish = () => resolve()))) });
+    const sent = r.commands[`${P}.message.send`]({ text: "one" });
+    await expect(r.commands[`${P}.conversation.resume`]({})).rejects.toThrow("the room relays a message; stop it before a resume");
+    finish();
+    await sent;
+  });
+
+  it("can be stopped as a message is", async () => {
+    let seen: (() => boolean) | null = null;
+    let finish: () => void = () => {};
+    const r = room({ resumable: () => true, relay: (_text, stopped, accepted) => ((seen = stopped), accepted(), new Promise<void>((resolve) => (finish = () => resolve()))) });
+    const resumed = r.commands[`${P}.conversation.resume`]({});
+    expect(await r.commands[`${P}.conversation.stop`]({})).toEqual({ stopped: true });
+    expect(seen!()).toBe(true);
+    finish();
+    await resumed;
   });
 });
