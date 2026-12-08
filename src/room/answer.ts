@@ -12,6 +12,11 @@ export const ANSWER_COMMAND = "soksak-plugin-agents-clubhouse.answer";
 // agent CLI answers a turn that ends with no text by asking for a visible response (docs/spec/room.md#answer).
 export const ANSWER_NEXT = "The room has your answer and your turn ended. Nobody reads your terminal: end now with the single text . and nothing else.";
 
+// The command that closes a turn without an answer: a member with nothing to add reads the lines of its turn and ends it, so the record
+// holds no answer that only acknowledges (C198, docs/spec/room.md#answer). Its reply is the last text that the member reads in its turn.
+export const READ_COMMAND = "soksak-plugin-agents-clubhouse.read";
+export const READ_NEXT = "The room closed your turn without an answer. Nobody reads your terminal: end now with the single text . and nothing else.";
+
 // The state that an answer declares (docs/spec/room.md#settling): `continue` while an open question, a disagreement or work remains, and
 // `settled` when the member agrees and its work is done.
 export type AnswerStatus = "continue" | "settled";
@@ -37,8 +42,8 @@ export interface OpenToken {
 export interface OpenTurn {
   // The token that the line carries as `[@clubhouse] turn <token>`.
   turn: string;
-  // Resolves with the answer.
-  answer: Promise<Reply>;
+  // Resolves with the answer, or with null when the member ended the turn with read.
+  answer: Promise<Reply | null>;
   // Ends the token: a later answer of it is refused.
   close(): void;
 }
@@ -47,6 +52,9 @@ export interface AnswerChannel {
   open(session: string, member: string, count: number): OpenTurn;
   // The handler of the answer command; it throws each refusal.
   deliver(params: unknown): { turn: string };
+  // The handler of the read command, which takes only the token of an open turn: it closes the turn and raises the delivered number as an
+  // answer does, and gives no answer; it throws each refusal.
+  read(params: unknown): { turn: string; next: string };
   // The open tokens in the order in which they opened.
   tokens(): OpenToken[];
   // Whether the session has an open token.
@@ -75,7 +83,7 @@ export interface AnswerChannelOptions {
 
 interface Entry extends OpenToken {
   // The resolver of the relay that waits, or null for a restored token.
-  resolve: ((reply: Reply) => void) | null;
+  resolve: ((reply: Reply | null) => void) | null;
 }
 
 export function createAnswerChannel(options: AnswerChannelOptions): AnswerChannel {
@@ -100,18 +108,27 @@ export function createAnswerChannel(options: AnswerChannelOptions): AnswerChanne
     if (!entry) throw new Error(`turn ${turn} is not an open turn of this room`);
     return { entry, reply: { text, status: status as AnswerStatus, index } };
   };
-  const settle = (entry: Entry, reply: Reply): void => {
+  // A read gives no reply: the turn of a waiting relay resolves with null, and a restored token appends nothing.
+  // The open entry of the token of `params`; it throws the refusal of any other token.
+  const entryOf = (params: unknown): Entry => {
+    const turn = (params as { turn?: unknown } | null)?.turn;
+    if (typeof turn !== "string" || turn === "") throw new Error(`turn must be a non-empty string, got ${JSON.stringify(turn)}`);
+    const entry = open.get(turn);
+    if (!entry) throw new Error(`turn ${turn} is not an open turn of this room`);
+    return entry;
+  };
+  const settle = (entry: Entry, reply: Reply | null): void => {
     options.delivered(entry.session, entry.count);
     removed(entry.turn);
     if (entry.resolve) entry.resolve(reply);
-    else options.restoredAnswer(tokenOf(entry), reply);
+    else if (reply !== null) options.restoredAnswer(tokenOf(entry), reply);
   };
   return {
     open(session, member, count) {
       for (const entry of open.values()) if (entry.session === session) throw new Error(`session ${session} has an open turn`);
       const turn = newTurn();
-      let resolve: (reply: Reply) => void = () => {};
-      const answer = new Promise<Reply>((done) => (resolve = done));
+      let resolve: (reply: Reply | null) => void = () => {};
+      const answer = new Promise<Reply | null>((done) => (resolve = done));
       open.set(turn, { turn, session, member, count, resolve });
       options.changed();
       return { turn, answer, close: () => removed(turn) };
@@ -121,14 +138,13 @@ export function createAnswerChannel(options: AnswerChannelOptions): AnswerChanne
       settle(entry, reply);
       return { turn: entry.turn, next: ANSWER_NEXT };
     },
-    tokens: () => [...open.values()].map(tokenOf),
-    turnOf(params) {
-      const turn = (params as { turn?: unknown } | null)?.turn;
-      if (typeof turn !== "string" || turn === "") throw new Error(`turn must be a non-empty string, got ${JSON.stringify(turn)}`);
-      const entry = open.get(turn);
-      if (!entry) throw new Error(`turn ${turn} is not an open turn of this room`);
-      return tokenOf(entry);
+    read(params) {
+      const entry = entryOf(params);
+      settle(entry, null);
+      return { turn: entry.turn, next: READ_NEXT };
     },
+    tokens: () => [...open.values()].map(tokenOf),
+    turnOf: (params) => tokenOf(entryOf(params)),
     has: (session) => [...open.values()].some((entry) => entry.session === session),
     settled(session) {
       return new Promise<void>((resolve) => {

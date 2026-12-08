@@ -21,6 +21,8 @@ export interface ConversationEntry {
 // An entry of the status: the record entry and the sections of its answer (docs/spec/room.md#sections), [] for an entry without them.
 export interface StatusEntry extends ConversationEntry {
   sections: AnswerSection[];
+  // The identifiers of the members that received the entry (C198, docs/spec/room.md#conversation-view).
+  receivedBy: string[];
 }
 
 // `turn` while a turn line waits for a blocked session (docs/spec/room.md#turn-end); `protocol` from the start of the protocol turn,
@@ -95,14 +97,19 @@ export function createConversationStatus(
   delivery: () => DeliveryEntry[],
   sections: (entry: ConversationEntry) => AnswerSection[] = () => [],
   questions: () => QuestionEntry[] = () => [],
+  // The members that received each line, by line index.
+  received: () => string[][] = () => [],
 ): ConversationStatus {
   const listeners = new Set<(value: ConversationValue) => void>();
   const waits = new Set<{ member: string; session: string; step: WaitingStep }>();
   const read = (): ConversationValue => {
     const value = sessions();
     if (!Array.isArray(value)) throw new Error("core.sessions is not a list");
+    const receivers = received();
     return {
-      entries: lines.map((line) => ({ speaker: line.speaker, text: line.text, at: line.at, elapsedMs: line.elapsedMs, index: line.index, sections: sections(line) })),
+      entries: lines.map((line, index) => ({
+        speaker: line.speaker, text: line.text, at: line.at, elapsedMs: line.elapsedMs, index: line.index, sections: sections(line), receivedBy: [...(receivers[index] ?? [])],
+      })),
       waiting: [...waits].map((wait) => ({ ...wait, program: programOf(value as { session?: unknown }[], wait.session) })),
       delivery: delivery().map((entry) => ({ ...entry })),
       questions: questions().map((entry) => ({ ...entry, rows: [...entry.rows] })),

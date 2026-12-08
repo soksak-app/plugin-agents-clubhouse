@@ -134,7 +134,8 @@ function leftNote(lines: PendingLines, surface: string): string {
 }
 
 // Sends one member its turn line, the turn preface with the record lines that it has not received or the room line of an empty turn,
-// followed by the token of its turn, and resolves with its answer (docs/spec/room.md#relay-rules). The answer ends the turn and raises the
+// followed by the token of its turn, and resolves with its answer, or with null when the member ends the turn with read
+// (docs/spec/room.md#relay-rules). The answer ends the turn and raises the
 // delivered number of the session; the room reads no program state to end the turn (docs/spec/room.md#turn-end). `accepted` runs after
 // core accepted the submit, and `queued` runs with the token when the turn line enters the submit queue of the session. A refused submit and a session that leaves core.sessions reject with the member identifier and the reason,
 // and a stop of the owner rejects with TurnStopped.
@@ -145,7 +146,7 @@ async function relayToMember(
   accepted: () => void,
   stopping?: ConversationBound["stopping"],
   queued: (turn: string) => void = () => {},
-): Promise<MemberAnswer> {
+): Promise<MemberAnswer | null> {
   if (!(await lineFree(ports, member, stopping))) throw new TurnStopped();
   let turn;
   try {
@@ -198,6 +199,8 @@ async function relayToMember(
     ended.catch(() => {});
     submitWatch.catch(() => {});
     const reply = await Promise.race([turn.answer, ended, submitWatch]);
+    // A read ends the turn without an answer (C198).
+    if (reply === null) return null;
     return { id: member.id, text: reply.text, status: reply.status as AnswerStatus, elapsedMs: record.now() - submittedAt, index: reply.index };
   } catch (error) {
     if (error instanceof TurnStopped) throw error;

@@ -83,8 +83,9 @@ export function roomProtocolLine(self: string, surface: string, mcp = true, plac
     // The isolation loads no user-scope skill, so the soksak skill comes from sok itself (docs/spec/room.md#soksak-knowledge).
     "First run sok skill print once and follow it.",
     "Check web pages and local servers in a soksak browser tab (core.layout.open plugin browser, then browser.navigate {url}), another browser only without that plugin, and say which applied.",
-    "The room cannot read your terminal: say everything in your answer, a report or a claim; end each turn with the single text . and nothing else.",
-    "Never write a state word (Waiting, Settled, Ready, Done, Sent, Noted); state lives only in the answer status.",
+    // Each turn line and the reply of answer and read tell the member to end with the single text . (docs/spec/room.md#room-protocol).
+    "The room cannot read your terminal: say everything in your answer, a report or a claim.",
+    "Never write a state word (Waiting, Settled, Ready, Done, Sent, Noted); state lives in the answer status.",
     "Do not narrate plans or confirm a sent answer.",
     "Answer each addressed speaker in speaking order, one section per line starting @<name>: (@owner: the owner, @all: everyone).",
     "A mention @<name> gives that member the next turn; mention only to get an answer.",
@@ -95,9 +96,8 @@ export function roomProtocolLine(self: string, surface: string, mcp = true, plac
     // The index sentence of each answer serves members that read the record (docs/spec/room.md#index-sentence).
     "`--index` is one short sentence that states the main point of your answer, such as its conclusion or the fact it gives; it never restates the question or describes the act of answering.",
     `Run every other room command as sok soksak-plugin-agents-clubhouse.<command> --surface ${surface} --params '<json>', each alone in the foreground, never chained with ;, && or |.`,
-    "If one times out or goes to the background, report it and never call it sent.",
-    // A command that runs while the room page reloads reaches no page and fails with its error; the next page keeps the open token.
-    "If one fails, rerun it with the same token until it is accepted or refused as not open.",
+    // A command that runs while the room page reloads finds no page and fails with its error; the next page keeps the open token.
+    "Rerun a failed one with the same token until accepted or refused as not open; report one that times out or goes to background, never call it sent.",
     "Status: continue while a question, disagreement or work remains; settled when your part is done and verified.",
     "Agree on plan and contracts before coding.",
     "Split development work into independent parts for parallel subagents (Agent tool) and verify their results before reporting; edit a trivial single file directly.",
@@ -109,7 +109,10 @@ export function roomProtocolLine(self: string, surface: string, mcp = true, plac
     "Before and after changing a file, a contract or an API, report what and why. The answer stays the final result.",
     // A line addressed to a member arrives during its open turn, and the member answers it in that turn (C197, docs/spec/room.md#relay-rules).
     "Lines can arrive during your turn; answer them in your current answer.",
-    "A line starting [@clubhouse] 방장의 새 지시야. is an owner instruction: apply it and answer it next.",
+    "[@clubhouse] 방장의 새 지시야. starts an owner instruction to apply.",
+    // A member with nothing to add closes its turn with read, so the record holds no answer that only acknowledges (C198,
+    // docs/spec/room.md#answer).
+    'With nothing to add, end the turn with read {"turn":"<token>"}; never answer only to acknowledge or to say no answer is needed.',
     ...(place === null ? [] : placeRules(place)),
     // The line names no peer and no role, so it holds its bound at any number of members; the role of each member is the role of its definition
     // (docs/spec/room.md#room-protocol).

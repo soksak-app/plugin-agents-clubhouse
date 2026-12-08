@@ -2,7 +2,7 @@
 // that a member session has not received, the delivered number of each session, which never falls, and the withdrawal of an owner line
 // that no session received.
 import { describe, expect, it } from "vitest";
-import { TURN_RECORD_LIMIT, createRoomRecord, leaderRoute, settledRelay } from "./room-record";
+import { TURN_RECORD_LIMIT, createRoomRecord, leaderRoute, receivedBy, settledRelay } from "./room-record";
 
 const nameOf = (speaker: string): string => ({ owner: "owner", a: "Alpha", b: "Beta" })[speaker] ?? speaker;
 
@@ -141,6 +141,21 @@ describe("addressed views (docs/spec/room.md#addressed-views)", () => {
     expect(record.pending("s-1", "w1")?.text).toBe("[@lead] @W1 and this");
     expect(() => record.markSent("s-1", 4)).toThrow("sent s-1 must be an integer from 0 to 3, got 4");
     expect(record.addressed()["s-1"]).toEqual([0, 1, 3]);
+  });
+
+  // C198 (docs/spec/room.md#conversation-view): a line is received by each member whose session has it below its delivered position.
+  it("names, for each line, the members that received it by the delivered positions, in member order, without the speaker", () => {
+    const record = createRoomRecord([], {}, nameOf, () => {}, {}, () => 0, {}, route);
+    record.append("owner", "go");
+    record.append("lead", "@W1 do it");
+    record.append("w2", "a note");
+    for (const member of MEMBERS) record.length(member.session);
+    record.markDelivered("s-1", 2);
+    record.markDelivered("s-l", 1);
+    expect(receivedBy(record, MEMBERS)).toEqual([["lead", "w1"], ["w1"], []]);
+    record.markDelivered("s-l", 3);
+    record.markDelivered("s-2", 1);
+    expect(receivedBy(record, MEMBERS)).toEqual([["lead", "w1", "w2"], ["w1"], ["lead"]]);
   });
 
   it("keeps every line addressed to every session without a leader", () => {

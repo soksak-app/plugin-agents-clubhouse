@@ -3,7 +3,7 @@
 // while its turn is open.
 import { describe, expect, it } from "vitest";
 import manifest from "../../plugin.json";
-import { ANSWER_COMMAND, ANSWER_NEXT, createAnswerChannel, type OpenToken } from "./answer";
+import { ANSWER_COMMAND, ANSWER_NEXT, READ_COMMAND, READ_NEXT, createAnswerChannel, type OpenToken } from "./answer";
 
 const counter = () => {
   let next = 0;
@@ -68,6 +68,40 @@ describe("createAnswerChannel", () => {
     const channel = createAnswerChannel({ newTurn: counter(), delivered: () => {}, restoredAnswer: () => {}, changed: () => {} });
     channel.open("s-1", "m", 0);
     expect(() => channel.open("s-1", "m", 0)).toThrow("session s-1 has an open turn");
+  });
+
+  // C198 (docs/spec/room.md#answer): read closes a turn without an answer line and raises delivered like an answer.
+  it("read closes the open turn of the token, raises the delivered number, and resolves the turn with no answer", async () => {
+    const delivered: [string, number][] = [];
+    const closed: string[] = [];
+    const channel = createAnswerChannel({ newTurn: counter(), delivered: (session, count) => void delivered.push([session, count]), restoredAnswer: () => {}, changed: () => {}, closed: (token) => void closed.push(token.turn) });
+    const turn = channel.open("s-1", "m", 3);
+    expect(channel.read({ turn: "t-1" })).toEqual({ turn: "t-1", next: READ_NEXT });
+    await expect(turn.answer).resolves.toBeNull();
+    expect(delivered).toEqual([["s-1", 3]]);
+    expect(closed).toEqual(["t-1"]);
+    expect(channel.has("s-1")).toBe(false);
+    expect(() => channel.read({ turn: "t-1" })).toThrow("turn t-1 is not an open turn of this room");
+    expect(() => channel.deliver({ index: "i", status: "settled", turn: "t-1", text: "late" })).toThrow("turn t-1 is not an open turn of this room");
+    expect(() => channel.read({ turn: "" })).toThrow('turn must be a non-empty string, got ""');
+  });
+
+  it("read of a token kept from before a restart closes it without a restored answer", () => {
+    const restored: unknown[] = [];
+    const delivered: [string, number][] = [];
+    const channel = createAnswerChannel({ newTurn: counter(), restored: [{ turn: "k-1", session: "s-1", member: "m", count: 2 }], delivered: (session, count) => void delivered.push([session, count]), restoredAnswer: (token, reply) => void restored.push([token, reply]), changed: () => {} });
+    channel.read({ turn: "k-1" });
+    expect(restored).toEqual([]);
+    expect(delivered).toEqual([["s-1", 2]]);
+    expect(channel.tokens()).toEqual([]);
+  });
+
+  it("declares read in plugin.json with the turn token as its only parameter", () => {
+    expect(READ_COMMAND).toBe("soksak-plugin-agents-clubhouse.read");
+    const command = manifest.exposes.commands.find((entry) => entry.name === READ_COMMAND);
+    expect(command?.params).toEqual({ type: "object", properties: { turn: { type: "string" } }, required: ["turn"] });
+    expect(command?.result).toMatchObject({ required: ["turn", "next"] });
+    expect(READ_NEXT).toBe("The room closed your turn without an answer. Nobody reads your terminal: end now with the single text . and nothing else.");
   });
 
   it("names the declared command", () => {

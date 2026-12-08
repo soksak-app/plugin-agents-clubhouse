@@ -1259,6 +1259,32 @@ describe("relay rules", () => {
   });
 });
 
+// C198 (docs/spec/room.md#answer): read closes a turn without a record line, raises delivered like an answer and keeps the last status of
+// the member.
+describe("a turn that ends with read (C198)", () => {
+  it("appends no line, raises delivered to sent, and keeps the last status of the member", async () => {
+    const core = mockCore([IDLE("s-1"), IDLE("s-2")], { manual: true });
+    const record = roomRecord();
+    const relay = send(core, MEMBERS, record, "@claude go");
+    await core.submits(2);
+    core.answer("s-2", "continue", "planning");
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    core.answer("s-1", "continue", "@codex I need the port");
+    // The leader has no open turn, so the mention gives it a turn, which it ends with read.
+    await core.submits(4);
+    expect(core.submitted[3].session).toBe("s-2");
+    const turn = /turn (\S+)$/.exec(core.submitted[3].text)![1];
+    expect(core.ports.answers.read({ turn })).toMatchObject({ turn });
+    const answers = await relay;
+    expect(answers.map((answer) => answer.id)).toEqual(["writer", "reviewer"]);
+    expect(record.lines.map((line) => line.speaker)).toEqual(["owner", "writer", "reviewer", "clubhouse"]);
+    expect(record.delivered()["s-2"]).toBe(record.sent()["s-2"]);
+    expect(record.delivered()["s-2"]).toBe(record.length("s-2") - 1);
+    // The read keeps continue, the last status of the leader.
+    expect(record.lines.at(-1)).toMatchObject({ text: "the conversation waits for the owner: @Claude, @Codex continue" });
+  });
+});
+
 // C197 (docs/spec/room.md#relay-rules, docs/spec/room.md#conversation-first): a record line addressed to a member with an open turn is sent
 // into that turn at once with core.session.send (steer), after the lines that the member has not been sent, and the member answers it in the
 // answer of that turn; an owner line goes with core.session.sendnow to a session that declares sendNow (docs/spec/room.md#owner-follow-up).

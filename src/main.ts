@@ -29,7 +29,7 @@ import { relayMessage as relayToReceivers, type RelayPorts } from "./room/room-r
 import { createSubmitQueue } from "./room/submit-queue";
 import { CLAIM_COMMAND, RELEASE_COMMAND, REPORT_COMMAND, createWorkReports, type WorkReports } from "./room/work-reports";
 import { answerSections } from "./room/sections";
-import { createRoomRecord, leaderRoute, settledRelay } from "./room/room-record";
+import { createRoomRecord, leaderRoute, receivedBy, settledRelay } from "./room/room-record";
 import { agentFileText, agentNameOf, roleFileOf } from "./room/agent-file";
 import { createConversationStatus, waitLabel } from "./room/conversation-status";
 import { createRoomCheck, type RoomCheckValue } from "./room/check";
@@ -46,7 +46,7 @@ import { createLoginGate } from "./room/login";
 import { roomTitle } from "./room/title";
 import { measuredCardSize } from "./room/card-size";
 import { createRoomOperations, shownByRoom } from "./room/operations";
-import { ANSWER_COMMAND, createAnswerChannel } from "./room/answer";
+import { ANSWER_COMMAND, READ_COMMAND, createAnswerChannel } from "./room/answer";
 
 const EXPOSE = "soksak-plugin-agents-clubhouse";
 // The plugin whose stored definitions and accounts the room reads (agents docs/spec/definitions.md, dependencies in plugin.json).
@@ -87,6 +87,7 @@ const CSS = `
 .st-section-to{font-size:10.5px;font-weight:600;color:var(--fg3,#888)}
 .st-section-text{white-space:pre-wrap}
 .st-note{font-size:11px;color:var(--fg3,#888);padding:0 6px}
+.st-received{font-size:10px;color:var(--fg3,#888);opacity:.6;padding:0 4px}
 .st-system{align-self:center;font-size:11px;color:var(--fg3,#888);text-align:center;max-width:88%}
 .st-round{display:flex;align-items:center;gap:8px;font-size:10.5px;color:var(--fg3,#888)}
 .st-round::before,.st-round::after{content:"";flex:1;border-top:1px solid rgba(127,127,127,.25)}
@@ -841,10 +842,20 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       report("room conversation", String((error as Error)?.message ?? error));
       return;
     }
+    // The small mark of the members that received a line, null for a line that no member received (C198).
+    const receivedMark = (index: number): HTMLElement | null => {
+      const names = (value.entries[index]?.receivedBy ?? []).map(memberName);
+      return names.length === 0 ? null : elText("div", tp("receivedBy", lang, { members: names.join(", ") }), "st-received");
+    };
     // Each entry is a bubble, a room line or a round divider (docs/spec/room.md#conversation-view).
     const rows = conversationView(value.entries, members.map((entry) => entry.id)).map((item) => {
       if (item.kind === "divider") return elText("div", tp("round", lang, { round: String(item.round) }), "st-round");
-      if (item.kind === "system") return indexed(elText("div", item.text, "st-system"), item.index);
+      if (item.kind === "system") {
+        const line = elText("div", item.text, "st-system");
+        const received = receivedMark(item.index);
+        if (received !== null) line.append(received);
+        return indexed(line, item.index);
+      }
       // The claims and reports of an open turn show under the name of their member until the answer of the turn takes them.
       if (item.kind === "notes") {
         const row = el("div", "st-row assistant");
@@ -872,6 +883,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       }
       row.append(who, bubble);
       for (const note of item.notes) row.append(elText("div", `${note.kind} · ${note.text}`, `st-note st-note-${note.kind}`));
+      const received = receivedMark(item.index);
+      if (received !== null) row.append(received);
       return indexed(row, item.index);
     });
     // A waiting member shows the time since the room began to wait for it, which tickWaits writes at each change of its label.
@@ -993,6 +1006,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
         rows: entry.question.rows,
         choices: entry.question.choices.map((one) => one.text),
       })),
+    // The members of the group that received each line, by the delivered position of their session (docs/spec/room.md#conversation-view).
+    () => receivedBy(record, members.flatMap((entry) => (memberSessions.has(entry.id) ? [{ id: entry.id, session: memberSessions.get(entry.id)! }] : []))),
   );
   conversationStatus.subscribe(() => showConversation());
   // The member cards show answering while the room waits for an answer of the member (docs/spec/room.md#header).
@@ -1268,6 +1283,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       ...createRoomCommands({ state }),
       ...operations,
       [ANSWER_COMMAND]: async (params: unknown) => answers.deliver(params),
+      [READ_COMMAND]: async (params: unknown) => answers.read(params),
       [`${EXPOSE}.login.check`]: async () => checkLogins(),
       [`${EXPOSE}.mention.insert`]: async (params: unknown) => insertMentionName(params),
       [`${EXPOSE}.question.answer`]: async (params: unknown) => {

@@ -13,7 +13,7 @@ describe("conversation status", () => {
     expect(status?.schema).toMatchObject({
       type: "object",
       properties: {
-        entries: { type: "array", items: { required: ["speaker", "text", "at", "elapsedMs", "index", "sections"] } },
+        entries: { type: "array", items: { required: ["speaker", "text", "at", "elapsedMs", "index", "sections", "receivedBy"], properties: { receivedBy: { type: "array", items: { type: "string" } } } } },
         waiting: { type: "array", items: { required: ["member", "session", "step", "program"], properties: { step: { enum: ["protocol", "turn", "answer"] } } } },
         delivery: { type: "array", items: { required: ["member", "name", "role", "session", "sent", "delivered", "length", "unreceived"] } },
         questions: { type: "array", items: { required: ["member", "session", "rows", "choices"] } },
@@ -31,18 +31,25 @@ describe("conversation status", () => {
     expect(status.read()).toEqual({ entries: [], waiting: [], delivery: [], questions: [] });
     record.append("owner", "hello");
     record.append("reviewer", "hi");
-    expect(status.read()).toEqual({ entries: [{ speaker: "owner", text: "hello", at: 1000, elapsedMs: null, index: null, sections: [] }, { speaker: "reviewer", text: "hi", at: 1000, elapsedMs: null, index: null, sections: [] }], waiting: [], delivery: [], questions: [] });
+    expect(status.read()).toEqual({ entries: [{ speaker: "owner", text: "hello", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }, { speaker: "reviewer", text: "hi", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }], waiting: [], delivery: [], questions: [] });
     record.append("owner", "again");
     record.withdrawLast(2);
     expect(values).toEqual([
-      { entries: [{ speaker: "owner", text: "hello", at: 1000, elapsedMs: null, index: null, sections: [] }], waiting: [], delivery: [], questions: [] },
-      { entries: [{ speaker: "owner", text: "hello", at: 1000, elapsedMs: null, index: null, sections: [] }, { speaker: "reviewer", text: "hi", at: 1000, elapsedMs: null, index: null, sections: [] }], waiting: [], delivery: [], questions: [] },
-      { entries: [{ speaker: "owner", text: "hello", at: 1000, elapsedMs: null, index: null, sections: [] }, { speaker: "reviewer", text: "hi", at: 1000, elapsedMs: null, index: null, sections: [] }, { speaker: "owner", text: "again", at: 1000, elapsedMs: null, index: null, sections: [] }], waiting: [], delivery: [], questions: [] },
-      { entries: [{ speaker: "owner", text: "hello", at: 1000, elapsedMs: null, index: null, sections: [] }, { speaker: "reviewer", text: "hi", at: 1000, elapsedMs: null, index: null, sections: [] }], waiting: [], delivery: [], questions: [] },
+      { entries: [{ speaker: "owner", text: "hello", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }], waiting: [], delivery: [], questions: [] },
+      { entries: [{ speaker: "owner", text: "hello", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }, { speaker: "reviewer", text: "hi", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }], waiting: [], delivery: [], questions: [] },
+      { entries: [{ speaker: "owner", text: "hello", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }, { speaker: "reviewer", text: "hi", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }, { speaker: "owner", text: "again", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }], waiting: [], delivery: [], questions: [] },
+      { entries: [{ speaker: "owner", text: "hello", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }, { speaker: "reviewer", text: "hi", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }], waiting: [], delivery: [], questions: [] },
     ]);
     stop();
     record.append("owner", "after");
     expect(values).toHaveLength(4);
+  });
+
+  // C198 (docs/spec/room.md#conversation-status): each entry names the members that received it.
+  it("carries the members that received each entry", () => {
+    const lines = [{ speaker: "owner", text: "hello", at: null, elapsedMs: null, index: null }, { speaker: "a", text: "hi", at: null, elapsedMs: null, index: null }];
+    const status = createConversationStatus(lines, () => [], () => [], () => [], () => [], () => [["a", "b"], ["b"]]);
+    expect(status.read().entries.map((entry) => entry.receivedBy)).toEqual([["a", "b"], ["b"]]);
   });
 
   it("carries the delivery entries of the members (docs/spec/room.md#conversation-status)", () => {

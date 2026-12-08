@@ -90,6 +90,10 @@ const strings = {
     en: "round {round}",
     ko: "{round}번째 round",
   },
+  receivedBy: {
+    en: "received by {members}",
+    ko: "{members} 받음",
+  },
   notIsolated: {
     en: "Not isolated from personal settings: {members}.",
     ko: "개인 설정에서 격리되지 않음: {members}.",

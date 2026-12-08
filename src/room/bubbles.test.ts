@@ -12,6 +12,7 @@ const entry = (speaker: string, text: string, elapsedMs: number | null = null, s
   elapsedMs,
   index: null,
   sections,
+  receivedBy: [],
 });
 
 describe("conversationView", () => {
