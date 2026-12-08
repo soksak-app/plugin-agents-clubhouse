@@ -132,7 +132,8 @@ export function createRoomComponents(doc: Document, kit: Kit, bindRow: (row: HTM
       body.append(block);
     }
     const line = part("div", "ch-meta");
-    for (const text of meta) line.append(part("span", "", text));
+    // The texts are one span joined with a dot, `14:09 · 이전 보고 14:05` as the design writes it (C204).
+    if (meta.length > 0) line.append(part("span", "", meta.join(" · ")));
     // The first Chip names the mark, `읽음 · <name>`, and each further Chip one more member.
     for (const [index, member] of received.entries()) line.append(kit.Chip({ text: index === 0 ? `${receivedLabel} · ${member}` : member }));
     box.append(who, body);

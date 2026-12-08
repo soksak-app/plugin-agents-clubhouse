@@ -39,6 +39,15 @@ describe("Bubble", () => {
     expect(bubble.querySelector(".ch-meta")!.textContent).toContain("14:02");
   });
 
+  // C204: the texts of the meta line are joined with a dot, as the report bubble of the design shows `14:09 · 이전 보고 14:05`.
+  it("joins the texts of the meta line with a dot before the received Chips", () => {
+    const bubble = components().Bubble({
+      side: "member", name: "manager-design", role: "진행 보고", parts: ["@방장 행동 순서 확정"], mentions: ["방장"],
+      meta: ["14:09", "이전 보고 14:05"], received: [], receivedLabel: "읽음",
+    });
+    expect(bubble.querySelector(".ch-meta")!.textContent).toBe("14:09 · 이전 보고 14:05");
+  });
+
   it("draws the owner bubble on the right and leaves out an empty meta line", () => {
     const bubble = components().Bubble({ side: "owner", name: "방장", parts: ["시작"], mentions: [], meta: [], received: [], receivedLabel: "읽음" });
     expect(bubble.classList.contains("me")).toBe(true);
