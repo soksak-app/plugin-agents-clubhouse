@@ -115,6 +115,12 @@ describe("message.send declaration (C159, docs/spec/room.md#mood)", () => {
     const others = manifest.exposes!.commands!.filter((one) => one !== send && JSON.stringify(one).includes('"mood":{"type":"string","enum"'));
     expect(others.map((one) => one.name)).toEqual([]);
   });
+
+  // C228: the composer has no mood choice; the mood is the setting mood of the room, so no element mood is declared.
+  it("declares no mood element of the composer", () => {
+    const names = (manifest.exposes as unknown as { element: { name: string }[] }).element.map((one) => one.name);
+    expect(names).not.toContain("soksak-plugin-agents-clubhouse.mood");
+  });
 });
 
 describe("ACP removal", () => {

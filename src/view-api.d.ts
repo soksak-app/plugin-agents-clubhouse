@@ -24,7 +24,8 @@ declare module "@soksak/plugin-api/view" {
     };
     runtime: {
       native: { on(name: string, listener: (event: any) => void): Promise<() => void> };
-      settings: { read(): Promise<unknown> };
+      // The settings of the plugin; on delivers each change of their values (core docs/spec/native-surfaces.md#view-surfaces).
+      settings: { read(): Promise<unknown>; on(listener: (values: unknown) => void): Promise<() => void> };
       // A status of the workbench or of another plugin named in dependencies (core docs/spec/plugins.md#dependencies, F1074); the stop function ends the watch.
       status: { watch(name: string, listener: (value: unknown) => void, options?: { surface: string }): Promise<() => void> };
       // A program that plugin.json declares in programs (core docs/spec/native-surfaces.md#program-runs).

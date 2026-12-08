@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C228: The mood is the setting `기분` (`mood`) of the room on the settings page, applied to each message; the composer has no mood choice and the element `mood` is removed. `message.send {mood}` still sets the mood of one message.
 - C227: The conversation draws no round dividers; the bubbles follow each other as in the room design v19.
 - C204: A bubble starts with the `@name` mentions of its addressees and its sender stands outside it; the reports of one turn of a member are one bubble `<name> · 진행 보고` with the last report and a Badge `<done>/<total>`; `report` takes `done` and `total`, recorded as `(report <done>/<total>) <text>`. The progress bar waits for core F1985.
 - C205: The room view is drawn from the component kit of core (`@soksak/plugin-api/ui`, core 0.0.76 and later): a head with the group select, summary Badges and the stop button, Bubbles with the time and the received Chips, and a member section of rows whose press shows the terminal of the member; the member card grid and its element `tab` are replaced by the rows and the element `member`.

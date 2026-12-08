@@ -104,16 +104,8 @@ describe("the start of the room page (C96)", () => {
     for (let step = 0; step < 20; step += 1) await turn();
     await view.settled();
     expect(view.observed.tab.error).toBe('room relay: text must be a non-empty string, got ""');
-    // A refusal of the registry before message.send runs shows through the error display too (C159): a mood that the declaration does not
-    // list is refused by the schema of message.send.
-    const mood = document.querySelector(".ch-mood") as HTMLSelectElement;
-    mood.append(new view.window.Option("x", "sleepy"));
-    mood.value = "sleepy";
-    (document.querySelector("textarea") as HTMLTextAreaElement).value = "hi";
-    (document.querySelector(".ch-composer .set-btn") as HTMLButtonElement).click();
-    for (let step = 0; step < 20; step += 1) await turn();
-    await view.settled();
-    expect(view.observed.tab.error).toBe("message.send: invalid params for soksak-plugin-agents-clubhouse.message.send");
+    // C228: the composer holds the input and the send button only; the mood is the setting mood of the room.
+    expect(document.querySelector(".ch-composer select")).toBeNull();
     await view.close();
     delete (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
     delete (globalThis.navigator as { language?: string }).language;

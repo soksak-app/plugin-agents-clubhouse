@@ -30,6 +30,9 @@ export interface OperationDeps {
   stopWaits: () => number;
   // Shows a refusal or a failed relay of message.send through the error display of the window (docs/spec/room.md#commands).
   failed: (reason: string) => void;
+  // The setting mood of the room as message.send takes it, an empty text for none (C228, docs/spec/room.md#mood), for a send without a mood
+  // in its params.
+  mood: () => unknown;
 }
 
 // The errors that message.send showed through the error display before it rejected with them (C159): a binding of the send button
@@ -89,7 +92,9 @@ export function createRoomOperations(deps: OperationDeps): Record<string, (param
     const raw = params?.text;
     const text = typeof raw === "string" ? raw.trim() : "";
     if (text === "") throw new Error(`text must be a non-empty string, got ${JSON.stringify(raw)}`);
-    return relayText(moodText(params?.mood, text));
+    // A mood of the params wins over the setting, so a caller can send one message with its own mood or none.
+    const mood = params !== null && typeof params === "object" && Object.hasOwn(params, "mood") ? params.mood : deps.mood();
+    return relayText(moodText(mood, text));
   }
   // message.send answers with the entry of the owner line once core accepted a submit of the relay, or when the relay ends without one,
   // and the conversation goes on: the host records a command without a result 10 seconds after it was sent as an error (core

@@ -9,7 +9,6 @@ import { createUi } from "@soksak/plugin-api/ui";
 import { createViewBridge, type ViewBridge } from "@soksak/plugin-api/view";
 import manifest from "../plugin.json";
 import { t, tp } from "./i18n";
-import { MOODS } from "./room/mood";
 import { createRoomCommands, type RoomState } from "./room/commands";
 import type { ElementTarget, RoomHandlers } from "./room/exposure";
 import { startRoomPage, type RoomContext } from "./room/page";
@@ -133,6 +132,13 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     throw new Error(`settings.acceptAll must be ask or accept, got ${JSON.stringify(settings.acceptAll)}`);
   }
   const acceptAll = settings.acceptAll === "accept";
+  // The setting mood of the room (C228, docs/spec/room.md#mood): the value at the start and each change that runtime.settings.on delivers.
+  let roomMood: unknown = settings.mood;
+  bridge!.runtime.settings
+    .on((values) => {
+      roomMood = (values as Record<string, unknown>).mood;
+    })
+    .catch((error: unknown) => report("room settings", String((error as Error)?.message ?? error)));
   // The state of this room tab, which core keeps per tab across a restart (docs/spec/room.md#restart).
   const saved = parseRoomState(await bridge!.calls.request("tab.state.read", null));
   // default: a room tab without a state shows its member grid unfolded (docs/spec/room.md#restart).
@@ -265,10 +271,10 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
 
   // The view draws with the component kit of core (@soksak/plugin-api/ui) and the two components of the room, Bubble and MemberRow
   // (C205, src/room/components.ts). Each press of a kit component runs its declared command through the exposure binder of the page;
-  // message.send takes the text of the input and the mood at the press. A refused binding or a failed run is shown through the error
+  // message.send takes the text of the input at the press, and the room adds the mood of its settings (C228). A refused binding or a failed run is shown through the error
   // display, except a refusal that message.send already showed (C159).
   const SEND = `${EXPOSE}.message.send`;
-  const sendParams = () => ({ text: input.value, mood: mood.value });
+  const sendParams = () => ({ text: input.value });
   const kit = createUi({
     root: document,
     binder: {
@@ -343,16 +349,9 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   input.className = "set-input set-input--multi";
   input.disabled = true;
   input.title = transport.reason;
-  // The mood choice of the composer: an optional emoji that the room puts before the text of the next message (C150,
-  // docs/spec/room.md#mood). The send resets it to no mood.
-  const mood = document.createElement("select");
-  mood.className = "ch-mood";
-  mood.title = t("moodTitle", lang);
-  mood.disabled = true;
-  mood.append(new Option(t("moodNone", lang), ""), ...MOODS.map((one) => new Option(one.emoji, one.id)));
   const send = kit.Button({ label: t("sendBtn", lang), variant: "primary", disabled: true, command: SEND, params: {}, expose: `${EXPOSE}.send` });
   send.title = transport.reason;
-  composer.append(mood, input, send);
+  composer.append(input, send);
   const stopState = createStopState(stop, () => publishView());
   let busy = false;
   // The refusal of the last read of the agents definitions, or null after a read that the room took (C188).
@@ -370,7 +369,6 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     statusLine.title = transport.reason;
     statusLine.hidden = ready && transport.notIsolated.length === 0;
     input.disabled = !ready;
-    mood.disabled = !ready;
     input.title = transport.reason;
     send.disabled = !ready || busy;
     send.title = transport.reason;
@@ -1262,7 +1260,6 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     summon,
     accept: (text) => {
       input.value = "";
-      mood.value = "";
       record.append("owner", text);
       return record.lines.length - 1;
     },
@@ -1288,6 +1285,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       return kept.length;
     },
     failed: (reason) => report("room relay", reason),
+    // The setting mood of the room, which the page follows, so a change on the settings page applies to the next message (C228).
+    mood: () => (roomMood === "none" ? "" : roomMood),
   });
   // message.send shows each of its refusals and failures through the error display before it rejects, so a binding shows only a rejection
   // that message.send did not show, such as a refusal of the registry before message.send ran (C159).
@@ -1366,7 +1365,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     if (sendKey(event)) event.preventDefault();
   });
   bound(
-    expose.bind(input, `${EXPOSE}.message.send`, () => ({ text: input.value, mood: mood.value }), {
+    expose.bind(input, `${EXPOSE}.message.send`, () => ({ text: input.value }), {
       event: "keydown",
       when: (event: Event) => sendKey(event as KeyboardEvent),
       failed: shownBySend,
@@ -1379,7 +1378,6 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     [`${EXPOSE}.send`]: send,
     [`${EXPOSE}.stop`]: stop,
     [`${EXPOSE}.pill`]: pill,
-    [`${EXPOSE}.mood`]: mood,
     [`${EXPOSE}.input`]: input,
     [`${EXPOSE}.member`]: memberRows,
     [`${EXPOSE}.group`]: groupSelect,

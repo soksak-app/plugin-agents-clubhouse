@@ -28,6 +28,7 @@ function room(overrides: Partial<OperationDeps> = {}) {
     stopWaits: () => 0,
     followUp: () => void log.push("follow-up"),
     failed: (reason) => void log.push(`failed ${reason}`),
+    mood: () => "",
     ...overrides,
   };
   return { log, group: () => group, folded: () => folded, commands: createRoomOperations(deps) };
@@ -109,6 +110,15 @@ describe("message.send", () => {
     expect(r.log).toEqual(["busy true", "accept \u{1F61F} hello", "busy false"]);
     expect(await r.commands[`${P}.message.send`]({ text: "hi", mood: "" })).toEqual({ entry: 1 });
     await expect(r.commands[`${P}.message.send`]({ text: "hi", mood: "sleepy" })).rejects.toThrow('mood must be one of glad, fine, worried, upset, thankful, excited or empty, got "sleepy"');
+  });
+
+  // C228: the mood is a setting of the room, read at each send; a mood of the params wins over it, and an empty one sends the text alone.
+  it("puts the emoji of the mood of the room settings before the text when message.send names no mood (C228)", async () => {
+    const r = room({ mood: () => "glad" });
+    expect(await r.commands[`${P}.message.send`]({ text: "hi" })).toEqual({ entry: 0 });
+    expect(await r.commands[`${P}.message.send`]({ text: "plain", mood: "" })).toEqual({ entry: 1 });
+    expect(await r.commands[`${P}.message.send`]({ text: "worry", mood: "worried" })).toEqual({ entry: 2 });
+    expect(r.log.filter((line) => line.startsWith("accept"))).toEqual(["accept \u{1F60A} hi", "accept plain", "accept \u{1F61F} worry"]);
   });
 
   it("relays a message while no member session is open, because each member opens its session at its first turn (C142)", async () => {

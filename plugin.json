@@ -39,6 +39,17 @@
               "warnIf": "accept",
               "warn": "모든 member가 확인 없이 명령을 실행한다.",
               "values": [{ "value": "ask", "label": "묻기" }, { "value": "accept", "label": "모두 수락" }]
+            },
+            {
+              "component": "Select",
+              "label": "기분",
+              "description": "방이 owner의 각 메시지 앞에 붙이는 기분 emoji. 없음이면 text만 보낸다. message.send가 mood를 받으면 그 값을 쓴다.",
+              "key": "mood",
+              "default": "none",
+              "values": [
+                { "value": "none", "label": "없음" }, { "value": "glad", "label": "😊 기쁨" }, { "value": "fine", "label": "🙂 괜찮음" }, { "value": "worried", "label": "😟 걱정" },
+                { "value": "upset", "label": "😠 화남" }, { "value": "thankful", "label": "🙏 고마움" }, { "value": "excited", "label": "🤩 신남" }
+              ]
             }
           ]
         }
@@ -304,7 +315,7 @@
       },
       {
         "name": "soksak-plugin-agents-clubhouse.message.send",
-        "description": "Relay a message to the members that it mentions and to the leader of the group at the same time, or to the leader alone without a mention, put the emoji of an optional mood before the text, and let the members that replies mention take further turns until no member has a waiting line or the conversation is stopped. Answer with the entry of the owner line in the status soksak-plugin-agents-clubhouse.conversation once core accepted a submit of the relay, or when the relay ends without one, while the conversation goes on; read the replies, the waits and the end of the conversation from that status. A send during a relay adds the owner line to it and answers at once.",
+        "description": "Relay a message to the members that it mentions and to the leader of the group at the same time, or to the leader alone without a mention, put the emoji of the mood before the text (the param mood, else the setting mood of the room; an empty mood sends the text alone), and let the members that replies mention take further turns until no member has a waiting line or the conversation is stopped. Answer with the entry of the owner line in the status soksak-plugin-agents-clubhouse.conversation once core accepted a submit of the relay, or when the relay ends without one, while the conversation goes on; read the replies, the waits and the end of the conversation from that status. A send during a relay adds the owner line to it and answers at once.",
         "params": {
           "type": "object",
           "properties": {
@@ -410,10 +421,6 @@
       {
         "name": "soksak-plugin-agents-clubhouse.pill",
         "description": "New-entry pill: shown in reading mode while entries below the viewport are unseen, with their number; a click runs conversation.scroll.bottom."
-      },
-      {
-        "name": "soksak-plugin-agents-clubhouse.mood",
-        "description": "Mood choice left of the message input: no mood or one emoji (glad, fine, worried, upset, thankful, excited); message.send carries its value and puts the emoji before the text, and the send resets it to no mood. Disabled while the transport status is unavailable."
       },
       {
         "name": "soksak-plugin-agents-clubhouse.input",

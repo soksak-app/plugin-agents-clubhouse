@@ -19,7 +19,6 @@ export const ROOM_CSS = `
 .ch-status[hidden]{display:none}
 .ch-composer{border-top:1px solid var(--rule);padding:8px 10px;display:flex;gap:6px;align-items:flex-end;flex:0 0 auto;position:relative}
 .ch-composer textarea{flex:1;min-width:0;resize:none;max-height:120px}
-.ch-mood{appearance:none;font:inherit;font-size:12px;color:var(--fg2);background:transparent;border:1px solid var(--rule);border-radius:6px;padding:0 6px;height:28px;flex:0 0 auto}
 .ch-members{width:196px;flex:0 0 auto;border-left:1px solid var(--rule);padding:8px;box-sizing:border-box;background:var(--bg);overflow-y:auto;min-height:0}
 .ch-members .set-box{display:flex;flex-direction:column;gap:2px;padding:2px}
 .ch-bub{max-width:80%;display:flex;flex-direction:column;align-self:flex-start;min-width:0}

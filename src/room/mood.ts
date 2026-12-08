@@ -1,5 +1,5 @@
-// The mood of a message of the owner (C150, docs/spec/room.md#mood): an optional choice of the composer whose emoji the room puts
-// before the text, so each member reads the feeling of the owner with the message.
+// The mood of a message of the owner (C150, C228, docs/spec/room.md#mood): the setting mood of the room or the param of message.send, whose
+// emoji the room puts before the text, so each member reads the feeling of the owner with the message.
 export const MOODS = [
   { id: "glad", emoji: "\u{1F60A}" },
   { id: "fine", emoji: "\u{1F642}" },

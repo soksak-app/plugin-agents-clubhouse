@@ -16,7 +16,7 @@ describe("plugin.json settings", () => {
   });
 });
 
-// The texts, the order and the controls of the design settings-36 11.html (C178): the plugin row, the group 설정 and its three settings.
+// The texts, the order and the controls of the design settings-36 11.html (C178): the plugin row, the group 설정 and its settings.
 const page = JSON.parse(readFileSync(join(process.cwd(), "plugin.json"), "utf8")) as {
   description: string;
   settings: { sections: { label: string; description?: string; items: Record<string, unknown>[] }[] }[];
@@ -39,6 +39,15 @@ describe("plugin.json settings of the design", () => {
         description: "accept면 각 member가 요청을 묻지 않고 수락하는 flag로 시작한다 (Claude Code --dangerously-skip-permissions, Codex --yolo).",
         warnIf: "accept", warn: "모든 member가 확인 없이 명령을 실행한다.",
         values: [{ value: "ask", label: "묻기" }, { value: "accept", label: "모두 수락" }],
+      },
+      // C228: the mood of the owner is a setting of the room, as the room design v19 keeps such choices in the room settings only.
+      {
+        component: "Select", label: "기분", key: "mood", default: "none",
+        description: "방이 owner의 각 메시지 앞에 붙이는 기분 emoji. 없음이면 text만 보낸다. message.send가 mood를 받으면 그 값을 쓴다.",
+        values: [
+          { value: "none", label: "없음" }, { value: "glad", label: "😊 기쁨" }, { value: "fine", label: "🙂 괜찮음" }, { value: "worried", label: "😟 걱정" },
+          { value: "upset", label: "😠 화남" }, { value: "thankful", label: "🙏 고마움" }, { value: "excited", label: "🤩 신남" },
+        ],
       },
     ]);
   });
