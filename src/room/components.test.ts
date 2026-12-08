@@ -177,3 +177,37 @@ describe("Bubble meta nodes (C241)", () => {
     expect(bubble.querySelector(".ch-meta")!.lastElementChild).toBe(badge);
   });
 });
+
+// C243 (C6 of the gap table): the report bubble of the board `Room — 탭으로` (Main.dc.html) draws a bar of its progress inside its body,
+// `.bub .bar` under the text, with the kit part Progress of core F1985 (decision D8: progress through a kit component). A kit without
+// Progress, a core before F1985, draws no bar.
+describe("Bubble progress (C243)", () => {
+  const withProgress = () => {
+    const kit = createUi({ root: document, binder, report: (error) => { throw error; } });
+    const Progress = ({ value, max = 1, label }: { value: number | null; max?: number; label: string }) => {
+      const el = document.createElement("progress");
+      el.className = "set-progress";
+      el.setAttribute("max", String(max));
+      if (value !== null) el.setAttribute("value", String(value));
+      el.setAttribute("aria-label", label);
+      return el;
+    };
+    // The kit is frozen, so the double is a copy of its parts with Progress added.
+    const extended = { ...kit, Progress };
+    return createRoomComponents(document, extended, () => {});
+  };
+  const props = {
+    side: "member" as const, name: "manager-design", role: "진행 보고", parts: ["@방장 행동 순서 확정"], mentions: ["방장"],
+    meta: ["14:09"], received: [], receivedLabel: "읽음", progress: { done: 2, total: 4, label: "진행 2/4" },
+  };
+  it("draws the kit Progress of done of total as the last part of the body", () => {
+    const bar = withProgress().Bubble(props).querySelector(".ch-body > progress.set-progress")!;
+    expect(bar).not.toBeNull();
+    expect([bar.getAttribute("value"), bar.getAttribute("max"), bar.getAttribute("aria-label")]).toEqual(["2", "4", "진행 2/4"]);
+    expect(bar.parentElement!.lastElementChild).toBe(bar);
+  });
+  it("draws no bar with a kit without Progress and for a report without a total", () => {
+    expect(components().Bubble(props).querySelector("progress")).toBeNull();
+    expect(withProgress().Bubble({ ...props, progress: null }).querySelector("progress")).toBeNull();
+  });
+});

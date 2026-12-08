@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C243: 보고 말풍선은 진행 막대, 곧 core F1985의 kit Progress로 끝난다. 그것이 없는 core는 Badge만 보인다.
 - C242: 탭으로는 모든 member terminal을 작업 card 하나의 tab으로 두고, 방 card는 그 옆에서 660pt가 되는 weight를 가진다(core F1974).
 - C241: member는 `@owner?:`로 시작하는 section으로 owner에게 묻는다. protocol의 decision line이 이제 그렇게 알린다. 말풍선은 owner의 다음 줄까지 warn Badge `답 기다림`을 보인다.
 - C240: 방 설정 `진행 보고 보이기`(`reports`, 기본 켬)를 끄면 대화의 보고 말풍선을 숨긴다. 멤버 섹션은 그 진행을 그대로 보인다.

@@ -80,7 +80,12 @@ export interface BubbleProps {
   receivedLabel: string;
   // Small lines under the bubble, such as a claim.
   notes?: string[];
+  // The progress of a report, drawn as the kit Progress at the end of the body (C243); null or left out draws no bar.
+  progress?: { done: number; total: number; label: string } | null;
 }
+
+// The kit part Progress of core F1985 (decision D8), which the pinned plugin API before it does not declare: a core without it draws no bar.
+type ProgressPart = (options: { value: number | null; max?: number; label: string }) => HTMLElement;
 
 export interface MemberRowProps {
   id: string;
@@ -135,7 +140,7 @@ export function createRoomComponents(doc: Document, kit: Kit, bindRow: (row: HTM
   };
 
   /** Bubble: the sender outside, the body inside, and the meta line of the time and the received Chips under it. */
-  function Bubble({ side, name, role = null, extras = [], parts, mentions, meta, metaExtras = [], received, receivedLabel, notes = [] }: BubbleProps): HTMLElement {
+  function Bubble({ side, name, role = null, extras = [], parts, mentions, meta, metaExtras = [], received, receivedLabel, notes = [], progress = null }: BubbleProps): HTMLElement {
     const box = part("div", side === "owner" ? "ch-bub me" : "ch-bub");
     const who = part("div", "ch-who");
     who.append(part("b", "", name));
@@ -146,6 +151,11 @@ export function createRoomComponents(doc: Document, kit: Kit, bindRow: (row: HTM
       const block = part("div", "ch-part");
       block.append(...mentionNodes(doc, text, mentions));
       body.append(block);
+    }
+    // The bar of the report under its text, `.bub .bar` of the board `Room — 탭으로` (C243).
+    const Progress = (kit as Kit & { Progress?: ProgressPart }).Progress;
+    if (progress !== null && progress.total > 0 && typeof Progress === "function") {
+      body.append(Progress({ value: Math.min(progress.done, progress.total), max: progress.total, label: progress.label }));
     }
     const line = part("div", "ch-meta");
     // The texts are one span joined with a dot, `14:09 · 이전 보고 14:05` as the design writes it (C204).

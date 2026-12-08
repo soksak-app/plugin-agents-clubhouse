@@ -128,6 +128,10 @@ const strings = {
     en: "awaits your answer",
     ko: "답 기다림",
   },
+  reportProgress: {
+    en: "progress {done} of {total}",
+    ko: "진행 {done}/{total}",
+  },
   readLabel: {
     en: "read",
     ko: "읽음",

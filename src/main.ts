@@ -955,8 +955,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
         return indexed(box, item.index);
       }
       // The reports of one turn are one bubble of their member, addressed to the speakers of the lines of its turn, with the last report,
-      // its progress as a Badge and the time of the report before it (C204). The progress bar of the design waits for the progress
-      // component of the kit (core F1985).
+      // its progress as a Badge and a bar, the kit Progress of core F1985 (C243), and the time of the report before it (C204).
       if (item.kind === "report") {
         if (item.open && item.total !== null) progress.set(item.speaker, `${item.done}/${item.total}`);
         if (item.total !== null && item.done === item.total) finished.add(item.speaker);
@@ -969,6 +968,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
           name: memberName(item.speaker),
           role: t("reportLabel", lang),
           extras: item.total === null ? [] : [kit.Badge({ text: `${item.done}/${item.total}`, tone: "acc" })],
+          // The bar of the progress, with the kit Progress of core F1985 (C243).
+          progress: item.total === null || item.done === null ? null : { done: item.done, total: item.total, label: tp("reportProgress", lang, { done: String(item.done), total: String(item.total) }) },
           parts: [[...item.to.map(mention), item.text].join(" ")],
           mentions,
           meta: [...(time === null ? [] : [time]), ...(before === null ? [] : [tp("previousReport", lang, { time: before })])],
