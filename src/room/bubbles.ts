@@ -168,3 +168,9 @@ export function nextLabelChange(ms: number): number {
   while (elapsedLabel(next, "en") === label) next += 1;
   return next - ms;
 }
+
+// Whether the conversation draws the item: a report bubble only while the room setting `진행 보고 보이기` (reports) shows reports, and every
+// other item always (C240, docs/spec/room.md#work-reports). The progress of a hidden report still reaches the member section.
+export function drawsItem(item: ViewItem, reports: boolean): boolean {
+  return item.kind !== "report" || reports;
+}

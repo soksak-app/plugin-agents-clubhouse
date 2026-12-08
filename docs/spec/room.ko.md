@@ -244,6 +244,8 @@ Member는 지시가 무엇이든 작업의 크기와 진행을 report한다. 빠
 
 방은 turn 밖에서 session에 작업 줄을 submit하지 않는다. Report, claim, release는 record 줄이고, 다른 각 member는 다음 줄에서, 기다리는 줄이 있는 동안에는 그 turn 중의 줄에서 그것을 읽는다([relay rules](#relay-rules)). Worker의 report, claim, release는 모든 줄을 받는 leader를 시작한다. 방은 session마다 두 수를 둔다. `sent`는 core가 받아들인 줄의 record 길이이며 다음 줄이 여기서 시작하고, `delivered`는 agent가 친 줄을 받았을 때 그 줄의 위치로 오른다([delivery](#delivery)). Session마다 submit queue가 하나이므로, session의 다음 줄은 core가 앞 submit에 답한 뒤에만 sent 수로 만들어진다.
 
+방 설정 `진행 보고 보이기`(`reports`, Toggle, 기본값 true)는 방 디자인 v19의 Toggle 견본이다(`필요하면 방 설정에서만 쓴다`, C240). 끄면 대화는 보고 말풍선을 그리지 않는다. record는 보고를 그대로 가지고, 멤버 섹션은 그 진행 Badge와 `끝`을 계속 보인다. 설정이 바뀌면 대화를 다시 그린다.
+
 ## Room record
 
 Room record는 방의 대화다. Owner의 각 메시지 줄, 각 member의 답([replies](#replies)), 방의 각 줄을 방이 받은 순서로 담는다. 방은 `message.send`가 owner의 줄을 받아들일 때 그 줄을, 각 답을 읽을 때 그 답을 덧붙인다.

@@ -244,6 +244,8 @@ A member reports the size and the progress of its work, whatever the instruction
 
 The room submits no work line to a session outside its turn: a report, a claim and a release are record lines, and each other member reads them in its next line, or, while it has a waiting line, in a line during its turn ([relay rules](#relay-rules)); a report, a claim or a release of a worker starts the leader, which receives every line. The room keeps two numbers per session: `sent`, the record length of the lines that core accepted, from which the next line starts, and `delivered`, which rises to the position of a typed line when the agent took it ([delivery](#delivery)). Each session has one submit queue, so the next line of a session is built from the sent number only after core answered the previous submit.
 
+The room setting `진행 보고 보이기` (`reports`, a Toggle, default true) is the Toggle sample of the room design v19 (`필요하면 방 설정에서만 쓴다`, C240): off, the conversation draws no report bubble; the record keeps the reports, and the member section still shows their progress Badge and `끝`. A change of the setting draws the conversation again.
+
 ## Room record
 
 The room record is the conversation of the room: the line of each message of the owner, the reply of each member ([replies](#replies)), and each line of the room, in the order in which the room took them. The room appends the line of the owner when `message.send` accepts it, and each reply when it reads it.

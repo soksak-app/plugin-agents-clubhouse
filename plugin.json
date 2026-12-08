@@ -62,6 +62,13 @@
                 { "value": "none", "label": "없음" }, { "value": "glad", "label": "😊 기쁨" }, { "value": "fine", "label": "🙂 괜찮음" }, { "value": "worried", "label": "😟 걱정" },
                 { "value": "upset", "label": "😠 화남" }, { "value": "thankful", "label": "🙏 고마움" }, { "value": "excited", "label": "🤩 신남" }
               ]
+            },
+            {
+              "component": "Toggle",
+              "label": "진행 보고 보이기",
+              "description": "끄면 대화에 member의 진행 보고 말풍선을 그리지 않는다. 멤버 섹션의 진행 Badge는 그대로다.",
+              "key": "reports",
+              "default": true
             }
           ]
         }

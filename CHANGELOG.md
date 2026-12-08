@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C240: The room setting `진행 보고 보이기` (`reports`, on by default) hides the report bubbles of the conversation when it is off; the member section keeps their progress.
 - C239: A member row names a failed check `실패` and an idle member whose last report reached its total `끝`, the states of the Badge sample of the room design v19.
 - C238: An error of the room stays on its tab only while its cause lasts: a relay that ends without a failure and a question that the room read withdraw their errors, and the tab returns to `ready` when none is left.
 - C237: A repository without a commit gets the empty first commit `chore: Start the history of the repository` before the first worktree, so every member starts from it instead of failing with `fatal: invalid reference: HEAD`.

@@ -3,6 +3,7 @@
 // member, and sections as blocks of the bubble. No divider separates the turns (C227).
 import { describe, expect, it } from "vitest";
 import { conversationView, elapsedLabel, lineTime, nextLabelChange } from "./bubbles";
+import { drawsItem } from "./bubbles";
 import type { StatusEntry } from "./conversation-status";
 
 const entry = (speaker: string, text: string, elapsedMs: number | null = null, sections: StatusEntry["sections"] = [], receivedBy: string[] = []): StatusEntry => ({
@@ -152,5 +153,16 @@ describe("lineTime", () => {
 
   it("shows nothing for a line kept from before the room recorded times", () => {
     expect(lineTime(null, now, "en")).toBeNull();
+  });
+});
+
+// C240: the room setting `진행 보고 보이기` (reports) hides the report bubbles and keeps every other item.
+describe("drawsItem (C240)", () => {
+  const report = { kind: "report", index: 0, speaker: "a", color: 0, text: "t", done: 1, total: 2, last: 0, previous: null, to: [], open: true } as const;
+  const system = { kind: "system", index: 1, text: "the conversation settled" } as const;
+  it("draws a report only while the setting shows reports, and any other item always", () => {
+    expect(drawsItem(report, true)).toBe(true);
+    expect(drawsItem(report, false)).toBe(false);
+    expect(drawsItem(system as any, false)).toBe(true);
   });
 });

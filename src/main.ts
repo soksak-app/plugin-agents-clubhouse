@@ -18,7 +18,7 @@ import { closeEndedTabs, createArrangementStatus, endedRoomSession } from "./roo
 import { createGroupSelect, fillGroupSelect } from "./room/group-select";
 import { ROOM_CSS, createRoomComponents, type MemberRowProps } from "./room/components";
 import { isolatedProgram } from "./room/isolation";
-import { conversationView, elapsedLabel, lineTime, nextLabelChange, type NoteKind } from "./room/bubbles";
+import { conversationView, drawsItem, elapsedLabel, lineTime, nextLabelChange, type NoteKind } from "./room/bubbles";
 import { createFollow, type FollowState } from "./room/follow";
 import { createStopState } from "./room/stop-state";
 import { readAgentDefinitions, startFolders, type AgentDataGet, type AgentDefinition } from "./room/definitions";
@@ -136,9 +136,18 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   const acceptAll = settings.acceptAll === "accept";
   // The setting mood of the room (C228, docs/spec/room.md#mood): the value at the start and each change that runtime.settings.on delivers.
   let roomMood: unknown = settings.mood;
+  // The setting 진행 보고 보이기 (C240): a value other than false shows the report bubbles, as its default true does.
+  let roomReports = settings.reports !== false;
+  // The draw of the conversation, set once the view exists, which a change of the setting runs again.
+  let redrawConversation: (() => void) | null = null;
   bridge!.runtime.settings
     .on((values) => {
       roomMood = (values as Record<string, unknown>).mood;
+      const reports = (values as Record<string, unknown>).reports !== false;
+      if (reports !== roomReports) {
+        roomReports = reports;
+        redrawConversation?.();
+      }
     })
     .catch((error: unknown) => report("room settings", String((error as Error)?.message ?? error)));
   // The state of this room tab, which core keeps per tab across a restart (docs/spec/room.md#restart).
@@ -927,7 +936,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     const leaderId = members.find((entry) => entry.leader)?.id ?? null;
     const noteLine = (note: { kind: NoteKind; text: string }): string => noteText(note, lang);
     // Each entry is a Bubble or a room line (docs/spec/room.md#conversation-view).
-    const rows = conversationView(value.entries, members.map((entry) => entry.id)).map((item) => {
+    const items = conversationView(value.entries, members.map((entry) => entry.id)).map((item) => {
       if (item.kind === "system") {
         // The record keeps the English text; the view draws it in the language of the page (C233).
         const line = elText("div", systemText(item.text, lang), "st-system");
@@ -952,6 +961,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
         if (item.open && item.total !== null) progress.set(item.speaker, `${item.done}/${item.total}`);
         if (item.total !== null && item.done === item.total) finished.add(item.speaker);
         else finished.delete(item.speaker);
+        if (!drawsItem(item, roomReports)) return null;
         const time = timeOf(item.last);
         const before = item.previous === null ? null : timeOf(item.previous);
         const bubble = components.Bubble({
@@ -987,6 +997,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       });
       return indexed(bubble, item.index);
     });
+    // A report that the setting hides draws nothing (C240).
+    const rows = items.filter((row): row is HTMLElement => row !== null);
     memberProgress = progress;
     memberFinished = finished;
     // A waiting member shows the time since the room began to wait for it, which tickWaits writes at each change of its label.
@@ -1037,6 +1049,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     drawnEntries = value.entries.length;
     follow.added(added);
   };
+  redrawConversation = showConversation;
   const indexed = (row: HTMLElement, index: number): HTMLElement => {
     row.dataset.index = String(index);
     return row;

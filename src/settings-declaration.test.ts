@@ -49,6 +49,11 @@ describe("plugin.json settings of the design", () => {
           { value: "upset", label: "😠 화남" }, { value: "thankful", label: "🙏 고마움" }, { value: "excited", label: "🤩 신남" },
         ],
       },
+      // C240: the Toggle sample `진행 보고 보이기` of the room design v19 (Components.dc.html, `필요하면 방 설정에서만 쓴다`).
+      {
+        component: "Toggle", label: "진행 보고 보이기", key: "reports", default: true,
+        description: "끄면 대화에 member의 진행 보고 말풍선을 그리지 않는다. 멤버 섹션의 진행 Badge는 그대로다.",
+      },
     ]);
   });
 });
