@@ -4,21 +4,25 @@
 // as core would; the member of a session runs the answer command during its turn, before its program reports idle.
 import { formatISO } from "date-fns";
 import { describe, expect, it } from "vitest";
-import { EMPTY_TURN_TEXT, TURN_RULE, TurnStopped, relayMessage, type ConversationBound, type RelayGroupMember, type RelayPorts } from "./room-relay";
+import { EMPTY_TURN_TEXT, STEER_TEXT, TURN_RULE, TurnStopped, relayMessage, type ConversationBound, type RelayGroupMember, type RelayPorts } from "./room-relay";
 import { createRoomRecord, leaderRoute, settledRelay, type RoomRecord } from "./room-record";
 import { createSubmitQueue } from "./submit-queue";
 import { createAnswerChannel } from "./answer";
 import { createConversationStatus } from "./conversation-status";
+import { OWNER_INJECT_TEXT } from "./work-reports";
 
-interface MockSession { session: string; program: { state: "idle" | "working" | "blocked" } | null }
+// A session of the mock core: its program state and the input that core.sessions lists (core F1972), `{steer}` by default.
+interface MockSession { session: string; program: { state: "idle" | "working" | "blocked" } | null; input?: { steer: string; sendNow?: string } }
 
 function mockCore(
   initial: MockSession[],
   options: { stuckOn?: string; vanishOn?: string; manual?: boolean; replies?: Record<string, string | null>; script?: Record<string, string[]> } = {},
 ) {
-  let sessions: MockSession[] = initial.map((entry) => ({ ...entry }));
+  let sessions: MockSession[] = initial.map((entry) => ({ input: { steer: "\r" }, ...entry }));
   const listeners = new Set<(value: unknown) => void>();
   const submitted: { session: string; text: string }[] = [];
+  // The command of each accepted line, in the order of submitted.
+  const commands: string[] = [];
   const waiters: { count: number; resolve: () => void }[] = [];
   let next = 0;
   // The record whose delivered numbers the answers raise; send binds it.
@@ -52,12 +56,18 @@ function mockCore(
     commands: {
       execute: async (name, params) => {
         const session = params.session as string;
-        if (name === "core.session.submit") {
+        if (name === "core.session.send" || name === "core.session.sendnow") {
           const text = params.text as string;
+          if (name === "core.session.sendnow" && sessions.find((entry) => entry.session === session)?.input?.sendNow === undefined) {
+            throw new Error(`session ${session} declares no sendNow input`);
+          }
           const token = /\[@clubhouse\] turn (\S+)$/.exec(text);
           if (token) turns.set(session, token[1]);
           submitted.push({ session, text });
+          commands.push(name);
           for (const waiter of waiters) if (submitted.length >= waiter.count) waiter.resolve();
+          // A line without a token arrives during the open turn of the session, which the member answers in that turn (C197).
+          if (!token) return {};
           setState(session, "working");
           if (options.vanishOn === session) {
             sessions = sessions.filter((entry) => entry.session !== session);
@@ -95,7 +105,7 @@ function mockCore(
     sessions = sessions.filter((entry) => entry.session !== session);
     publish();
   };
-  return { ports, submitted, submits, finish, status, bound, setState, answer, vanish };
+  return { ports, submitted, commands, submits, finish, status, bound, setState, answer, vanish };
 }
 
 // A conversation bound that never ends a relay early, without its leader; `open` names the leader of the group.
@@ -128,6 +138,17 @@ function send(
   core.bound.record = record;
   record.append("owner", message);
   return settledRelay(record, (accepted) => relayMessage(core.ports, members, message, record, { ...OPEN, accepted, leader }));
+}
+
+// The record lines that the lines of a session carried, in order: each turn line without its preface, its turn rule and its token, and
+// each line during a turn without its preface (C197).
+function carriedLines(submitted: { session: string; text: string }[], session: string): string[] {
+  return submitted
+    .filter((entry) => entry.session === session)
+    .flatMap((entry) => {
+      const parts = entry.text.split(" | ");
+      return /\| \[@clubhouse\] turn \S+$/.test(entry.text) ? parts.slice(1, -2) : parts.slice(1);
+    });
 }
 
 describe("relayMessage one member at a time", () => {
@@ -204,9 +225,9 @@ describe("relayMessage one member at a time", () => {
 
   it("rejects with the member and the refusal of core when a submit is refused", async () => {
     const core = mockCore([IDLE("s-1")]);
-    core.ports.commands.execute = async () => { throw new Error("core.session.submit text must not contain CR or LF"); };
+    core.ports.commands.execute = async () => { throw new Error("core.session.send text must not contain CR or LF"); };
     await expect(relayMessage(core.ports, [MEMBERS[0]], "hi", roomRecord("hi"), open("reviewer"))).rejects.toThrow(
-      "member reviewer: core.session.submit text must not contain CR or LF",
+      "member reviewer: core.session.send text must not contain CR or LF",
     );
   });
 });
@@ -227,9 +248,7 @@ describe("relayMessage waiting (docs/spec/room.md#conversation-status)", () => {
     expect(core.status.read().waiting.map((entry) => entry.member)).toEqual(["writer", "tester"]);
     core.finish("s-2");
     await new Promise((resolve) => setImmediate(resolve));
-    core.finish("s-3");
-    // The leader takes a turn for the answers that arrived during its turn.
-    await core.submits(4);
+    // The leader received the answers that arrived during its turn in that turn (C197), so its answer ends the last wait.
     expect(core.status.read().waiting).toEqual([{ member: "tester", session: "s-3", step: "answer", program: "working" }]);
     core.finish("s-3");
     await relay;
@@ -254,14 +273,17 @@ describe("relayMessage (docs/spec/room.md#receivers)", () => {
     expect(answers.map((answer) => answer.id)).toEqual(["writer"]);
   });
 
-  it("the mentioned workers and the leader start at once in mention order, and the leader reads their answers in its next turn", async () => {
+  it("the mentioned workers and the leader start at once in mention order, and the leader receives their answers during its turn", async () => {
     const core = mockCore([IDLE("s-1"), IDLE("s-2"), IDLE("s-3")]);
     await relayMessage(core.ports, THREE, "@codex first, then @claude", roomRecord("@codex first, then @claude"), open("tester"));
     expect(core.submitted).toEqual([
       { session: "s-2", text: LINE("[@owner] @codex first, then @claude", "t-1") },
       { session: "s-1", text: LINE("[@owner] @codex first, then @claude", "t-2") },
       { session: "s-3", text: LINE("[@owner] @codex first, then @claude", "t-3") },
-      { session: "s-3", text: LINE("[@Codex] answer of s-2 | [@Claude] answer of s-1", "t-4") },
+      // Without a leader every line is addressed to every member, so Claude, which still works, receives the answer of Codex too.
+      { session: "s-1", text: `${STEER_TEXT} | [@Codex] answer of s-2` },
+      { session: "s-3", text: `${STEER_TEXT} | [@Codex] answer of s-2` },
+      { session: "s-3", text: `${STEER_TEXT} | [@Claude] answer of s-1` },
     ]);
   });
 
@@ -275,7 +297,7 @@ describe("relayMessage (docs/spec/room.md#receivers)", () => {
   it("an earlier answer of several lines reaches the leader as one line", async () => {
     const core = mockCore([IDLE("s-1"), IDLE("s-2")], { replies: { "s-1": "one\ntwo" } });
     await relayMessage(core.ports, MEMBERS, "@claude hello", roomRecord("@claude hello"), open("writer"));
-    expect(core.submitted[2]).toEqual({ session: "s-2", text: LINE("[@Claude] one two", "t-3") });
+    expect(core.submitted[2]).toEqual({ session: "s-2", text: `${STEER_TEXT} | [@Claude] one two` });
   });
 
   it("an owner @all: a failed turn lets the other open turns end and rejects with its failure", async () => {
@@ -370,35 +392,39 @@ describe("a turn line over the bound", () => {
 });
 
 describe("the room record across turns (docs/spec/room.md#room-record)", () => {
-  it("at its next turn each member receives the answers given after its last turn line and the new message, in record order", async () => {
+  it("each member receives every line that it did not speak once and in record order, in its turn lines and in the lines during its turns", async () => {
     const core = mockCore([IDLE("s-1"), IDLE("s-2"), IDLE("s-3")]);
     const record = roomRecord();
     await send(core, THREE, record, "@all introduce yourselves", "tester");
     await send(core, THREE, record, "@all what did the others say", "tester");
-    // Each message starts the three members at once, and the leader takes one more turn for the answers that arrived during its turn.
-    expect(core.submitted.slice(4)).toEqual([
-      { session: "s-1", text: `[@clubhouse] 네 차례야. 아래는 네가 아직 못 본 기록이야. | [@Codex] answer of s-2 | [@Tester] answer of s-3 | [@Tester] answer of s-3 | [@clubhouse] the conversation settled | [@owner] @all what did the others say | [@clubhouse] ${TURN_RULE} | [@clubhouse] turn t-5` },
-      { session: "s-2", text: `[@clubhouse] 네 차례야. 아래는 네가 아직 못 본 기록이야. | [@Claude] answer of s-1 | [@Tester] answer of s-3 | [@Tester] answer of s-3 | [@clubhouse] the conversation settled | [@owner] @all what did the others say | [@clubhouse] ${TURN_RULE} | [@clubhouse] turn t-6` },
-      { session: "s-3", text: `[@clubhouse] 네 차례야. 아래는 네가 아직 못 본 기록이야. | [@clubhouse] the conversation settled | [@owner] @all what did the others say | [@clubhouse] ${TURN_RULE} | [@clubhouse] turn t-7` },
-      { session: "s-3", text: `[@clubhouse] 네 차례야. 아래는 네가 아직 못 본 기록이야. | [@Claude] answer of s-1 | [@Codex] answer of s-2 | [@clubhouse] ${TURN_RULE} | [@clubhouse] turn t-8` },
-    ]);
-    expect(record.delivered()).toEqual({ "s-1": 7, "s-2": 7, "s-3": 10 });
+    for (const member of THREE) {
+      const sent = record.sent()[member.session];
+      const expected = record.lines
+        .slice(0, sent)
+        .filter((line) => line.speaker !== member.id)
+        .map((line) => `[@${nameOf(line.speaker)}] ${line.text}`);
+      expect(carriedLines(core.submitted, member.session), member.id).toEqual(expected);
+      // Each answer raised delivered to sent.
+      expect(record.delivered()[member.session], member.id).toBe(sent);
+    }
+    // Each message starts the three members, and no member takes a turn after its own: the answers of the others are sent into its turn.
+    expect(core.submitted.filter((entry) => /turn t-\d+$/.test(entry.text))).toHaveLength(6);
   });
 
-  it("the owner mentions B in the group A, B, C with the leader C: B and C start at once, and C reads the answer of B in its next turn (docs/spec/room.md#mentions)", async () => {
+  it("the owner mentions B in the group A, B, C with the leader C: B and C start at once, and C receives the answer of B during its turn (docs/spec/room.md#mentions)", async () => {
     const core = mockCore([IDLE("s-1"), IDLE("s-2"), IDLE("s-3")]);
     const record = roomRecord();
     await send(core, THREE, record, "@Codex 정리해 줘.");
     expect(core.submitted.map((entry) => entry.session)).toEqual(["s-2", "s-3", "s-3"]);
-    expect(core.submitted[2].text).toBe(`[@clubhouse] 네 차례야. 아래는 네가 아직 못 본 기록이야. | [@Codex] answer of s-2 | [@clubhouse] ${TURN_RULE} | [@clubhouse] turn t-3`);
+    expect(core.submitted[2].text).toBe(`${STEER_TEXT} | [@Codex] answer of s-2`);
   });
 
   it("a send whose submit core refused leaves no owner line, so repeated refused sends leave none", async () => {
     const core = mockCore([IDLE("s-1")]);
-    core.ports.commands.execute = async () => { throw new Error("core.session.submit refused"); };
+    core.ports.commands.execute = async () => { throw new Error("core.session.send refused"); };
     const record = roomRecord();
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      await expect(send(core, [MEMBERS[0]], record, "same message")).rejects.toThrow("member reviewer: core.session.submit refused");
+      await expect(send(core, [MEMBERS[0]], record, "same message")).rejects.toThrow("member reviewer: core.session.send refused");
     }
     expect(record.lines).toMatchObject([]);
     expect(record.delivered()).toEqual({});
@@ -440,21 +466,24 @@ describe("the conversation of the members (docs/spec/room.md#conversation)", () 
     await core.submits(2);
     expect(core.submitted.map((entry) => entry.session)).toEqual(["s-1", "s-3"]);
     core.answer("s-1", "continue", "@Codex and @tester, your view?");
-    // Codex starts at once; the leader still works, so its turn for the mention follows its open turn.
-    await core.submits(3);
-    expect(core.submitted[2].text).toBe(`[@clubhouse] 네 차례야. 아래는 네가 아직 못 본 기록이야. | [@owner] @claude start | [@Claude] @Codex and @tester, your view? | [@clubhouse] ${TURN_RULE} | [@clubhouse] turn t-3`);
-    core.answer("s-3", "settled", "fine");
+    // Codex starts at once; the leader still works, so the answer is sent into its open turn (C197).
     await core.submits(4);
-    expect(core.submitted[3].session).toBe("s-3");
-    core.answer("s-2", "settled", "@Claude I disagree");
-    await core.submits(5);
-    expect(core.submitted[4].session).toBe("s-1");
-    core.answer("s-1", "settled", "agreed");
+    expect(core.submitted[2]).toEqual({ session: "s-3", text: `${STEER_TEXT} | [@Claude] @Codex and @tester, your view?` });
+    expect(core.submitted[3].text).toBe(`[@clubhouse] 네 차례야. 아래는 네가 아직 못 본 기록이야. | [@owner] @claude start | [@Claude] @Codex and @tester, your view? | [@clubhouse] ${TURN_RULE} | [@clubhouse] turn t-3`);
     await tick();
-    core.answer("s-3", "settled", "ok");
-    // The leader reads the answers that arrived during its turn.
-    await core.submits(6);
-    expect(core.submitted[5].text).toBe(`[@clubhouse] 네 차례야. 아래는 네가 아직 못 본 기록이야. | [@Codex] @Claude I disagree | [@Claude] agreed | [@clubhouse] ${TURN_RULE} | [@clubhouse] turn t-6`);
+    core.answer("s-3", "settled", "fine");
+    await core.submits(5);
+    expect(core.submitted[4]).toEqual({ session: "s-2", text: `${STEER_TEXT} | [@Tester] fine` });
+    await tick();
+    core.answer("s-2", "settled", "@Claude I disagree");
+    // Claude, mentioned without an open turn, and the leader, with a line it has not received, take turns at once.
+    await core.submits(7);
+    expect(core.submitted[5].text).toBe(`[@clubhouse] 네 차례야. 아래는 네가 아직 못 본 기록이야. | [@Tester] fine | [@Codex] @Claude I disagree | [@clubhouse] ${TURN_RULE} | [@clubhouse] turn t-4`);
+    expect(core.submitted[6].text).toBe(`[@clubhouse] 네 차례야. 아래는 네가 아직 못 본 기록이야. | [@Codex] @Claude I disagree | [@clubhouse] ${TURN_RULE} | [@clubhouse] turn t-5`);
+    core.answer("s-1", "settled", "agreed");
+    await core.submits(8);
+    expect(core.submitted[7]).toEqual({ session: "s-3", text: `${STEER_TEXT} | [@Claude] agreed` });
+    await tick();
     core.answer("s-3", "settled", "done");
     const answers = await relay;
     expect(answers.map((answer) => [answer.id, answer.text])).toEqual([
@@ -462,33 +491,32 @@ describe("the conversation of the members (docs/spec/room.md#conversation)", () 
       ["tester", "fine"],
       ["writer", "@Claude I disagree"],
       ["reviewer", "agreed"],
-      ["tester", "ok"],
       ["tester", "done"],
     ]);
+    expect(core.submitted).toHaveLength(8);
     expect(record.lines.at(-1)).toMatchObject({ speaker: "clubhouse", text: "the conversation settled" });
   });
 
   it("ignores a mention of the speaker itself and of a name outside the members of the relay", async () => {
     const core = mockCore([IDLE("s-1"), IDLE("s-2")], { script: { "s-1": ["@claude thinks, @nobody knows, @Tester is away"] } });
     const answers = await send(core, MEMBERS, roomRecord(), "@claude go");
-    // Claude and the leader Codex take the turns of the message; the answer of Claude starts no turn, and the leader reads it in one more turn.
-    expect(answers.map((answer) => answer.id)).toEqual(["reviewer", "writer", "writer"]);
+    // Claude and the leader Codex take the turns of the message; the answer of Claude starts no turn, and the leader receives it during its turn.
+    expect(answers.map((answer) => answer.id)).toEqual(["reviewer", "writer"]);
     expect(core.submitted).toHaveLength(3);
+    expect(core.submitted[2]).toEqual({ session: "s-2", text: `${STEER_TEXT} | [@Claude] @claude thinks, @nobody knows, @Tester is away` });
   });
 
-  it("gives a working member that answers mention one pending turn after its open turn", async () => {
+  it("sends an answer that mentions a working member into its open turn, and gives it no turn after that turn (C197)", async () => {
     const core = mockCore([IDLE("s-1"), IDLE("s-2")], { manual: true });
     const relay = send(core, MEMBERS, roomRecord(), "@claude everyone");
     await core.submits(2);
     core.answer("s-1", "continue", "@codex your turn");
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    expect(core.submitted).toHaveLength(2);
-    core.answer("s-2", "settled", "planned");
     await core.submits(3);
-    expect(core.submitted[2].session).toBe("s-2");
-    expect(core.submitted[2].text).toContain("[@Claude] @codex your turn");
+    expect(core.submitted[2]).toEqual({ session: "s-2", text: `${STEER_TEXT} | [@Claude] @codex your turn` });
+    await new Promise<void>((resolve) => setImmediate(resolve));
     core.answer("s-2", "settled", "done");
-    expect((await relay).map((answer) => answer.id)).toEqual(["reviewer", "writer", "writer"]);
+    expect((await relay).map((answer) => answer.id)).toEqual(["reviewer", "writer"]);
+    expect(core.submitted).toHaveLength(3);
   });
 
   // C196 (docs/spec/room.md#conversation): the room has no turn limit; a conversation ends by settling, by waiting for the owner or by a stop.
@@ -565,28 +593,24 @@ describe("the times of the record (docs/spec/room.md#timing)", () => {
 });
 
 describe("an owner line during a relay (docs/spec/room.md#owner-follow-up)", () => {
-  it("reaches a member in its next turn line once, and each member of the relay takes a turn for it", async () => {
+  it("is sent into the open turn of each member once, as an owner instruction, and takes no turn after it (C197)", async () => {
     const core = mockCore([IDLE("s-1"), IDLE("s-2")], { manual: true });
     const record = roomRecord("@claude build it");
     core.bound.record = record;
+    const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
     const relay = relayMessage(core.ports, MEMBERS, "@claude build it", record, open("writer"));
     await core.submits(2);
     record.append("owner", "also add a README");
-    core.finish("s-1");
-    // Claude has no open turn and an unreceived owner line, so it takes a turn at once while the leader works.
-    await core.submits(3);
-    expect(core.submitted[2].session).toBe("s-1");
-    expect(core.submitted[2].text).toContain("[@owner] also add a README");
-    core.finish("s-2");
     await core.submits(4);
-    expect(core.submitted[3].session).toBe("s-2");
-    expect(core.submitted[3].text).toContain("[@owner] also add a README");
+    expect(core.submitted.slice(2)).toEqual([
+      { session: "s-1", text: `${OWNER_INJECT_TEXT} | [@owner] also add a README` },
+      { session: "s-2", text: `${OWNER_INJECT_TEXT} | [@owner] also add a README` },
+    ]);
+    await tick();
     core.finish("s-1");
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    core.finish("s-2");
-    // The leader takes a turn for the second answer of Claude.
     await core.submits(5);
-    expect(core.submitted[4].session).toBe("s-2");
+    expect(core.submitted[4]).toEqual({ session: "s-2", text: `${STEER_TEXT} | [@Claude] answer of s-1` });
+    await tick();
     core.finish("s-2");
     await relay;
     const counts = core.submitted.map((entry) => entry.text.split("also add a README").length - 1);
@@ -599,32 +623,38 @@ describe("an owner line during a relay (docs/spec/room.md#owner-follow-up)", () 
     const core = mockCore([IDLE("s-1"), IDLE("s-2")], { manual: true });
     const record = roomRecord("@claude build it");
     core.bound.record = record;
+    const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
     const relay = relayMessage(core.ports, MEMBERS, "@claude build it", record, {
       ...open("writer"),
       followUps: (listener) => (followers.add(listener), () => void followers.delete(listener)),
     });
     await core.submits(2);
     core.answer("s-2", "settled", "planned");
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    expect(core.submitted).toHaveLength(2);
-    // The leader has no open turn while Claude works; the owner line starts its turn without waiting for Claude.
+    // Claude works on its open turn and receives the answer of the leader in it.
+    await core.submits(3);
+    expect(core.submitted[2]).toEqual({ session: "s-1", text: `${STEER_TEXT} | [@Codex] planned` });
+    await tick();
+    // The leader has no open turn while Claude works; the owner line starts its turn without waiting for Claude, and is sent into
+    // the open turn of Claude.
     record.append("owner", "also add a README");
     for (const listener of [...followers]) listener();
-    await core.submits(3);
-    expect(core.submitted[2]).toMatchObject({ session: "s-2" });
-    expect(core.submitted[2].text).toContain("[@owner] also add a README");
-    expect(core.ports.answers.has("s-1")).toBe(true);
-    core.answer("s-2", "settled", "noted");
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    core.answer("s-1", "settled", "built");
     await core.submits(5);
-    expect(core.submitted.slice(3).map((entry) => entry.session).sort()).toEqual(["s-1", "s-2"]);
-    core.answer("s-1", "settled", "readme added");
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    core.answer("s-2", "settled", "ok");
+    expect(core.submitted[3]).toEqual({ session: "s-1", text: `${OWNER_INJECT_TEXT} | [@owner] also add a README` });
+    expect(core.submitted[4].session).toBe("s-2");
+    expect(core.submitted[4].text).toContain("[@owner] also add a README");
+    expect(core.ports.answers.has("s-1")).toBe(true);
+    await tick();
+    core.answer("s-2", "settled", "noted");
     await core.submits(6);
+    expect(core.submitted[5]).toEqual({ session: "s-1", text: `${STEER_TEXT} | [@Codex] noted` });
+    await tick();
+    core.answer("s-1", "settled", "built, readme added");
+    // The leader takes a turn for the answer of Claude.
+    await core.submits(7);
+    expect(core.submitted[6].session).toBe("s-2");
     core.answer("s-2", "settled", "end");
     await relay;
+    expect(core.submitted).toHaveLength(7);
     expect(followers.size).toBe(0);
   });
 });
@@ -637,8 +667,8 @@ describe("a turn without new lines (docs/spec/room.md#room-record)", () => {
     // The lines were injected while the sessions worked, so every line is sent before the turns.
     for (const member of MEMBERS) record.markSent(member.session, record.lines.length);
     const answers = await relayMessage(core.ports, MEMBERS, "@claude build it", record, open("writer"));
-    // The leader takes one more turn for the answer of Claude.
-    expect(answers.map((answer) => answer.id)).toEqual(["reviewer", "writer", "writer"]);
+    // The leader receives the answer of Claude during its turn.
+    expect(answers.map((answer) => answer.id)).toEqual(["reviewer", "writer"]);
     expect(core.submitted[0].text).toBe(`[@clubhouse] ${EMPTY_TURN_TEXT} | [@clubhouse] ${TURN_RULE} | [@clubhouse] turn t-1`);
     for (const entry of core.submitted) expect(entry.text).not.toContain("build it");
     expect(record.lines.at(-1)).toMatchObject({ speaker: "clubhouse", text: "the conversation settled" });
@@ -651,40 +681,44 @@ describe("conversation first", () => {
   const WORKING = (session: string): MockSession => ({ session, program: { state: "working" } });
   const tokenLine = /\| \[@clubhouse\] turn \S+$/;
 
-  it("submits only turn lines, each starting with the turn preface", async () => {
+  it("submits only turn lines, each starting with the turn preface, and lines into an open turn, each starting with their preface (C197)", async () => {
     const core = mockCore([IDLE("s-1"), IDLE("s-2")], { script: { "s-1": ["first of s-1"], "s-2": ["first of s-2"] } });
     const record = roomRecord("@claude build it");
     core.bound.record = record;
     await relayMessage(core.ports, MEMBERS, "@claude build it", record, open("writer"));
     expect(core.submitted.length).toBeGreaterThan(0);
     for (const entry of core.submitted) {
+      if (entry.text.startsWith(STEER_TEXT)) continue;
       expect(entry.text).toMatch(tokenLine);
       expect(entry.text.startsWith("[@clubhouse] 네 차례야.")).toBe(true);
     }
+    expect(core.submitted.filter((entry) => entry.text.startsWith(STEER_TEXT))).toEqual([{ session: "s-2", text: `${STEER_TEXT} | [@Claude] first of s-1` }]);
   });
 
   it("ends a turn on its answer while the session stays working, and types the next turn line into the working session", async () => {
     const core = mockCore([IDLE("s-1"), IDLE("s-2")], { manual: true });
     const record = roomRecord("@claude build it");
     core.bound.record = record;
+    const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
     const relay = relayMessage(core.ports, MEMBERS, "@claude build it", record, open("writer"));
     await core.submits(2);
     core.answer("s-2", "settled", "@claude go on");
-    // The leader mentions Claude, whose turn is open, so its next turn line follows its answer and is typed into s-1, whose program still
-    // reports working.
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    expect(core.submitted).toHaveLength(2);
-    core.answer("s-1", "continue");
+    // The leader mentions Claude, whose turn is open, so the answer is sent into that turn (C197).
     await core.submits(3);
-    expect(core.submitted[2].session).toBe("s-1");
-    expect(core.submitted[2].text).toContain("[@Codex] @claude go on");
-    // The leader takes a turn for the answer of Claude at the same time.
+    expect(core.submitted[2]).toEqual({ session: "s-1", text: `${STEER_TEXT} | [@Codex] @claude go on` });
+    await tick();
+    core.answer("s-1", "continue");
+    // The leader takes a turn for the answer of Claude.
     await core.submits(4);
     expect(core.submitted[3].session).toBe("s-2");
-    core.answer("s-1", "settled");
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    core.answer("s-2", "settled");
+    core.answer("s-2", "settled", "@claude one more");
+    // The turn of Claude ended on its answer while its program still reports working, and its next turn line is typed into it.
     await core.submits(5);
+    expect(core.submitted[4].session).toBe("s-1");
+    expect(core.submitted[4].text).toContain("[@Codex] @claude one more");
+    expect(core.ports.sessions()).toContainEqual(expect.objectContaining({ session: "s-1", program: { state: "working" } }));
+    core.answer("s-1", "settled");
+    await core.submits(6);
     core.answer("s-2", "settled");
     await relay;
     expect(record.lines.at(-1)).toMatchObject({ speaker: "clubhouse", text: "the conversation settled" });
@@ -724,18 +758,20 @@ describe("conversation first", () => {
     const core = mockCore([IDLE("s-1"), IDLE("s-2")], { manual: true });
     const record = roomRecord("@claude build it");
     core.bound.record = record;
+    const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
     const relay = relayMessage(core.ports, MEMBERS, "@claude build it", record, open("writer"));
     await core.submits(2);
     core.answer("s-1", "settled");
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    // The leader receives the answer of Claude during its turn.
+    await core.submits(3);
+    expect(core.submitted[2]).toEqual({ session: "s-2", text: `${STEER_TEXT} | [@Claude] answer of s-1` });
+    await tick();
     record.append("writer", "(report) changed src/api.ts");
     core.answer("s-2", "settled");
-    // Claude takes a turn for the report and the leader one for the answer of Claude, at the same time.
+    // Claude, without an open turn, takes a turn for the report.
     await core.submits(4);
-    expect(core.submitted.slice(2).map((entry) => entry.session)).toEqual(["s-1", "s-2"]);
-    expect(core.submitted[2].text).toContain("[@Codex] (report) changed src/api.ts");
-    core.answer("s-2", "settled");
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(core.submitted[3].session).toBe("s-1");
+    expect(core.submitted[3].text).toContain("[@Codex] (report) changed src/api.ts");
     core.answer("s-1", "settled");
     // The leader takes a turn for the answer of s-1 that it has not received.
     await core.submits(5);
@@ -754,15 +790,14 @@ describe("conversation first", () => {
     const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
     await core.submits(2);
     core.answer("s-1", "continue", "plan of s-1");
+    await core.submits(3);
     await tick();
     record.append("writer", "(report) step of s-2");
     core.answer("s-2", "continue", "plan of s-2");
     await core.submits(4);
     core.answer("s-1", "settled", "done of s-1");
-    await tick();
-    core.answer("s-2", "settled", "done of s-2");
     await core.submits(5);
-    core.answer("s-2", "settled", "wrap-up of s-2");
+    core.answer("s-2", "settled", "done of s-2");
     await relay;
     for (const member of MEMBERS) {
       const received = core.submitted.filter((entry) => entry.session === member.session).map((entry) => entry.text).join(" | ");
@@ -773,6 +808,7 @@ describe("conversation first", () => {
     }
     const linesOfS1 = core.submitted.filter((entry) => entry.session === "s-1").map((entry) => entry.text).join(" | ");
     for (const text of ["build it", "plan of s-2", "(report) step of s-2"]) expect(linesOfS1).toContain(text);
+    expect(core.submitted.filter((entry) => entry.session === "s-2").map((entry) => entry.text).join(" | ")).toContain("plan of s-1");
   });
 });
 
@@ -894,12 +930,13 @@ describe("@all", () => {
     expect(core.submitted.map((entry) => entry.session)).toEqual(["s-1", "s-2", "s-l"]);
     core.answer("s-1", "settled", "one");
     core.answer("s-2", "settled", "two");
+    // Both answers are sent into the open turn of the leader, in one line built after both arrived (C197).
+    await core.submits(4);
+    expect(core.submitted[3]).toEqual({ session: "s-l", text: `${STEER_TEXT} | [@w1] one | [@w2] two` });
     await tick();
     core.answer("s-l", "settled", "planned");
-    await core.submits(4);
-    expect(core.submitted[3].session).toBe("s-l");
-    core.answer("s-l", "settled", "end");
     await relay;
+    expect(core.submitted).toHaveLength(4);
   });
 
   it("an owner @W2 @all starts W2, then the other workers, then the leader, at once", async () => {
@@ -910,10 +947,10 @@ describe("@all", () => {
     expect(core.submitted.map((entry) => entry.session)).toEqual(["s-2", "s-1", "s-l"]);
     core.answer("s-2", "settled", "two");
     core.answer("s-1", "settled", "one");
+    await core.submits(4);
+    expect(core.submitted[3]).toEqual({ session: "s-l", text: `${STEER_TEXT} | [@w2] two | [@w1] one` });
     await tick();
     core.answer("s-l", "settled", "planned");
-    await core.submits(4);
-    core.answer("s-l", "settled", "end");
     await relay;
   });
 
@@ -930,13 +967,13 @@ describe("@all", () => {
     await core.submits(4);
     expect(core.submitted[3].session).toBe("s-l");
     core.answer("s-2", "settled", "two");
-    await tick();
-    core.answer("s-l", "settled", "one merged");
-    // The answer of W2 arrived during that turn, so the leader takes one more turn for it.
+    // The answer of W2 arrives during that turn, so it is sent into that turn (C197).
     await core.submits(5);
-    expect(core.submitted[4].text).toContain("[@w2] two");
-    core.answer("s-l", "settled", "end");
+    expect(core.submitted[4]).toEqual({ session: "s-l", text: `${STEER_TEXT} | [@w2] two` });
+    await tick();
+    core.answer("s-l", "settled", "both merged");
     await relay;
+    expect(core.submitted).toHaveLength(5);
   });
 
   it("a worker answer with @all: starts no turn, and the other worker reads it in its next turn", async () => {
@@ -959,7 +996,7 @@ describe("@all", () => {
     await relay;
   });
 
-  it("two parallel workers that continue without mentioning each other give the leader a turn for each answer it has not received", async () => {
+  it("two parallel workers that continue without mentioning each other give the leader a turn, or a line during its turn, for each answer it has not received", async () => {
     const core = mockCore([IDLE("s-l"), IDLE("s-1"), IDLE("s-2")], { manual: true });
     const record = leaderRecord();
     const relay = lead(core, record, "go");
@@ -970,28 +1007,24 @@ describe("@all", () => {
     await core.submits(4);
     expect(core.submitted[3].session).toBe("s-l");
     core.answer("s-2", "continue", "working on b");
+    await core.submits(5);
+    expect(core.submitted[4]).toEqual({ session: "s-l", text: `${STEER_TEXT} | [@w2] working on b` });
     await tick();
     core.answer("s-l", "settled", "fine");
-    await core.submits(5);
-    expect(core.submitted[4].session).toBe("s-l");
-    expect(core.submitted[4].text).toContain("working on b");
-    core.answer("s-l", "settled", "end");
     await relay;
+    expect(core.submitted).toHaveLength(5);
     expect(record.lines.at(-1)).toMatchObject({ speaker: "clubhouse", text: "the conversation waits for the owner: @W1, @W2 continue" });
   });
 
-  it("a worker answer that mentions the leader gives the leader one pending turn while it works", async () => {
+  it("a worker answer that mentions the leader is sent into the open turn of the leader, and gives it no pending turn (C197)", async () => {
     const core = mockCore([IDLE("s-l"), IDLE("s-1"), IDLE("s-2")], { manual: true });
     const record = leaderRecord();
     const relay = lead(core, record, "@W1 and @W2 go");
     await core.submits(3);
     core.answer("s-1", "continue", "@Lead which port?");
-    await tick();
-    expect(core.submitted).toHaveLength(3);
-    core.answer("s-l", "continue", "started");
     await core.submits(4);
-    expect(core.submitted[3].session).toBe("s-l");
-    expect(core.submitted[3].text).toContain("[@w1] @Lead which port?");
+    expect(core.submitted[3]).toEqual({ session: "s-l", text: `${STEER_TEXT} | [@w1] @Lead which port?` });
+    await tick();
     core.answer("s-l", "settled", "@W1 port 8080");
     await core.submits(5);
     expect(core.submitted[4].session).toBe("s-1");
@@ -1005,11 +1038,9 @@ describe("@all", () => {
     expect(core.submitted[6].session).toBe("s-l");
     core.answer("s-l", "settled", "end");
     await relay;
+    expect(core.submitted).toHaveLength(7);
     expect(record.lines.at(-1)).toMatchObject({ speaker: "clubhouse", text: "the conversation settled" });
   });
-
-
-
 });
 
 // A reload of the room page before the tab state that holds a new token is written (C91-1): the member must never hold a token that
@@ -1059,14 +1090,13 @@ describe("relay rules", () => {
     for (const entry of core.submitted) expect(entry.text).toContain("[@owner] @W2 and @W1 report | [@clubhouse] answer through");
     core.answer("s-1", "settled", "one");
     core.answer("s-2", "settled", "two");
+    // The answers that arrive during the turn of the leader are sent into that turn (C197).
+    await core.submits(4);
+    expect(core.submitted[3]).toEqual({ session: "s-l", text: `${STEER_TEXT} | [@w1] one | [@w2] two` });
     await tick();
     core.answer("s-l", "settled", "planned");
-    // The leader takes a turn for the answers that arrived during its turn.
-    await core.submits(4);
-    expect(core.submitted[3].session).toBe("s-l");
-    expect(core.submitted[3].text).toContain("[@w1] one | [@w2] two");
-    core.answer("s-l", "settled", "end");
     await relay;
+    expect(core.submitted).toHaveLength(4);
   });
 
   it("appends each answer to the record when it arrives", async () => {
@@ -1079,11 +1109,10 @@ describe("relay rules", () => {
     core.answer("s-1", "settled", "one");
     await tick();
     expect(record.lines.map((line) => line.speaker)).toEqual(["owner", "w2", "w1"]);
+    expect(core.submitted.slice(3).map((entry) => entry.text)).toEqual([`${STEER_TEXT} | [@w2] two`, `${STEER_TEXT} | [@w1] one`]);
     core.answer("s-l", "settled", "planned");
-    await core.submits(4);
-    core.answer("s-l", "settled", "end");
     const answers = await relay;
-    expect(answers.map((answer) => answer.text)).toEqual(["two", "one", "planned", "end"]);
+    expect(answers.map((answer) => answer.text)).toEqual(["two", "one", "planned"]);
   });
 
   it("a leader answer that mentions a worker starts it at once while another worker works", async () => {
@@ -1112,35 +1141,34 @@ describe("relay rules", () => {
     expect(core.bound.record!.lines.at(-1)).toMatchObject({ speaker: "clubhouse", text: "the conversation settled" });
   });
 
-  it("an answer that mentions a working member starts its turn right after its open turn ends, without waiting for other members", async () => {
+  it("an answer that mentions a working member is sent into its open turn, without waiting for other members (C197)", async () => {
     const core = mockCore([IDLE("s-l"), IDLE("s-1"), IDLE("s-2")], { manual: true });
     const relay = lead(core, leaderRecord(), "@W1 build the server and @W2 the client");
     await core.submits(3);
     core.answer("s-1", "settled", "@W2 the server listens on 8080");
+    // W2 and the leader still work, so the answer is sent into both open turns.
+    await core.submits(5);
+    expect(core.submitted.slice(3).sort((a, b) => a.session.localeCompare(b.session))).toEqual([
+      { session: "s-2", text: `${STEER_TEXT} | [@w1] @W2 the server listens on 8080` },
+      { session: "s-l", text: `${STEER_TEXT} | [@w1] @W2 the server listens on 8080` },
+    ]);
     await tick();
-    // W2 still works, so the answer waits for the end of its open turn.
-    expect(sessions(core)).toEqual(["s-1", "s-2", "s-l"]);
     core.answer("s-2", "continue", "client half done");
-    await core.submits(4);
-    expect(core.submitted[3].session).toBe("s-2");
-    expect(core.submitted[3].text).toContain("[@w1] @W2 the server listens on 8080");
-    // The leader turn of the owner message is still open.
-    expect(core.ports.answers.has("s-l")).toBe(true);
-    // A second mention while W2 works gives W2 one pending turn, however many answers mention it.
-    core.answer("s-l", "continue", "@W2 use 8080 | @W2 and add tests");
-    await tick();
-    expect(sessions(core)).toEqual(["s-1", "s-2", "s-l", "s-2", "s-l"]);
-    core.answer("s-2", "settled", "client done");
     await core.submits(6);
-    expect(core.submitted[5].session).toBe("s-2");
-    core.answer("s-2", "settled", "tests added");
+    expect(core.submitted[5]).toEqual({ session: "s-l", text: `${STEER_TEXT} | [@w2] client half done` });
     await tick();
-    core.answer("s-l", "settled", "ok");
+    // A leader answer that mentions W2 twice, while W2 has no open turn, gives W2 one turn.
+    core.answer("s-l", "continue", "@W2 use 8080 | @W2 and add tests");
     await core.submits(7);
-    expect(core.submitted[6].session).toBe("s-l");
+    expect(core.submitted[6].session).toBe("s-2");
+    expect(core.submitted[6].text).toContain("[@lead] @W2 use 8080 | @W2 and add tests");
+    core.answer("s-2", "settled", "tests added");
+    await core.submits(8);
+    expect(core.submitted[7].session).toBe("s-l");
     core.answer("s-l", "settled", "end");
     await relay;
     expect(sessions(core).filter((session) => session === "s-2")).toHaveLength(3);
+    expect(core.submitted.filter((entry) => entry.session === "s-2" && /turn t-\d+$/.test(entry.text))).toHaveLength(2);
   });
 
   it("the catch-up turns of two workers run at the same time", async () => {
@@ -1151,22 +1179,25 @@ describe("relay rules", () => {
     await core.submits(3);
     core.answer("s-1", "settled", "one");
     core.answer("s-2", "settled", "two");
+    await core.submits(4);
     await tick();
-    expect(sessions(core)).toEqual(["s-1", "s-2", "s-l"]);
-    // An owner line during the turn of the leader starts both workers, which have no open turn, at once.
+    expect(sessions(core)).toEqual(["s-1", "s-2", "s-l", "s-l"]);
+    // An owner line during the turn of the leader is sent into that turn and starts both workers, which have no open turn, at once.
     record.append("owner", "also add tests");
     for (const listener of [...followers]) listener();
-    await core.submits(5);
-    expect(sessions(core, 3)).toEqual(["s-1", "s-2"]);
-    for (const entry of core.submitted.slice(3)) expect(entry.text).toContain("[@owner] also add tests");
+    await core.submits(7);
+    expect(core.submitted[4]).toEqual({ session: "s-l", text: `${OWNER_INJECT_TEXT} | [@owner] also add tests` });
+    expect(sessions(core, 5)).toEqual(["s-1", "s-2"]);
+    for (const entry of core.submitted.slice(5)) expect(entry.text).toContain("[@owner] also add tests");
+    await tick();
     core.answer("s-2", "settled", "tests of two");
     core.answer("s-1", "settled", "tests of one");
+    await core.submits(8);
+    expect(core.submitted[7]).toEqual({ session: "s-l", text: `${STEER_TEXT} | [@w2] tests of two | [@w1] tests of one` });
     await tick();
     core.answer("s-l", "settled", "planned");
-    await core.submits(6);
-    expect(core.submitted[5].session).toBe("s-l");
-    core.answer("s-l", "settled", "end");
     await relay;
+    expect(core.submitted).toHaveLength(8);
     expect(followers.size).toBe(0);
   });
 
@@ -1177,11 +1208,11 @@ describe("relay rules", () => {
     await core.submits(3);
     core.answer("s-1", "continue", "one");
     core.answer("s-2", "continue", "two");
+    await core.submits(4);
     await new Promise<void>((resolve) => setImmediate(resolve));
     core.answer("s-l", "settled", "planned");
-    await core.submits(4);
-    core.answer("s-l", "settled", "read");
     await relay;
+    expect(core.submitted).toHaveLength(4);
     expect(record.lines.at(-1)).toMatchObject({ speaker: "clubhouse", text: "the conversation waits for the owner: @W1, @W2 continue" });
   });
 
@@ -1200,7 +1231,11 @@ describe("relay rules", () => {
     stopped = true;
     for (const listener of [...stops]) listener();
     expect((await relay).map((answer) => answer.id)).toEqual(["lead"]);
-    expect(core.submitted).toHaveLength(3);
+    // The answer of the leader was sent into the open turns of the workers before the stop; no turn started.
+    expect(core.submitted.slice(3)).toEqual([
+      { session: "s-1", text: `${STEER_TEXT} | [@lead] @W1 and @W2 hurry` },
+      { session: "s-2", text: `${STEER_TEXT} | [@lead] @W1 and @W2 hurry` },
+    ]);
     expect(record.lines.filter((line) => line.speaker === "clubhouse").map((line) => line.text)).toEqual(["the conversation ended: the owner stopped it"]);
     expect(core.ports.answers.tokens()).toEqual([]);
     expect(core.status.read().waiting).toEqual([]);
@@ -1221,5 +1256,148 @@ describe("relay rules", () => {
     core.vanish("s-1");
     await expect(relay).rejects.toThrow("member w2: session s-2 is not open");
     expect(core.submitted).toHaveLength(3);
+  });
+});
+
+// C197 (docs/spec/room.md#relay-rules, docs/spec/room.md#conversation-first): a record line addressed to a member with an open turn is sent
+// into that turn at once with core.session.send (steer), after the lines that the member has not been sent, and the member answers it in the
+// answer of that turn; an owner line goes with core.session.sendnow to a session that declares sendNow (docs/spec/room.md#owner-follow-up).
+describe("lines during an open turn (C197)", () => {
+  const TEAM = [{ id: "lead", name: "Lead", session: "s-l" }, { id: "w1", name: "W1", session: "s-1" }, { id: "w2", name: "W2", session: "s-2" }];
+  const leaderRecord = () => createRoomRecord([], {}, (speaker) => speaker, () => {}, {}, () => 0, {}, leaderRoute(() => "s-l", () => TEAM));
+  const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
+  const lead = (core: ReturnType<typeof mockCore>, record: RoomRecord, message: string, bound: Partial<ConversationBound> = {}) => {
+    core.bound.record = record;
+    record.append("owner", message);
+    return relayMessage(core.ports, TEAM, message, record, { ...OPEN, leader: "lead", ...bound });
+  };
+
+  it("states the preface of a line sent during a turn", () => {
+    expect(STEER_TEXT).toBe("[@clubhouse] 작업 중에 온 줄이야. 지금 답에서 함께 답해.");
+  });
+
+  it("sends a worker answer that mentions the leader into the open turn of the leader at once, and gives the leader no turn for it", async () => {
+    const core = mockCore([IDLE("s-l"), IDLE("s-1"), IDLE("s-2")], { manual: true });
+    const record = leaderRecord();
+    const relay = lead(core, record, "@W1 build it");
+    await core.submits(2);
+    core.answer("s-1", "settled", "@Lead built on port 8080");
+    await core.submits(3);
+    expect(core.submitted[2]).toEqual({ session: "s-l", text: `${STEER_TEXT} | [@w1] @Lead built on port 8080` });
+    expect(core.commands).toEqual(["core.session.send", "core.session.send", "core.session.send"]);
+    await tick();
+    // The line raises sent as a turn line does; delivered rises with the answer of the open turn.
+    expect(record.sent()["s-l"]).toBe(record.length("s-l"));
+    expect(record.delivered()["s-l"] ?? 0).toBeLessThan(record.length("s-l"));
+    core.answer("s-l", "settled", "fine, merged");
+    await relay;
+    expect(core.submitted).toHaveLength(3);
+    expect(record.delivered()["s-l"]).toBe(record.sent()["s-l"]);
+    expect(record.lines.at(-1)).toMatchObject({ speaker: "clubhouse", text: "the conversation settled" });
+  });
+
+  it("sends each addressed line that arrives during the turn once and in record order, and none that is not addressed", async () => {
+    const core = mockCore([IDLE("s-l"), IDLE("s-1"), IDLE("s-2")], { manual: true });
+    const record = leaderRecord();
+    const relay = lead(core, record, "@W1 and @W2 go");
+    await core.submits(3);
+    core.answer("s-1", "continue", "@W2 use 8080");
+    await core.submits(5);
+    const lines = core.submitted.slice(3).sort((a, b) => a.session.localeCompare(b.session));
+    expect(lines).toEqual([
+      { session: "s-2", text: `${STEER_TEXT} | [@w1] @W2 use 8080` },
+      { session: "s-l", text: `${STEER_TEXT} | [@w1] @W2 use 8080` },
+    ]);
+    // Core accepts the lines before the members answer.
+    await tick();
+    core.answer("s-2", "settled", "client done");
+    await core.submits(6);
+    await tick();
+    expect(core.submitted[5]).toEqual({ session: "s-l", text: `${STEER_TEXT} | [@w2] client done` });
+    core.answer("s-l", "settled", "ok");
+    await relay;
+    // W1 continues and nobody has an unreceived line: one line per addressed line, and no turn after the open turns.
+    expect(core.submitted).toHaveLength(6);
+    for (const session of ["s-l", "s-1", "s-2"]) expect(record.delivered()[session]).toBe(record.sent()[session]);
+  });
+
+  it("sends an owner line during an open turn with core.session.sendnow to a session that declares sendNow, else with core.session.send", async () => {
+    for (const sendNow of [true, false]) {
+      const followers = new Set<() => void>();
+      const core = mockCore([{ ...IDLE("s-l"), ...(sendNow ? { input: { steer: "\r", sendNow: "\x18\x13" } } : {}) }, IDLE("s-1"), IDLE("s-2")], { manual: true });
+      const record = leaderRecord();
+      const relay = lead(core, record, "build it", { followUps: (listener) => (followers.add(listener), () => void followers.delete(listener)) });
+      await core.submits(1);
+      record.append("owner", "use port 4000");
+      for (const listener of [...followers]) listener();
+      await core.submits(2);
+      expect(core.submitted[1]).toEqual({ session: "s-l", text: `${OWNER_INJECT_TEXT} | [@owner] use port 4000` });
+      expect(core.commands[1]).toBe(sendNow ? "core.session.sendnow" : "core.session.send");
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      core.answer("s-l", "settled", "done on 4000");
+      await relay;
+      expect(core.submitted).toHaveLength(2);
+    }
+  });
+
+  it("sends nothing into a blocked session until core.sessions shows it not blocked", async () => {
+    const core = mockCore([IDLE("s-l"), IDLE("s-1"), IDLE("s-2")], { manual: true });
+    const record = leaderRecord();
+    const relay = lead(core, record, "@W1 build it");
+    await core.submits(2);
+    core.setState("s-l", "blocked");
+    core.answer("s-1", "settled", "@Lead built");
+    await tick();
+    expect(core.submitted).toHaveLength(2);
+    core.setState("s-l", "working");
+    await core.submits(3);
+    expect(core.submitted[2]).toEqual({ session: "s-l", text: `${STEER_TEXT} | [@w1] @Lead built` });
+    await tick();
+    core.answer("s-l", "settled", "ok");
+    await relay;
+    expect(core.submitted).toHaveLength(3);
+  });
+
+  it("carries a line that arrives before the turn line in the turn line, not in a line of its own", async () => {
+    const core = mockCore([IDLE("s-l"), IDLE("s-1"), IDLE("s-2")], { manual: true });
+    let release: () => void = () => {};
+    core.ports.persisted = () => new Promise<void>((resolve) => (release = resolve));
+    const record = leaderRecord();
+    const relay = lead(core, record, "go");
+    await tick();
+    record.append("clubhouse", "a room line");
+    release();
+    await core.submits(1);
+    await tick();
+    expect(core.submitted).toHaveLength(1);
+    expect(core.submitted[0].text).toContain("[@owner] go | [@clubhouse] a room line");
+    core.answer("s-l", "settled", "ok");
+    await relay;
+  });
+
+  it("keeps a line whose send core accepted after the answer of the turn unsent, so the next turn line carries it", async () => {
+    const core = mockCore([IDLE("s-l"), IDLE("s-1"), IDLE("s-2")], { manual: true });
+    const execute = core.ports.commands.execute;
+    let open: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    core.ports.commands.execute = async (name, params) => {
+      if (String(params.text).startsWith(STEER_TEXT)) await gate;
+      return execute(name, params);
+    };
+    const record = leaderRecord();
+    const relay = lead(core, record, "@W1 build it");
+    await core.submits(2);
+    core.answer("s-1", "settled", "@Lead built");
+    await tick();
+    core.answer("s-l", "settled", "ok");
+    await tick();
+    open();
+    await core.submits(4);
+    expect(core.submitted[2]).toEqual({ session: "s-l", text: `${STEER_TEXT} | [@w1] @Lead built` });
+    expect(core.submitted[3].session).toBe("s-l");
+    expect(core.submitted[3].text).toContain("[@w1] @Lead built");
+    core.answer("s-l", "settled", "merged");
+    await relay;
+    expect(record.lines.at(-1)).toMatchObject({ speaker: "clubhouse", text: "the conversation settled" });
   });
 });

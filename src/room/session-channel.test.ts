@@ -1,8 +1,8 @@
 // The owner side of an owned session (C5) against the declared owner commands of core (core docs/spec/plugins.md#owned-sessions):
-// core.session.submit {session, text} answers {}, and the program state of a
-// session is read from its entry of core.sessions. The port double answers with those shapes; no module is mocked.
+// core.session.send and core.session.sendnow {session, text} answer {}, and the program state and the input of a
+// session are read from its entry of core.sessions. The port double answers with those shapes; no module is mocked.
 import { describe, expect, it, vi } from "vitest";
-import { sessionProgram, sessionSubmit } from "./session-channel";
+import { declaresSendNow, sessionProgram, sessionSend } from "./session-channel";
 
 function port(reply: (name: string, params: Record<string, unknown>) => unknown = () => ({})) {
   const calls: Array<[string, Record<string, unknown>]> = [];
@@ -13,36 +13,63 @@ function port(reply: (name: string, params: Record<string, unknown>) => unknown 
   return { calls, port: { commands: { execute } } };
 }
 
-describe("sessionSubmit", () => {
-  it("sends the line with core.session.submit, which pastes it and sends Enter", async () => {
+describe("sessionSend (core F1972)", () => {
+  it("sends the line with core.session.send, which pastes it and types the steer input of the session", async () => {
     const { calls, port: p } = port();
-    await sessionSubmit(p, "s-1")("hello");
-    expect(calls).toEqual([["core.session.submit", { session: "s-1", text: "hello" }]]);
+    await sessionSend(p, "s-1")("hello");
+    expect(calls).toEqual([["core.session.send", { session: "s-1", text: "hello" }]]);
+  });
+
+  it("sends the line with core.session.sendnow, which types the sendNow input of the session", async () => {
+    const { calls, port: p } = port();
+    await sessionSend(p, "s-1", "sendnow")("now");
+    expect(calls).toEqual([["core.session.sendnow", { session: "s-1", text: "now" }]]);
   });
 
   it("refuses a session that is not a non-empty text, and sends nothing", () => {
     const { calls, port: p } = port();
-    expect(() => sessionSubmit(p, "")).toThrow("session must be a non-empty text");
+    expect(() => sessionSend(p, "")).toThrow("session must be a non-empty text");
     expect(calls).toEqual([]);
   });
 
   it("refuses a text that is not a string, and sends nothing", async () => {
     const { calls, port: p } = port();
-    const send = sessionSubmit(p, "s-1") as unknown as (text: unknown) => Promise<void>;
-    await expect(send(42)).rejects.toThrow("submit text must be a string");
+    const send = sessionSend(p, "s-1") as unknown as (text: unknown) => Promise<void>;
+    await expect(send(42)).rejects.toThrow("send text must be a string");
     expect(calls).toEqual([]);
   });
 
   it("rejects with the refusal of core unchanged, such as a line break", async () => {
     const { port: p } = port(() => {
-      throw new Error("core.session.submit text must not contain CR or LF");
+      throw new Error("core.session.send text must not contain CR or LF");
     });
-    await expect(sessionSubmit(p, "s-1")("a\nb")).rejects.toThrow("core.session.submit text must not contain CR or LF");
+    await expect(sessionSend(p, "s-1")("a\nb")).rejects.toThrow("core.session.send text must not contain CR or LF");
   });
 
   it("rejects a reply that is not an object", async () => {
     const { port: p } = port(() => "ok");
-    await expect(sessionSubmit(p, "s-1")("x")).rejects.toThrow("core.session.submit reply is not an object");
+    await expect(sessionSend(p, "s-1")("x")).rejects.toThrow("core.session.send reply is not an object");
+    await expect(sessionSend(p, "s-1", "sendnow")("x")).rejects.toThrow("core.session.sendnow reply is not an object");
+  });
+});
+
+describe("declaresSendNow (core F1972, docs/spec/room.md#owner-follow-up)", () => {
+  const sessions = [
+    { session: "s-1", program: null, input: { steer: "\r", sendNow: "\x18\x13" } },
+    { session: "s-2", program: null, input: { steer: "\r" } },
+    { session: "s-3", program: null, input: { steer: "" } },
+    { session: "s-4", program: null },
+  ];
+
+  it("reads whether the input of the session in core.sessions declares sendNow", () => {
+    expect(declaresSendNow(sessions, "s-1")).toBe(true);
+    expect(declaresSendNow(sessions, "s-2")).toBe(false);
+  });
+
+  it("refuses an input that is not {steer, sendNow?} with non-empty texts, and a session that core.sessions does not list", () => {
+    expect(() => declaresSendNow(sessions, "s-3")).toThrow('core.sessions input of s-3 is not {steer, sendNow?} with non-empty texts: {"steer":""}');
+    expect(() => declaresSendNow(sessions, "s-4")).toThrow("core.sessions input of s-4 is not {steer, sendNow?} with non-empty texts: undefined");
+    expect(() => declaresSendNow(sessions, "s-9")).toThrow("session s-9 is not open");
   });
 });
 

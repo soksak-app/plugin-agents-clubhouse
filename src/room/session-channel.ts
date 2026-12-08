@@ -1,8 +1,9 @@
 // The owner side of an owned session (C5, core docs/spec/plugins.md#owned-sessions). The room is the owner surface of its member
-// sessions. It sends a line with core.session.submit {session, text}, which core pastes and ends with Enter and which refuses CR and
-// LF, and reads the program state of a session from its entry
-// of core.sessions, where core gives `program` as {state} or null. The room names no plugin and no sidecar: the session identifier
-// comes from the summon relation (C3).
+// sessions. It sends a line with core.session.send {session, text}, which core pastes and ends with the `steer` input of the session,
+// or with core.session.sendnow {session, text}, which ends it with the `sendNow` input that the session declares; core refuses CR and
+// LF in both (core F1972). It reads the program state and the input of a session from its entry of core.sessions, where core gives
+// `program` as {state} or null and `input` as {steer, sendNow?}. The room names no plugin and no sidecar: the session identifier comes
+// from the summon relation (C3).
 
 export interface SessionCommandPort {
   commands: { execute(name: string, params: Record<string, unknown>): Promise<any> };
@@ -16,15 +17,33 @@ function checkSession(session: string): void {
   if (typeof session !== "string" || session === "") throw new Error("session must be a non-empty text");
 }
 
-// Returns the function that submits a line to the session. A refusal of core rejects with its text; nothing is sent for an invalid
-// session or text.
-export function sessionSubmit(port: SessionCommandPort, session: string): (text: string) => Promise<void> {
+// How core types a line into the session: `send` with the steer input, `sendnow` with the sendNow input (core F1972).
+export type SendInput = "send" | "sendnow";
+
+// Returns the function that sends a line to the session with core.session.send, or with core.session.sendnow for `sendnow`. A refusal
+// of core rejects with its text; nothing is sent for an invalid session or text.
+export function sessionSend(port: SessionCommandPort, session: string, input: SendInput = "send"): (text: string) => Promise<void> {
   checkSession(session);
+  const command = `core.session.${input}`;
   return async (text: string) => {
-    if (typeof text !== "string") throw new Error("submit text must be a string");
-    const reply = await port.commands.execute("core.session.submit", { session, text });
-    if (reply === null || typeof reply !== "object") throw new Error("core.session.submit reply is not an object");
+    if (typeof text !== "string") throw new Error("send text must be a string");
+    const reply = await port.commands.execute(command, { session, text });
+    if (reply === null || typeof reply !== "object") throw new Error(`${command} reply is not an object`);
   };
+}
+
+// Whether the session declares the sendNow input in a value of core.sessions, which lists `input` as {steer, sendNow?} with non-empty
+// texts (core F1972). A session that the list does not hold and an input of another form are refused.
+export function declaresSendNow(sessions: unknown, session: string): boolean {
+  if (!Array.isArray(sessions)) throw new Error("core.sessions is not a list");
+  const entry = sessions.find((item) => item?.session === session);
+  if (entry === undefined) throw new Error(`session ${session} is not open`);
+  const input = entry.input;
+  const text = (value: unknown): boolean => typeof value === "string" && value !== "";
+  if (input === null || typeof input !== "object" || !text(input.steer) || (input.sendNow !== undefined && !text(input.sendNow))) {
+    throw new Error(`core.sessions input of ${session} is not {steer, sendNow?} with non-empty texts: ${JSON.stringify(input)}`);
+  }
+  return input.sendNow !== undefined;
 }
 
 // The sessions of a value of core.sessions whose owner is the surface; a room reattaches only to its own sessions after a restart.

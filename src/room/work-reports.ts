@@ -1,12 +1,12 @@
 // The work reports and the path claims of the members (docs/spec/room.md#work-reports). A member reports, claims and releases with the
 // token of its open turn, which proves the member, and the turn goes on. Each report, claim and release is a record line of the member,
 // `(report) <text>`, `(claim) <paths>` or `(release) <paths>`, which each other member reads in its next turn line
-// (docs/spec/room.md#conversation-first). Outside a turn the room injects only an owner line that the owner sent during a relay, as an
-// owner instruction, into each working session, and into a blocked session when the event of core.sessions shows it working again
-// (docs/spec/room.md#owner-follow-up). The room decides each claim at once in the
+// (docs/spec/room.md#conversation-first). The room injects an owner line that the owner sent during a relay, as an owner instruction,
+// into each working session, and into a blocked session when the event of core.sessions shows it working again, with
+// core.session.sendnow to a session that declares sendNow and with core.session.send otherwise (docs/spec/room.md#owner-follow-up). The room decides each claim at once in the
 // handler, which runs to its end before another handler, so two overlapping claims never both succeed. The claims of a turn are released
 // when the turn closes.
-import { sessionProgram } from "./session-channel";
+import { declaresSendNow, sessionProgram } from "./session-channel";
 import type { AnswerChannel, OpenToken } from "./answer";
 import type { RoomRecord } from "./room-record";
 import type { SubmitQueue } from "./submit-queue";
@@ -81,6 +81,13 @@ export function createWorkReports(ports: WorkPorts, record: RoomRecord, members:
         // A session that core.sessions no longer lists has left the delivery.
         continue;
       }
+      let now: boolean;
+      try {
+        now = declaresSendNow(value, session);
+      } catch (error) {
+        ports.report("room report", `member ${member.id}: ${error instanceof Error ? error.message : String(error)}`);
+        continue;
+      }
       // An idle session receives the lines with its next line, and a blocked session waits for the event that ends the block.
       if (state !== "working") continue;
       injecting.add(session);
@@ -88,11 +95,11 @@ export function createWorkReports(ports: WorkPorts, record: RoomRecord, members:
         .submit(session, () => {
           const lines = record.pending(session, member.id);
           if (lines === null) {
-            // Every unsent line is a line of its own member, which it gave, so nothing is left to send.
-            record.markSent(session, record.lines.length);
+            // Every unsent line is a line of its own member, which it gave, or another line sent them first, so nothing is left to send.
+            record.markSent(session, record.length(session));
             return null;
           }
-          return { text: `${OWNER_INJECT_TEXT} | ${lines.text}`, accepted: () => record.markSent(session, lines.count) };
+          return { text: `${OWNER_INJECT_TEXT} | ${lines.text}`, input: now ? "sendnow" : "send", accepted: () => record.markSent(session, lines.count) };
         })
         .then(
           () => true,

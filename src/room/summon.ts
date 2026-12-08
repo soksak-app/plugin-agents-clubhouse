@@ -1,5 +1,5 @@
 // Summoning (C3): starts each starting member as an owned session of the room surface (core docs/spec/plugins.md#owned-sessions).
-// The room calls core.session.open {plugin, params, size} and stores the member-to-session relation in project data, so the
+// The room calls core.session.open {plugin, params, size, input?} and stores the member-to-session relation in project data, so the
 // relation survives a restart. A stored session is reused only while core.sessions lists it as open. The room holds no plugin
 // identifier in its code: the member definitions, with the plugin that runs each member, come from the caller, which reads them
 // from the agents definitions point.
@@ -18,11 +18,13 @@ export interface MemberDefinition {
 }
 
 // The session of a member as agents resolves it (agents docs/spec/definitions.md#soul-sessions, agents.definition.launch): the plugin,
-// the params of core.session.open and the working folder. The room opens the session itself, so it stays the owner of the session.
+// the params of core.session.open, the working folder and the input of its CLI, absent for a CLI without an entry (agents A189). The room
+// opens the session itself, so it stays the owner of the session, and passes the input to core.session.open (core F1972).
 export interface LaunchValues {
   plugin: string;
   params: Record<string, unknown>;
   cwd: string;
+  input?: unknown;
 }
 
 export interface SummonDeps {
@@ -120,6 +122,7 @@ export async function summonMembers(deps: SummonDeps, request: SummonRequest): P
       plugin: launch.plugin,
       params: launch.params,
       size: await measured(),
+      ...(launch.input === undefined ? {} : { input: launch.input }),
     });
     const session = (reply as { session?: unknown } | null | undefined)?.session;
     if (typeof session !== "string" || session === "") throw new Error("core.session.open reply has no session");

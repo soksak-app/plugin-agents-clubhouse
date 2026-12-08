@@ -53,6 +53,9 @@ export interface RoomRecord {
   // Appends a line at the time of the clock of the record and adds its index to the addressed list of each session that it is addressed
   // to; `answer` holds the time of the turn and the index sentence of an answer of a member.
   append(speaker: string, text: string, answer?: AnswerLine): void;
+  // Calls the listener after each appended line; the returned function ends the watch. The relay sends the lines that arrive during an
+  // open turn into that turn (docs/spec/room.md#relay-rules).
+  watch(listener: () => void): () => void;
   // The clock of the record in epoch milliseconds.
   now(): number;
   // The addressed lines of `session` of the member `self` from its sent position to the end, without its own lines; null when there is
@@ -123,6 +126,7 @@ export function createRoomRecord(
       throw new Error(`${name} ${session} must be an integer from 0 to ${length}, got ${JSON.stringify(count)}`);
     }
   };
+  const appended = new Set<() => void>();
   const unsent = (session: string, self: string): number[] =>
     listOf(session).slice(sentCounts.get(session) ?? 0).filter((index) => lines[index].speaker !== self);
   return {
@@ -142,6 +146,11 @@ export function createRoomRecord(
       lines.push(line);
       for (const [session, list] of lists) if (addressedTo(line, session)) list.push(lines.length - 1);
       changed();
+      for (const listener of [...appended]) listener();
+    },
+    watch(listener) {
+      appended.add(listener);
+      return () => void appended.delete(listener);
     },
     pending(session, self) {
       const indexes = unsent(session, self);

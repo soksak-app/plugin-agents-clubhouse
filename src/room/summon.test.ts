@@ -29,9 +29,10 @@ const DEFINITIONS: MemberDefinition[] = [
   { id: "beta", name: "Beta", plugin: FIXTURE_PLUGIN, cwd: "/work/app" },
 ];
 
-// The session values that agents.definition.launch answers for each fixture definition (agents docs/spec/definitions.md#soul-sessions).
+// The session values that agents.definition.launch answers for each fixture definition (agents docs/spec/definitions.md#soul-sessions):
+// alpha with the input of its CLI, beta, a CLI without an entry in the table of agents, without one (agents A189).
 const LAUNCHES: Record<string, LaunchValues> = {
-  alpha: { plugin: FIXTURE_PLUGIN, params: { program: "alpha-cli", args: [] }, cwd: "/work/app" },
+  alpha: { plugin: FIXTURE_PLUGIN, params: { program: "alpha-cli", args: [] }, cwd: "/work/app", input: { steer: "\r", sendNow: "\x18\x13" } },
   beta: { plugin: FIXTURE_PLUGIN, params: { program: "beta-cli", args: ["--fast"] }, cwd: "/work/app" },
 };
 const launchOf = async (definition: MemberDefinition): Promise<LaunchValues> => LAUNCHES[definition.id]!;
@@ -90,13 +91,13 @@ describe("summonMembers — an open member is reattached without the terminal ch
 });
 
 describe("summonMembers — one owned session per starting member", () => {
-  it("opens each starting member with core.session.open in definition order and stores the relation", async () => {
+  it("opens each starting member with core.session.open in definition order, with the input of its launch, and stores the relation", async () => {
     const data = fakeData();
     const sessions = createMemberSessionStore(data, "room-1");
     const { room, calls } = roomPort(openedSession);
     const out = await summon({ room, sessions, now: () => 42, terminalPlugins: TERMINALS, openSessions: openSessions(), opened: createOpenedSessions() }, { definitions: DEFINITIONS, starting: ["alpha", "beta"], size: async () => SIZE });
     expect(calls).toEqual([
-      { name: "core.session.open", params: { plugin: FIXTURE_PLUGIN, params: { program: "alpha-cli", args: [] }, size: SIZE } },
+      { name: "core.session.open", params: { plugin: FIXTURE_PLUGIN, params: { program: "alpha-cli", args: [] }, size: SIZE, input: { steer: "\r", sendNow: "\x18\x13" } } },
       { name: "core.session.open", params: { plugin: FIXTURE_PLUGIN, params: { program: "beta-cli", args: ["--fast"] }, size: SIZE } },
     ]);
     expect(out.map((r) => [r.id, r.opened])).toEqual([["alpha", true], ["beta", true]]);

@@ -12,11 +12,18 @@ type State = "idle" | "working" | "blocked";
 const MEMBERS = [{ id: "a", name: "Alpha", session: "s-a" }, { id: "b", name: "Beta", session: "s-b" }, { id: "c", name: "Gamma", session: "s-c" }];
 const nameOf = (speaker: string): string => MEMBERS.find((m) => m.id === speaker)?.name ?? speaker;
 
-function room(states: Record<string, State>) {
+// The input of each session as core.sessions lists it (core F1972): a session of the mock core declares sendNow when `sendNow` names it.
+const inputOf = (session: string, sendNow: string[]) => (sendNow.includes(session) ? { steer: "\r", sendNow: "\x18\x13" } : { steer: "\r" });
+
+function room(states: Record<string, State>, sendNow: string[] = []) {
   const submitted: { session: string; text: string }[] = [];
-  let value = () => Object.entries(states).map(([session, state]) => ({ session, program: { state } }));
+  // The command of each send, in order.
+  const sent: string[] = [];
+  let value = () => Object.entries(states).map(([session, state]) => ({ session, program: { state }, input: inputOf(session, sendNow) }));
   const commands = {
     execute: async (name: string, params: Record<string, unknown>) => {
+      if (name !== "core.session.send" && name !== "core.session.sendnow") throw new Error(`unexpected command ${name}`);
+      sent.push(name);
       submitted.push({ session: params.session as string, text: params.text as string });
       return {};
     },
@@ -36,10 +43,10 @@ function room(states: Record<string, State>) {
   work = createWorkReports({ answers, lines, sessions: () => value(), report: (where, text) => void reports.push(`${where}: ${text}`) }, record, () => MEMBERS);
   const set = (session: string, state: State) => {
     states = { ...states, [session]: state };
-    value = () => Object.entries(states).map(([s, st]) => ({ session: s, program: { state: st } }));
+    value = () => Object.entries(states).map(([s, st]) => ({ session: s, program: { state: st }, input: inputOf(s, sendNow) }));
     work!.inject();
   };
-  return { record, answers, work, submitted, reports, set };
+  return { record, answers, work, submitted, sent, reports, set };
 }
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -137,6 +144,16 @@ describe("an owner line during a relay (docs/spec/room.md#owner-follow-up)", () 
     r.set("s-b", "working");
     await flush();
     expect(r.submitted.map((entry) => entry.session)).toEqual(["s-b"]);
+  });
+
+  it("is sent with core.session.sendnow to a session that declares sendNow, and with core.session.send to one that declares none", async () => {
+    const r = room({ "s-a": "working", "s-b": "working", "s-c": "idle" }, ["s-a"]);
+    r.record.append("owner", "stop and use port 4000");
+    r.work.followUp();
+    await flush();
+    expect(r.submitted.map((entry) => entry.session)).toEqual(["s-a", "s-b"]);
+    expect(r.sent).toEqual(["core.session.sendnow", "core.session.send"]);
+    expect(r.reports).toEqual([]);
   });
 
   it("injects no owner line that is no follow-up, such as the message that started the relay", async () => {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C197: 열린 turn이 있는 member에게 향한 줄은 `core.session.send`로 그 turn에 보내고 거기서 답을 받으며, owner follow-up은 `sendNow`를 선언한 session에 `core.session.sendnow`로 가고, 방은 launch의 `input`을 `core.session.open`에 넘긴다. core F1972와 agents A189가 필요하다.
 - C196: 방에는 turn 한도가 없다. Setting `conversationTurns`와 그 한도 줄을 없앴고, 대화는 settle할 때, owner를 기다릴 때, 또는 `conversation.stop`으로 끝난다.
 - C193: Protocol 줄은 각 member에게 turn 시작에 작업의 예상 크기를, 각 단계 뒤에 진행을 `report`로 알리라고 한다. 답은 최종 결과로 남는다.
 - C192: 방에는 대화가 하나 있다. Member는 동시에 대화하고, 각 답은 도착할 때 덧붙으며 mention한 member를 바로 또는 열린 turn이 끝난 직후 시작한다. mode `turn`과 `simul`, `mode.set`, mode button, setting `kibitzDefault`를 없앴고, `mode`가 있는 0.0.36 이하의 tab state도 계속 읽는다.

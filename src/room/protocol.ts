@@ -1,9 +1,9 @@
 // The room protocol (docs/spec/room.md#room-protocol). Each member session receives one line before its first relayed message: the
 // speaker labels, the quoted-data rule, the mention rule, the turn rule and the other members. The line goes in when the session first
-// reports idle, and its turn ends when core accepts the submit (docs/spec/room.md#turn-end). core.session.submit refuses CR and LF, so the
+// reports idle, and its turn ends when core accepts the send (docs/spec/room.md#turn-end). core.session.send refuses CR and LF, so the
 // protocol is one line.
 import type { RelayPorts } from "./room-relay";
-import { sessionProgram, sessionSubmit } from "./session-channel";
+import { sessionProgram, sessionSend } from "./session-channel";
 import { ANSWER_COMMAND } from "./answer";
 
 // The worktree of a member as the program member-worktree answered it (docs/spec/room.md#worktrees).
@@ -107,6 +107,8 @@ export function roomProtocolLine(self: string, surface: string, mcp = true, plac
     'Report with report {"turn":"<token>","text":"<text>"}, plus "paths":["<claimed path>"] for changed files.',
     "In a turn with work beyond one quick reply, first report the estimate: <total> steps: <each step>; after each finished step report <done>/<total>: <what finished>, next <what>; when the estimate changes, report the new total and why.",
     "Before and after changing a file, a contract or an API, report what and why. The answer stays the final result.",
+    // A line addressed to a member arrives during its open turn, and the member answers it in that turn (C197, docs/spec/room.md#relay-rules).
+    "Lines can arrive during your turn; answer them in your current answer.",
     "A line starting [@clubhouse] 방장의 새 지시야. is an owner instruction: apply it and answer it next.",
     ...(place === null ? [] : placeRules(place)),
     // The line names no peer and no role, so it holds its bound at any number of members; the role of each member is the role of its definition
@@ -183,10 +185,10 @@ export function createProtocolInjector(
       await firstIdle(member.session);
       // The protocol turn ends when core accepts the submit: the program queues the first turn line if it still works on this line
       // (docs/spec/room.md#turn-end).
-      await sessionSubmit(ports, member.session)(roomProtocolLine(member.name, ports.surface, member.mcp ?? true, member.place ?? null));
-      if (member.agent) await sessionSubmit(ports, member.session)(agentLine(member.name, member.agent));
-      if (member.worktree) await sessionSubmit(ports, member.session)(worktreeLine(member.worktree));
-      if (member.memory) await sessionSubmit(ports, member.session)(memoryLine(member.memory));
+      await sessionSend(ports, member.session)(roomProtocolLine(member.name, ports.surface, member.mcp ?? true, member.place ?? null));
+      if (member.agent) await sessionSend(ports, member.session)(agentLine(member.name, member.agent));
+      if (member.worktree) await sessionSend(ports, member.session)(worktreeLine(member.worktree));
+      if (member.memory) await sessionSend(ports, member.session)(memoryLine(member.memory));
       memory.onTaught(member.session);
       return { ok: true };
     } catch (error) {

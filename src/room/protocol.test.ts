@@ -23,7 +23,7 @@ function fakeCore(initial: Record<string, State | null>) {
     waiting: status.waiting,
     commands: {
       execute: async (name, params) => {
-        if (name !== "core.session.submit") throw new Error(`unexpected command ${name}`);
+        if (name !== "core.session.send") throw new Error(`unexpected command ${name}`);
         submitted.push({ session: params.session as string, text: params.text as string });
         set(params.session as string, "working");
         queueMicrotask(() => set(params.session as string, "idle"));
@@ -170,11 +170,11 @@ describe("createProtocolInjector", () => {
 
   it("reports a failed protocol turn and resolves with the refusal of the member", async () => {
     const core = fakeCore({ "s-1": "idle" });
-    core.ports.commands.execute = async () => { throw new Error("core.session.submit refused"); };
+    core.ports.commands.execute = async () => { throw new Error("core.session.send refused"); };
     const reports: string[] = [];
     const injector = createProtocolInjector(core.ports, (where, text) => void reports.push(`${where}: ${text}`));
-    expect(await injector.ensure(claude)).toEqual({ ok: false, reason: "member reviewer: core.session.submit refused" });
-    expect(reports).toEqual(["room protocol: member reviewer: core.session.submit refused"]);
+    expect(await injector.ensure(claude)).toEqual({ ok: false, reason: "member reviewer: core.session.send refused" });
+    expect(reports).toEqual(["room protocol: member reviewer: core.session.send refused"]);
   });
 
   it("ends without an error when the session ends before its protocol turn, and teaches the session that replaces it", async () => {
@@ -341,6 +341,12 @@ describe("soksak knowledge", () => {
       expect(line.length).toBeLessThan(3500);
     }
   });
+  // C197 (docs/spec/room.md#room-protocol): lines addressed to a member arrive during its open turn, and it answers them in that turn.
+  it("the protocol line tells that lines can arrive during the turn and are answered in the current answer", () => {
+    for (const place of [null, { leader: null }, { leader: "Lead" }]) {
+      expect(roomProtocolLine("Claude", "room-1", true, place)).toContain("Lines can arrive during your turn; answer them in your current answer.");
+    }
+  });
   it("the protocol line tells how to read an injected owner instruction", () => {
     expect(roomProtocolLine("Claude", "room-1")).toContain("A line starting [@clubhouse] 방장의 새 지시야. is an owner instruction: apply it and answer it next.");
   });
@@ -420,6 +426,6 @@ describe("the protocol line bound at the largest configuration", () => {
       roomProtocolLine(name, "tab-2fm4e7", mcp, { leader: null }).length,
       roomProtocolLine(`${name}-16`, "tab-2fm4e7", mcp, { leader: name }).length,
     ]);
-    expect(lengths).toEqual([[3224, 3312, 3409], [3100, 3188, 3285]]);
+    expect(lengths).toEqual([[3295, 3383, 3480], [3171, 3259, 3356]]);
   });
 });
