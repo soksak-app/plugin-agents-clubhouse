@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C201: main push와 pull request는 workflow를 시작하지 않는다. 사람이 `gh workflow run ci.yml -R soksak-app/plugin-agents-clubhouse --ref main`으로 검사를 실행하고, release는 `release.yml`을 통해 실행한다.
 - C199: 각 말풍선과 방의 각 줄은 그 줄의 시각을 window의 local 시각으로, 오늘이면 `HH:mm`, 더 오래된 줄이면 날짜와 함께 보여 준다. 시각이 없는 줄은 보여 주지 않는다.
 - C198: 덧붙일 말이 없는 member는 `read {turn}`으로 turn을 끝낸다. 이 command는 turn을 닫고 그 줄을 받은 것으로 세며 record 줄을 덧붙이지 않는다. Conversation status는 줄마다 `receivedBy`를 담고 view는 그 줄을 받은 member를 밝힌다. core F1972와 agents A189가 필요하다.
 - C197: 열린 turn이 있는 member에게 향한 줄은 `core.session.send`로 그 turn에 보내고 거기서 답을 받으며, owner follow-up은 `sendNow`를 선언한 session에 `core.session.sendnow`로 가고, 방은 launch의 `input`을 `core.session.open`에 넘긴다. core F1972와 agents A189가 필요하다.

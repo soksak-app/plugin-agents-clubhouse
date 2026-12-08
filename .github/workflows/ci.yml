@@ -2,12 +2,10 @@ name: ci
 # build-machine: skip build reason=the release workflow builds and packs the plugin
 # build-machine: skip smoke reason=a plugin runs only inside the application; the core window checks start it
 
-# A push to main and a pull request run the checks; release.yml calls this workflow when a person starts a release.
+# A person dispatches this workflow, or release.yml calls it when a person starts a release; a push and a pull request run no workflow.
 on:
-  push:
-    branches: [main]
   workflow_call:
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
