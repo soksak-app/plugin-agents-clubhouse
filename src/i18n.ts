@@ -24,8 +24,33 @@ const strings = {
   },
   waitingFor: {
     en: "waiting for {name}: {step}, program {program}",
-    ko: "{name} 기다리는 중: {step}, program {program}",
+    ko: "{name} 기다리는 중: {step} · 프로그램 {program}",
   },
+  // The steps and the program states of a waiting line (C233); the English words are those of the conversation status.
+  waitProtocol: { en: "protocol", ko: "방 규칙 확인" },
+  waitTurn: { en: "turn", ko: "차례 시작" },
+  waitAnswer: { en: "answer", ko: "답" },
+  waitIdleNoAnswer: { en: "idle without answer", ko: "답 없이 멈춤" },
+  programIdle: { en: "idle", ko: "쉼" },
+  programWorking: { en: "working", ko: "작업 중" },
+  programBlocked: { en: "blocked", ko: "질문 중" },
+  programEnded: { en: "ended", ko: "끝남" },
+  programUnknown: { en: "null", ko: "상태 모름" },
+  // The lines that the room appends to its record, drawn in the language of the page (C233); the English text is the record text.
+  systemSettled: { en: "the conversation settled", ko: "대화가 마무리되었습니다" },
+  systemStopped: { en: "the conversation ended: the owner stopped it", ko: "방장이 대화를 멈췄습니다" },
+  systemRelayFailed: { en: "the relay failed: {error}", ko: "전달하지 못했습니다: {error}" },
+  systemNewSession: {
+    en: "@{name} starts a new session: its folder {cwd} left the repository {root}, and its worktree {worktree} stays",
+    ko: "@{name} 새 세션을 시작합니다: 폴더 {cwd}가 저장소 {root}를 벗어났고, worktree {worktree}는 그대로 둡니다",
+  },
+  systemNoWorktree: { en: "@{name} works in {cwd} without a worktree", ko: "@{name}는 worktree 없이 {cwd}에서 일합니다" },
+  systemMemoryIndex: {
+    en: "the memory index {index} has {lines} lines, over {limit}; move pages into topic folders",
+    ko: "메모리 색인 {index}가 {lines}줄로 {limit}줄을 넘습니다. 페이지를 주제 폴더로 옮기세요",
+  },
+  noteClaim: { en: "claim", ko: "맡음" },
+  noteRelease: { en: "release", ko: "놓음" },
   questionAsks: {
     en: "The program of {name} asks a question and waits for its answer:",
     ko: "{name}의 프로그램이 질문하고 답을 기다립니다:",
@@ -131,6 +156,7 @@ export function t(key: I18nKey, lang: string): string {
 /** 플레이스홀더({key}) 치환 포함 번역 함수. */
 export function tp(key: I18nKey, lang: string, vars: Record<string, string>): string {
   let s = t(key, lang);
-  for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, v);
+  // A function replacement keeps a `$` of the value, such as one of a path or of an error text, as it is.
+  for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, () => v);
   return s;
 }

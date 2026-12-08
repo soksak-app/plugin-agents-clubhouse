@@ -18,7 +18,7 @@ import { closeEndedTabs, createArrangementStatus, endedRoomSession } from "./roo
 import { createGroupSelect, fillGroupSelect } from "./room/group-select";
 import { ROOM_CSS, createRoomComponents, type MemberRowProps } from "./room/components";
 import { isolatedProgram } from "./room/isolation";
-import { conversationView, elapsedLabel, lineTime, nextLabelChange } from "./room/bubbles";
+import { conversationView, elapsedLabel, lineTime, nextLabelChange, type NoteKind } from "./room/bubbles";
 import { createFollow, type FollowState } from "./room/follow";
 import { createStopState } from "./room/stop-state";
 import { readAgentDefinitions, startFolders, type AgentDataGet, type AgentDefinition } from "./room/definitions";
@@ -34,7 +34,8 @@ import { CLAIM_COMMAND, RELEASE_COMMAND, REPORT_COMMAND, createWorkReports, type
 import { answerSections } from "./room/sections";
 import { createRoomRecord, leaderRoute, receivedBy, settledRelay } from "./room/room-record";
 import { agentFileText, agentNameOf, roleFileOf } from "./room/agent-file";
-import { createConversationStatus, waitLabel } from "./room/conversation-status";
+import { createConversationStatus } from "./room/conversation-status";
+import { noteText, systemText, waitText } from "./room/system-text";
 import { createRoomCheck, type RoomCheckValue } from "./room/check";
 import { createMemberOpen, relayGroup } from "./room/member-open";
 import { MEMORY_INDEX_LIMIT, createProtocolInjector, type AgentPlace, type MemberWorktree, type ProtocolOutcome } from "./room/protocol";
@@ -912,11 +913,12 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     const timeOf = (index: number): string | null => lineTime(value.entries[index]?.at ?? null, now, lang);
     const progress = new Map<string, string>();
     const leaderId = members.find((entry) => entry.leader)?.id ?? null;
-    const noteText = (note: { kind: string; text: string }): string => `${note.kind} · ${note.text}`;
+    const noteLine = (note: { kind: NoteKind; text: string }): string => noteText(note, lang);
     // Each entry is a Bubble or a room line (docs/spec/room.md#conversation-view).
     const rows = conversationView(value.entries, members.map((entry) => entry.id)).map((item) => {
       if (item.kind === "system") {
-        const line = elText("div", item.text, "st-system");
+        // The record keeps the English text; the view draws it in the language of the page (C233).
+        const line = elText("div", systemText(item.text, lang), "st-system");
         const time = lineTime(value.entries[item.index]?.at ?? null, now, lang);
         if (time !== null) line.append(elText("span", time, "st-at"));
         const received = receivedMark(item.index);
@@ -928,7 +930,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
         const box = el("div", "ch-bub");
         const who = el("div", "ch-who");
         who.append(elText("b", memberName(item.speaker)));
-        box.append(who, ...item.notes.map((note) => elText("div", noteText(note), "ch-note")));
+        box.append(who, ...item.notes.map((note) => elText("div", noteLine(note), "ch-note")));
         return indexed(box, item.index);
       }
       // The reports of one turn are one bubble of their member, addressed to the speakers of the lines of its turn, with the last report,
@@ -967,7 +969,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
         meta: [...(time === null ? [] : [time]), ...(item.elapsedMs === null ? [] : [elapsedLabel(item.elapsedMs, lang)])],
         received: receivedNames(item.index),
         receivedLabel: t("readLabel", lang),
-        notes: item.notes.map(noteText),
+        notes: item.notes.map(noteLine),
       });
       return indexed(bubble, item.index);
     });
@@ -978,7 +980,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       if (!waitStarts.has(key)) waitStarts.set(key, Date.now());
       const line = elText("div", "", "st-pending st-waiting");
       line.dataset.key = key;
-      line.dataset.text = tp("waitingFor", lang, { name: memberName(wait.member), step: waitLabel(wait), program: String(wait.program) });
+      line.dataset.text = waitText(memberName(wait.member), wait, lang);
       return line;
     });
     // A blocked member shows the question that its program asks and the button that makes the tab of its session active, where the

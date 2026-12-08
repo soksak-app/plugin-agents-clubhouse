@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C233: 한국어 방은 스스로 그리는 줄을 한국어로 그린다: `대화가 마무리되었습니다`, `방장이 대화를 멈췄습니다`, `<이름> 기다리는 중: 답 · 프로그램 작업 중`, note `맡음`/`놓음`. Record는 영어 문장을 그대로 둔다.
 - C232: 메시지 입력은 placeholder의 줄 수만큼 늘어나서, 방이 어떤 폭이어도 `메시지… (Enter 전송, @이름 지목, @all 모두)`를 다 보인다.
 - C231: 방 머리줄은 어떤 폭에서도 요약 Badge와 멈춤 버튼을 온전히 보인다. 그룹 이름은 말줄임표로 끝나고, 360pt 이하의 대화 열은 요약을 자기 줄에 보인다.
 - C230: Member는 방 card의 card sidebar section `멤버`(`ui/members.html`)이고 기본으로 방 card의 오른쪽 sidebar에 있다. 새 status `members`로 자기 card의 방 tab을 따르고, 줄을 누르면 그 member의 terminal이 보인다. 방 view의 member section, 그 접힘, command `members.fold`, element `fold`는 없어진다.
