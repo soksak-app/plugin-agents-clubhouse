@@ -99,7 +99,7 @@ export function createWorkReports(ports: WorkPorts, record: RoomRecord, members:
             record.markSent(session, record.length(session));
             return null;
           }
-          return { text: `${OWNER_INJECT_TEXT} | ${lines.text}`, input: now ? "sendnow" : "send", accepted: () => record.markSent(session, lines.count) };
+          return { text: `${OWNER_INJECT_TEXT} | ${lines.text}`, input: now ? "sendnow" : "send", count: lines.count, accepted: () => record.markSent(session, lines.count) };
         })
         .then(
           () => true,

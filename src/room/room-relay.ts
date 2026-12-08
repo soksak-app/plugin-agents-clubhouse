@@ -87,13 +87,12 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-// Resolves true when the session has no open turn and its program is not blocked: a session with an open token waits for its answer, and
-// a blocked session waits for the next value of core.sessions that shows it not blocked, because a question of its program would take
-// the line as its answer (docs/spec/room.md#turn-end). An idle or a working session takes the line at once, because the program queues
-// a line typed while it works. The wait is the step `turn` of the conversation status. A stop of the owner ends the wait with false.
+// Resolves true when the program of the session is not blocked: a blocked session waits for the next value of core.sessions that shows
+// it not blocked, because a question of its program would take the line as its answer (docs/spec/room.md#turn-end). An idle or a working
+// session takes the line at once, also while it holds a turn token, because the program queues a line typed while it works or takes it
+// into its current turn (C206, docs/spec/room.md#delivery). The wait is the step `turn` of the conversation status. A stop of the owner ends the wait with false.
 async function lineFree(ports: RelayPorts, member: RelayMember, stopping?: ConversationBound["stopping"]): Promise<boolean> {
   const session = member.session;
-  if (ports.answers.has(session)) await ports.answers.settled(session);
   const stateOf = (value: unknown): string => {
     try {
       return sessionProgram(value, session) ?? "none";
@@ -186,6 +185,7 @@ async function relayToMember(
         const count = lines === null ? record.length(member.session) : lines.count;
         return {
           text: `[@clubhouse] ${lines === null ? EMPTY_TURN_TEXT : `${TURN_TEXT} | ${leftNote(lines, ports.surface)}${lines.text}`} | ${end}`,
+          count,
           accepted: () => {
             submittedAt = record.now();
             record.markSent(member.session, count);
@@ -329,6 +329,7 @@ async function runLeader(
         return {
           text: `${owner ? OWNER_INJECT_TEXT : STEER_TEXT} | ${leftNote(lines, ports.surface)}${lines.text}`,
           input: now ? "sendnow" : "send",
+          count: lines.count,
           accepted: () => {
             if (current()) record.markSent(session, lines.count);
           },

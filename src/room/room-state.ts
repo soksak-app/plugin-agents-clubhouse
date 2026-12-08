@@ -5,6 +5,7 @@
 import { isIndexSentence, type OpenToken } from "./answer";
 import type { MemberWorktree } from "./protocol";
 import type { ConversationRecord } from "./resume";
+import { LINE_STATES, type SessionCursor } from "./harvest";
 
 export interface RoomState {
   // The identifier of the assigned group of the agents plugin, or null without one (docs/spec/room.md#group).
@@ -30,6 +31,9 @@ export interface RoomState {
   worktrees: Record<string, MemberWorktree>;
   // The conversation of each member whose session opened, by member identifier (docs/spec/room.md#conversation-resume).
   conversations: Record<string, ConversationRecord>;
+  // The reading state of each member session: the lines that the room typed and follows in its items (docs/spec/room.md#delivery). A
+  // state written before 0.0.37 has none and reads as {}.
+  harvest: Record<string, SessionCursor>;
 }
 
 // The largest tab state that surface.unload of plugin.json declares.
@@ -46,7 +50,7 @@ export function serializedRoomState(state: RoomState): string {
 // The modes of the tab state of 0.0.36 and earlier. The room has one conversation and ignores a stored mode, because refusing it would leave
 // every room tab of those versions unreadable (docs/spec/room.md#restart).
 const EARLIER_MODES: readonly string[] = ["turn", "simul"];
-const FIELDS: readonly string[] = ["group", "mode", "folded", "conversation", "sessions", "protocolSessions", "addressed", "delivered", "sent", "turns", "worktrees", "conversations"];
+const FIELDS: readonly string[] = ["group", "mode", "folded", "conversation", "sessions", "protocolSessions", "addressed", "delivered", "sent", "turns", "worktrees", "conversations", "harvest"];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -148,6 +152,25 @@ export function parseRoomState(value: unknown): RoomState | null {
       );
     }
   }
+  const harvest = state.harvest ?? {};
+  if (typeof harvest !== "object" || harvest === null || Array.isArray(harvest)) {
+    throw new Error(`room tab state: harvest must be an object of session to reading state, got ${JSON.stringify(harvest)}`);
+  }
+  for (const [session, entry] of Object.entries(harvest as Record<string, unknown>)) {
+    const one = entry as Record<string, unknown> | null;
+    const valid =
+      session !== "" && typeof one === "object" && one !== null && !Array.isArray(one) && Object.keys(one).sort().join() === "from,generation,lines" &&
+      (one.generation === null || Number.isInteger(one.generation)) && Number.isInteger(one.from) && (one.from as number) >= 0 &&
+      Array.isArray(one.lines) &&
+      one.lines.every((line: Record<string, unknown> | null) =>
+        typeof line === "object" && line !== null && typeof line.hash === "string" && /^[0-9a-f]{16}$/.test(line.hash) &&
+        Number.isInteger(line.count) && (line.count as number) >= 0 && LINE_STATES.includes(line.state as string) &&
+        Object.keys(line).every((key) => ["hash", "count", "state", "reason"].includes(key)) &&
+        (line.reason === undefined || typeof line.reason === "string"));
+    if (!valid) {
+      throw new Error(`room tab state: harvest ${session} must be {generation, from, lines: [{hash, count, state}]}, got ${JSON.stringify(entry)}`);
+    }
+  }
   return {
     group,
     folded: state.folded,
@@ -160,5 +183,8 @@ export function parseRoomState(value: unknown): RoomState | null {
     turns: turns.map((token) => ({ turn: token.turn, session: token.session, member: token.member, count: token.count })),
     worktrees: Object.fromEntries(Object.entries(worktrees as Record<string, MemberWorktree>).map(([member, tree]) => [member, { ...tree }])),
     conversations: Object.fromEntries(Object.entries(conversations as Record<string, ConversationRecord>).map(([member, entry]) => [member, { ...entry }])),
+    harvest: Object.fromEntries(
+      Object.entries(harvest as Record<string, SessionCursor>).map(([session, cursor]) => [session, { ...cursor, lines: cursor.lines.map((line) => ({ ...line })) }]),
+    ),
   };
 }

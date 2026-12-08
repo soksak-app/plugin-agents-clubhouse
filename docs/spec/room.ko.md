@@ -6,7 +6,7 @@
 
 ## Manifest
 
-`sok plugin install`이 같은 text로 manifest를 거부하므로, `plugin.json`은 plugin이 설치되는 core version의 release인 `@soksak/plugin-api`의 `validateManifest`를 통과한다. Test `src/manifest-validation.test.ts`가 이를 호출한다. Status와 command schema는 core exposure schema subset의 keyword `type`, `properties`, `required`, `items`, `enum`만 쓰고, `minimum` 같은 범위는 description에 적는다. Manifest는 `@soksak/plugin-agents` `>=0.0.10`에 의존한다. 저장된 group이 leader를 가지는 첫 release이므로([group](#group)), 설치가 leader 없는 group과 방을 함께 두지 않는다.
+`sok plugin install`이 같은 text로 manifest를 거부하므로, `plugin.json`은 plugin이 설치되는 core version의 release인 `@soksak/plugin-api`의 `validateManifest`를 통과한다. Test `src/manifest-validation.test.ts`가 이를 호출한다. Status와 command schema는 core exposure schema subset의 keyword `type`, `properties`, `required`, `items`, `enum`만 쓰고, `minimum` 같은 범위는 description에 적는다. Manifest는 `@soksak/plugin-agents` `>=0.0.22`에 의존한다. `agents.session.read`가 item의 `generation`을 알리고 `agents.session.list`가 새 item마다 tab의 row를 바꾸는 첫 release이며, [delivery](#delivery)가 이를 읽는다. 저장된 group은 leader를 가진다([group](#group)).
 
 `plugin.json`은 `requires` `["terminal"]`을 선언하므로, core는 core의 `terminal` category plugin이 있을 때만 방을 설치하고 시작한다. 방은 그 category의 plugin에서만 member를 시작한다. Session을 열기 전에 상태 `core.plugin-categories`의 `terminal` 목록에 없는 plugin의 member를 `member <id>: plugin <plugin> is not a terminal plugin`으로 거절한다. Summon은 열어야 할 첫 member 전에 `core.plugin-categories`의 첫 값을 기다리므로, open session만 다시 연결하는 summon은 기다리지 않는다. 첫 값 전에 끝난 watch는 기다리는 각 summon을 `core.plugin-categories watch failed: <reason>`으로 거절하며, 다음 summon은 새 watch를 시작한다. 거절된 watch는 core F1223이 배포될 때까지 방에 callback을 주지 않는다(view가 거절을 error line으로 쓴다). 그래서 그 watch를 기다리는 summon은 이유 없이 기다리며, 이 빈틈은 C168-2다. Session이 열린 member는 이 검사 없이 다시 연결된다.
 
@@ -111,7 +111,7 @@ Turn은 program이 `idle`이든 `working`이든 session의 submit queue로 줄�
 5. 열린 turn이 없고 시작하는 turn도 없으면, relay의 모든 member의 마지막 답이 `settled`일 때 방은 `[@clubhouse] the conversation settled`를, 그 밖에는 `[@clubhouse] the conversation waits for the owner: @<name> continue`를 덧붙인다([settling](#settling)).
 6. `conversation.stop`은 모든 열린 turn을 답 없이 끝내고 turn을 시작하지 않으며, 방은 `[@clubhouse] the conversation ended: the owner stopped it` 한 줄을 덧붙인다.
 7. 실패한 turn은 turn을 시작하지 않는다. 열린 turn은 끝까지 진행되고, relay는 시간 순서로 첫 실패로 reject한다([받는 member](#receivers)).
-8. Turn 줄은 member의 session에 열린 turn token이 있거나 session이 `blocked`인 동안 기다리고([turn end](#turn-end)), inject된 owner 줄처럼 session의 submit queue를 지난다([work reports](#work-reports)).
+8. Turn 줄은 바로 친다([delivery](#delivery)). Member의 session이 `blocked`인 동안만 기다리고([turn end](#turn-end)) restart 전부터 남은 turn token은 기다리지 않으며, inject된 owner 줄처럼 session의 submit queue를 지난다([work reports](#work-reports)).
 9. Member에게 향한 record 줄([addressed views](#addressed-views))이, member의 열린 turn의 turn 줄이 session의 submit queue에 든 뒤에 도착하면, 그 queue를 지나 `core.session.send`로 그 turn에 바로 보낸다. 이 명령은 session의 `steer` input을 친다. 줄은 `[@clubhouse] 작업 중에 온 줄이야. 지금 답에서 함께 답해.` 뒤에 member가 아직 받지 않은 record 줄을 turn 줄처럼 record 순서로 담는다. 이 줄에는 token이 없고, 그 안에 owner 줄이 있으면 [owner follow-up](#owner-follow-up) 줄이 된다. 줄은 turn 줄처럼 `sent`를 올리고 turn의 답이 `delivered`를 `sent`로 올리므로, member는 그 줄에 열린 turn의 답에서 답하고 그 turn 뒤에 그 줄로 turn을 받지 않는다. Session이 `blocked`인 동안 줄은 기다리고, core.sessions의 값이 blocked가 아님을 보여 줄 때 간다. Core가 turn의 답이 도착한 뒤에야 줄을 받아들이면 `sent`는 그대로이므로 다음 turn 줄이 그 줄을 다시 담고, 줄은 사라지지 않는다. Turn 줄이 queue에 들기 전에 도착한 줄은 turn 줄이 담는다.
 
 `message.send`는 도착 순서의 답으로 끝난다.
@@ -119,6 +119,12 @@ Turn은 program이 `idle`이든 `working`이든 session의 submit queue로 줄�
 결정(C197): 열린 turn이 있는 member는 자기를 mention한 답마다 대기 turn을 받았으므로, 긴 turn을 일하는 leader는 worker의 답을 그 뒤의 turn에서야 읽었고 그런 답마다 turn이 하나 더 들었다. `core.session.send`는 각 session이 선언한 `steer` input(agents CLI 인터페이스)을 치며, Claude Code는 실행 중인 tool call이 끝날 때, Codex는 바로 실행 중인 turn에 그것을 넘기므로 member는 일하는 turn에서 그 줄을 읽는다.
 
 결정: 방에는 mode `turn`과 `simul`, command `mode.set`, header의 mode button, plugin setting `kibitzDefault`가 있었다. `simul`에서는 batch가 모든 member를 기다린 뒤에야 답이 mention한 turn을 시작했으므로, worker를 mention한 leader 답도 가장 느린 member를 기다렸다. 다른 member가 일하는 동안 도착한 답은 batch 전체가 끝난 뒤의 turn에서야 그 member에게 주어졌고, 따라잡는 turn은 한 member씩 진행됐다. 각 답이 도착할 때 자기 turn을 시작하는 하나의 대화에서는 어떤 member도 필요 없는 member를 기다리지 않으므로, mode, command, button, setting을 없앤다(C192).
+
+## Delivery
+
+방은 member에게 가는 모든 줄을 session의 owner로서 그 member의 session에 직접 친다. `core.session.send`로 치고, `sendNow`를 선언한 session에 가는 owner 줄은 `core.session.sendnow`로 친다([owner follow-up](#owner-follow-up)). 프로그램이 `idle`이든 `working`이든 바로 친다(C206). Restart 전부터 남은 session의 turn token은 줄을 붙잡지 않는다. 그 relay는 restart와 함께 끝났으므로, member의 다음 turn 줄이 그 token을 닫고 member가 아직 받지 않은 줄을 담는다. `blocked` session만 기다린다. 프로그램의 질문이 줄을 답으로 받기 때문이다([turn end](#turn-end)). 방은 `agents.session.submit`으로 치지 않는다. 그 command는 owned session의 화면을 `core.session.input`과 `runtime.session.watch`로 치고 읽는데, core는 이 둘을 session의 owner인 방 tab에만 허락하기 때문이다.
+
+줄은 agent가 받았을 때 받은 것으로 센다. Session의 `user` item이 그 text를 담을 때, 또는 claude가 일하는 동안 session의 queue가 그 줄을 담을 때다. 방은 `core.sessions`에서 그 session을 보여 주는 tab에 대해 agents plugin의 `agents.session.read {tab, from, count}`와 `agents.session.meta {tab}`로 이를 읽는다. 둘 다 agents의 tracker로 session 파일을 읽고 화면은 읽지 않으므로, 방은 agents의 무엇도 소유하지 않고 읽는다. 받지 않은 줄이 있는 session은 그 tab의 row를 바꾸는 `agents.session.list` 값마다 session당 한 번에 하나씩, timer 없이 읽는다. 친 줄마다 공백 연속을 한 칸으로 읽은 text의 hash로 따라가며, `user` item은 text 전체나 그 한 줄로 맞는다. CLI가 queue에 둔 prompt를 이어 붙일 수 있기 때문이다. Item index는 key가 아니다. Agents plugin은 끝 이전의 item을 바꾸고 `generation`을 올리며, 다른 `generation`을 읽으면 item을 0부터 다시 읽는다. 받음은 session의 delivered 수를 그 줄의 위치로 올리고([room record](#room-record)), view의 받음 표시가 이를 보여 준다([conversation view](#conversation-view)). 각 session의 읽기 상태는 [tab state](#restart)에 둔다.
 
 ## Mood
 
@@ -311,7 +317,7 @@ Member는 화면이 아니라 선언된 command `soksak-plugin-agents-clubhouse.
 
 ## Restart
 
-Application의 restart, 방 tab의 unload, view의 restart 뒤에도 방은 입력 없이 이전과 같은 상태를 보여 준다. 방은 `surface.unload` `{format: 4, maxBytes: 1048576}`을 선언하고, 바뀔 때마다 view의 tab state(`tab.state.write`)로 tab의 상태를 쓴다. Core는 이를 tab마다 restart 너머로 보관한다(core `docs/spec/plugins.md#memory-saver`). 방은 turn 줄을 그 token이 든 tab state의 쓰기가 끝난 뒤에만 submit하므로, page의 reload가 다음 page가 복원할 수 없는 token을 member에게 남기지 않는다. 쓰기가 실패하면 turn은 그 이유로 실패한다. 상태는 `{group, folded, conversation, sessions, protocolSessions, addressed, delivered, sent, turns, worktrees, conversations}`다.
+Application의 restart, 방 tab의 unload, view의 restart 뒤에도 방은 입력 없이 이전과 같은 상태를 보여 준다. 방은 `surface.unload` `{format: 4, maxBytes: 1048576}`을 선언하고, 바뀔 때마다 view의 tab state(`tab.state.write`)로 tab의 상태를 쓴다. Core는 이를 tab마다 restart 너머로 보관한다(core `docs/spec/plugins.md#memory-saver`). 방은 turn 줄을 그 token이 든 tab state의 쓰기가 끝난 뒤에만 submit하므로, page의 reload가 다음 page가 복원할 수 없는 token을 member에게 남기지 않는다. 쓰기가 실패하면 turn은 그 이유로 실패한다. 상태는 `{group, folded, conversation, sessions, protocolSessions, addressed, delivered, sent, turns, worktrees, conversations, harvest}`다.
 
 - `group`: 지정된 [group](#group)의 identifier이며, 없으면 `null`이다. agents plugin이 더 이상 저장하지 않는 group이면 사람이 group을 지정할 때까지 방에는 member가 없다.
 - `folded`: [header](#header)의 member grid가 처음 두 줄로 접혔는지 여부.
@@ -323,6 +329,7 @@ Application의 restart, 방 tab의 unload, view의 restart 뒤에도 방은 입�
 - `turns`: 열린 turn token `{turn, session, member, count}`. `member`는 그 member의 식별자, `count`는 줄을 만들 때의 record 길이로 0부터 `conversation` 길이까지의 정수다. Restart 뒤에도 방은 그 답을 받는다. 답은 session의 delivered number를 `count`로 올리고, restart로 relay가 끝난 turn의 답은 `member`의 답으로 record에 덧붙인다. Restart 전부터 남은 token의 기다림은 그 답, 그 `read` 또는 `conversation.stop`으로만 끝난다.
 - `worktrees`: worktree가 있는 각 member의 worktree. member identifier마다 program `member-worktree`가 답한 `{root, worktree, branch, integration}`이다([worktrees](#worktrees)).
 - `conversations`: session이 열린 각 member의 대화, member 식별자별 `{home, folder, id}`([conversation resume](#conversation-resume)). `home`은 절대 경로, `folder`는 절대 경로, `id`는 UUID나 `null`이다.
+- `harvest`: 각 member session의 읽기 상태([delivery](#delivery)), `{generation, from, lines}`. 읽은 item의 `generation`이나 `null`, 다음에 읽을 item index, 아직 받지 않은 친 줄 `{hash, count, state}`다. 0.0.36 이하가 쓴 상태에는 `harvest`가 없고 `{}`로 읽는다.
 
 Reader는 이 형식만 받으며, 다른 값은 field와 찾은 것을 밝히는 `room tab state: <field> ...`로, 이전 `taught`처럼 이 형식 밖의 field는 `room tab state: unknown field <field>`로 거부한다. 상태가 없는 tab은 `null`을 읽는다. 0.0.36 이하가 쓴 상태에는 [relay rules](#relay-rules) 이전에 방이 가졌던 mode인 `mode`(`turn` 또는 `simul`)가 있다. Reader는 그것을 받아들이고 무시하며, 다음 쓰기는 그것을 뺀다. 그것을 거부하면 그 version들의 모든 방 tab을 읽을 수 없게 되기 때문이다. 그 밖의 `mode`는 `room tab state: mode must be turn or simul, got <value>`로 거부한다. JSON이 `surface.unload`의 1048576 byte보다 큰 상태는 쓰지 않고 `error: room tab state: the state is <n> bytes, over the limit of 1048576 bytes`로 보고한다. 거부된 쓰기는 `error: room tab state: <reason>`으로 보고된다.
 

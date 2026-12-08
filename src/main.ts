@@ -27,6 +27,7 @@ import { createOpenedSessions, type LaunchValues, type MemberDefinition } from "
 import { createTerminalPlugins } from "./room/terminal-plugins";
 import { relayMessage as relayToReceivers, type RelayPorts } from "./room/room-relay";
 import { createSubmitQueue } from "./room/submit-queue";
+import { createHarvester } from "./room/harvest";
 import { CLAIM_COMMAND, RELEASE_COMMAND, REPORT_COMMAND, createWorkReports, type WorkReports } from "./room/work-reports";
 import { answerSections } from "./room/sections";
 import { createRoomRecord, leaderRoute, receivedBy, settledRelay } from "./room/room-record";
@@ -53,6 +54,8 @@ const EXPOSE = "soksak-plugin-agents-clubhouse";
 const AGENTS_PLUGIN = "agents";
 // The command of agents that resolves the session of a definition, which the room opens itself (agents docs/spec/definitions.md#soul-sessions).
 const AGENTS_LAUNCH = "agents.definition.launch";
+// The rows of the agent tabs that the agents plugin follows (agents docs/spec/sessions.md#rows).
+const AGENTS_ROWS = "agents.session.list";
 
 // The number of member colors; a member takes the color of its place in the group modulo this number.
 const MEMBER_COLORS = 6;
@@ -233,6 +236,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       turns: answers.tokens(),
       worktrees: Object.fromEntries(worktrees),
       conversations: Object.fromEntries(conversations),
+      harvest: harvester.cursors(),
     };
     let json: string;
     try {
@@ -534,6 +538,14 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     for (const listener of [...sessionListeners]) listener(value);
     refreshReported();
   })).catch((error: unknown) => report("core.sessions", `status watch: ${String((error as Error)?.message ?? error)}`));
+  // The value of agents.session.list, one row per followed agent tab, whose changes tell the room to read the items of a member
+  // (docs/spec/room.md#delivery).
+  let rowsValue: unknown = [];
+  const rowListeners = new Set<(value: unknown) => void>();
+  Promise.resolve(bridge!.runtime.status.watch(AGENTS_ROWS, (value: unknown) => {
+    rowsValue = value;
+    for (const listener of [...rowListeners]) listener(value);
+  })).catch((error: unknown) => report(AGENTS_ROWS, `status watch: ${String((error as Error)?.message ?? error)}`));
 
   // The terminal plugins of core.plugin-categories, which a member may start in (docs/spec/room.md#manifest). A refused watch is written
   // to the error line of the view only, and the view does not pass the refusal to this callback before C168-2 (F1223) ships, so a summon
@@ -790,8 +802,27 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       stopState.update(busy, keptOpen());
     },
   });
+  // The room follows each line that it typed in the items of its member session, and the line counts as received when the agent took
+  // it (docs/spec/room.md#delivery).
+  const harvester = createHarvester(
+    {
+      commands: room.commands,
+      sessions: () => sessionsValue,
+      rows: () => rowsValue,
+      watchRows: (listener) => {
+        rowListeners.add(listener);
+        return () => void rowListeners.delete(listener);
+      },
+    },
+    {
+      taken: (session, count) => record.markDelivered(session, count),
+      changed: () => persist(),
+      failed: (session, reason) => report("room delivery", `session ${session}: ${reason}`),
+    },
+    saved?.harvest ?? {},
+  );
   // One submit queue per member session, so each line is built from the sent number that the previous submit left.
-  const lines = createSubmitQueue(room);
+  const lines = createSubmitQueue(room, (session, text, count) => harvester.sent(session, text, count));
   const relayPorts: RelayPorts = {
     commands: room.commands,
     answers,

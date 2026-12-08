@@ -16,7 +16,7 @@ interface MockSession { session: string; program: { state: "idle" | "working" | 
 
 function mockCore(
   initial: MockSession[],
-  options: { stuckOn?: string; vanishOn?: string; manual?: boolean; replies?: Record<string, string | null>; script?: Record<string, string[]> } = {},
+  options: { stuckOn?: string; vanishOn?: string; manual?: boolean; replies?: Record<string, string | null>; script?: Record<string, string[]>; restored?: { turn: string; session: string; member: string; count: number }[] } = {},
 ) {
   let sessions: MockSession[] = initial.map((entry) => ({ input: { steer: "\r" }, ...entry }));
   const listeners = new Set<(value: unknown) => void>();
@@ -29,6 +29,7 @@ function mockCore(
   const bound: { record: RoomRecord | null } = { record: null };
   const answers = createAnswerChannel({
     newTurn: () => `t-${++next}`,
+    restored: options.restored,
     delivered: (session, count) => bound.record?.markDelivered(session, count),
     restoredAnswer: () => {},
     changed: () => {},
@@ -150,6 +151,17 @@ function carriedLines(submitted: { session: string; text: string }[], session: s
       return /\| \[@clubhouse\] turn \S+$/.test(entry.text) ? parts.slice(1, -2) : parts.slice(1);
     });
 }
+
+describe("delivery by typing (C206)", () => {
+  it("types the turn line of a member that holds a token kept from before a restart at once, instead of waiting for that token", async () => {
+    const core = mockCore([IDLE("s-1")], { restored: [{ turn: "kept-1", session: "s-1", member: "reviewer", count: 0 }] });
+    const relay = relayMessage(core.ports, [MEMBERS[0]], "BETA", roomRecord("BETA"), open("reviewer"));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(core.submitted.map((entry) => entry.session)).toEqual(["s-1"]);
+    expect(core.submitted[0].text).toContain("[@owner] BETA");
+    expect((await relay).map((answer) => answer.text)).toEqual(["answer of s-1"]);
+  });
+});
 
 describe("relayMessage one member at a time", () => {
   it("answers a reply of 451 lines, much taller than the member tab, whole and unchanged", async () => {

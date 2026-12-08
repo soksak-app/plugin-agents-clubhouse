@@ -17,7 +17,7 @@
     "ink": "--fg"
   },
   "dependencies": {
-    "@soksak/plugin-agents": ">=0.0.13"
+    "@soksak/plugin-agents": ">=0.0.22"
   },
   "settings": [
     {

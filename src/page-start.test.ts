@@ -28,11 +28,13 @@ describe("the start of the room page (C96)", () => {
         settings,
         data: manifest.data,
         project: { id: "p-1", root: "/work" },
-        statuses: { "core.sessions": [], "core.roles": [] },
+        statuses: { "core.sessions": [], "core.roles": [], "agents.session.list": [] },
         state: { read: () => null, write: () => {} },
         dependencies: {
           "@soksak/plugin-agents": {
             plugin: "agents",
+            // The status of the agent tabs that the room follows for the receipt and the replies of its members (docs/spec/room.md#delivery).
+            status: [{ name: "agents.session.list", schema: { type: "array" } }],
             data: {
               definitions: { schema: { type: "object" }, default: {} },
               accounts: { schema: { type: "array" }, default: [] },
@@ -129,11 +131,13 @@ describe("the start of the room page (C96)", () => {
         settings,
         data: manifest.data,
         project: { id: "p-1", root: "/work" },
-        statuses: { "core.sessions": [], "core.roles": [] },
+        statuses: { "core.sessions": [], "core.roles": [], "agents.session.list": [] },
         state: { read: () => null, write: () => {} },
         dependencies: {
           "@soksak/plugin-agents": {
             plugin: "agents",
+            // The status of the agent tabs that the room follows for the receipt and the replies of its members (docs/spec/room.md#delivery).
+            status: [{ name: "agents.session.list", schema: { type: "array" } }],
             data: {
               definitions: { schema: { type: "object" }, default: {} },
               accounts: { schema: { type: "array" }, default: [] },

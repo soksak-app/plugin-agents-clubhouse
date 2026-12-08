@@ -7,6 +7,9 @@ export interface QueuedLine {
   text: string;
   // How core types the line: core.session.send by default, core.session.sendnow for `sendnow` (core F1972).
   input?: SendInput;
+  // The position of the addressed list of the session that the line delivers up to; the room follows a line with it until the agent takes
+  // it (docs/spec/room.md#delivery).
+  count?: number;
   // Runs after core accepted the submit.
   accepted(): void;
 }
@@ -17,7 +20,8 @@ export interface SubmitQueue {
   submit(session: string, build: () => QueuedLine | null): Promise<boolean>;
 }
 
-export function createSubmitQueue(port: SessionCommandPort): SubmitQueue {
+// `typed` runs with each accepted line that names its count, so the room follows it until the agent takes it.
+export function createSubmitQueue(port: SessionCommandPort, typed: (session: string, text: string, count: number) => void = () => {}): SubmitQueue {
   const tails = new Map<string, Promise<unknown>>();
   return {
     submit(session, build) {
@@ -26,6 +30,7 @@ export function createSubmitQueue(port: SessionCommandPort): SubmitQueue {
         if (line === null) return false;
         await sessionSend(port, session, line.input)(line.text);
         line.accepted();
+        if (line.count !== undefined) typed(session, line.text, line.count);
         return true;
       });
       tails.set(session, run.catch(() => undefined));

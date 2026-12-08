@@ -125,7 +125,13 @@ export function createAnswerChannel(options: AnswerChannelOptions): AnswerChanne
   };
   return {
     open(session, member, count) {
-      for (const entry of open.values()) if (entry.session === session) throw new Error(`session ${session} has an open turn`);
+      // A token kept from before a restart holds no relay: its relay ended with the restart, and the new turn line carries the lines that
+      // the member has not received, so the new turn closes it instead of waiting for it (C206, docs/spec/room.md#delivery).
+      for (const entry of [...open.values()]) {
+        if (entry.session !== session) continue;
+        if (entry.resolve !== null) throw new Error(`session ${session} has an open turn`);
+        removed(entry.turn);
+      }
       const turn = newTurn();
       let resolve: (reply: Reply | null) => void = () => {};
       const answer = new Promise<Reply | null>((done) => (resolve = done));

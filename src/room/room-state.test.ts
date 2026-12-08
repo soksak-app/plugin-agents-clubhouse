@@ -19,9 +19,18 @@ const state: RoomState = {
   turns: [{ turn: "t-1", session: "owned-1", member: "harness-harness", count: 2 }],
   worktrees: { "harness-harness": { root: "/work/game", worktree: "/home/p/soksak/worktrees/game-1a2b3c4d/tab-1/harness-harness", branch: "clubhouse/tab-1/harness-harness", integration: "main" } },
   conversations: { "harness-harness": { home: "/home/p/accounts/a", folder: "/home/p/soksak/worktrees/game-1a2b3c4d/tab-1/harness-harness", id: "6f1c2b9e-1d2a-4c3b-9e8f-0a1b2c3d4e5f" } },
+  harvest: { "owned-1": { generation: 0, from: 12, lines: [{ hash: "0123456789abcdef", count: 2, state: "sent" }] } },
 };
 
 describe("parseRoomState", () => {
+  it("reads the reading state of each session, and a state written before it as {} (docs/spec/room.md#restart)", () => {
+    const { harvest: _harvest, ...earlier } = state;
+    expect(parseRoomState(earlier)?.harvest).toEqual({});
+    expect(() => parseRoomState({ ...state, harvest: { "owned-1": { generation: 0, from: -1, lines: [] } } })).toThrow(
+      "room tab state: harvest owned-1 must be {generation, from, lines: [{hash, count, state}]}",
+    );
+  });
+
   it("reads the group and the addressed lists (docs/spec/room.md#group)", () => {
     expect(parseRoomState(JSON.parse(serializedRoomState(state)))).toEqual(state);
   });
