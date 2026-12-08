@@ -61,3 +61,43 @@ describe("createRoomReport — each failure is shown by the window through tab.e
     ]);
   });
 });
+
+// C238 (docs/spec/room.md#errors): an error of the room stays on its tab, the tab of core.surfaces in the phase `error`, only while its
+// cause lasts; clear(where) withdraws it with tab.error(null) once no other error is open, and shows the newest open one otherwise.
+describe("createRoomReport — clear (C238)", () => {
+  it("withdraws the error of where with tab.error(null) when no other error is open", async () => {
+    const { api, requests } = bridge();
+    const report = createRoomReport();
+    report.attach(api);
+    report.report("room relay", "member helper: fatal: invalid reference: HEAD");
+    report.clear("room relay");
+    await Promise.resolve();
+    expect(requests).toEqual([
+      { command: "tab.error", params: "room relay: member helper: fatal: invalid reference: HEAD" },
+      { command: "tab.error", params: null },
+    ]);
+  });
+
+  it("shows the newest other open error when one is cleared, and does nothing for a where without an open error", async () => {
+    const { api, requests } = bridge();
+    const report = createRoomReport();
+    report.attach(api);
+    report.report("room question", "q");
+    report.report("room relay", "r");
+    report.clear("room summon");
+    report.clear("room relay");
+    report.clear("room question");
+    await Promise.resolve();
+    expect(requests.map((one) => one.params)).toEqual(["room question: q", "room relay: r", "room question: q", null]);
+  });
+
+  it("drops a report before the bridge that was cleared before the bridge attached", async () => {
+    const { api, requests } = bridge();
+    const report = createRoomReport();
+    report.report("room relay", "r");
+    report.clear("room relay");
+    report.attach(api);
+    await Promise.resolve();
+    expect(requests).toEqual([]);
+  });
+});

@@ -1124,6 +1124,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
         .read(member, session)
         .then((question) => {
           if (!conversationStatus.read().waiting.some((wait) => wait.session === session && wait.program === "blocked")) return;
+          roomReport.clear("room question");
           questions.set(session, { member, question });
           conversationStatus.changed();
         })
@@ -1300,6 +1301,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       return kept.length;
     },
     failed: (reason) => report("room relay", reason),
+    settled: () => roomReport.clear("room relay"),
     // The setting mood of the room, which the page follows, so a change on the settings page applies to the next message (C228).
     mood: () => (roomMood === "none" ? "" : roomMood),
   });

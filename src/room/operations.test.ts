@@ -25,6 +25,7 @@ function room(overrides: Partial<OperationDeps> = {}) {
     stopWaits: () => 0,
     followUp: () => void log.push("follow-up"),
     failed: (reason) => void log.push(`failed ${reason}`),
+    settled: () => void log.push("settled"),
     mood: () => "",
     ...overrides,
   };
@@ -92,13 +93,13 @@ describe("message.send", () => {
     control.end();
     await Promise.resolve();
     await Promise.resolve();
-    expect(r.log).toEqual(["busy true", "accept hello", "busy false"]);
+    expect(r.log).toEqual(["busy true", "accept hello", "busy false", "settled"]);
   });
 
   it("puts the emoji of a chosen mood before the text, and sends the text alone without a mood (C150, docs/spec/room.md#mood)", async () => {
     const r = room();
     expect(await r.commands[`${P}.message.send`]({ text: " hello ", mood: "worried" })).toEqual({ entry: 0 });
-    expect(r.log).toEqual(["busy true", "accept \u{1F61F} hello", "busy false"]);
+    expect(r.log).toEqual(["busy true", "accept \u{1F61F} hello", "busy false", "settled"]);
     expect(await r.commands[`${P}.message.send`]({ text: "hi", mood: "" })).toEqual({ entry: 1 });
     await expect(r.commands[`${P}.message.send`]({ text: "hi", mood: "sleepy" })).rejects.toThrow('mood must be one of glad, fine, worried, upset, thankful, excited or empty, got "sleepy"');
   });
@@ -205,7 +206,7 @@ describe("conversation.resume (C235)", () => {
     const relayed: string[] = [];
     const r = room({ resumable: () => true, relay: async (text, _stopped, accepted) => void (relayed.push(text), accepted()) });
     expect(await r.commands[`${P}.conversation.resume`]({})).toEqual({ entry: 0 });
-    expect(r.log).toEqual(["busy true", `room ${RESUME_LINE}`, "busy false"]);
+    expect(r.log).toEqual(["busy true", `room ${RESUME_LINE}`, "busy false", "settled"]);
     expect(relayed).toEqual([RESUME_LINE]);
     expect(RESUME_LINE).toBe("the owner resumed the conversation: go on from where it stopped");
   });
@@ -230,5 +231,19 @@ describe("conversation.resume (C235)", () => {
     expect(seen!()).toBe(true);
     finish();
     await resumed;
+  });
+});
+
+// C238 (docs/spec/room.md#commands): a relay that ends without a failure tells the room, which withdraws the error of an earlier failed
+// relay from the tab, so the tab is ready again once its cause is gone.
+describe("a settled relay (C238)", () => {
+  it("tells settled after a relay that ended without a failure, and not after a failed one", async () => {
+    const r = room();
+    await r.commands[`${P}.message.send`]({ text: "hi" });
+    await Promise.resolve();
+    expect(r.log.at(-1)).toBe("settled");
+    const failing = room({ relay: async () => { throw new Error("member helper: fatal"); } });
+    await expect(failing.commands[`${P}.message.send`]({ text: "hi" })).rejects.toThrow("member helper: fatal");
+    expect(failing.log).not.toContain("settled");
   });
 });

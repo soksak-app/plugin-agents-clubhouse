@@ -31,6 +31,8 @@ export interface OperationDeps {
   stopWaits: () => number;
   // Shows a refusal or a failed relay of message.send through the error display of the window (docs/spec/room.md#commands).
   failed: (reason: string) => void;
+  // Tells that a relay ended without a failure, so the room withdraws the error of an earlier failed relay (C238).
+  settled: () => void;
   // The setting mood of the room as message.send takes it, an empty text for none (C228, docs/spec/room.md#mood), for a send without a mood
   // in its params.
   mood: () => unknown;
@@ -135,6 +137,7 @@ export function createRoomOperations(deps: OperationDeps): Record<string, (param
           relaying = false;
           deps.busy(false);
           answer();
+          deps.settled();
         } catch (error) {
           relaying = false;
           deps.busy(false);

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C238: An error of the room stays on its tab only while its cause lasts: a relay that ends without a failure and a question that the room read withdraw their errors, and the tab returns to `ready` when none is left.
 - C237: A repository without a commit gets the empty first commit `chore: Start the history of the repository` before the first worktree, so every member starts from it instead of failing with `fatal: invalid reference: HEAD`.
 - C236: The room reads the question of a blocked member and its choices from the screen and answers as the owner of the session; it no longer asks `agents.session.choices`, which core refuses for an owned session.
 - C235: The head shows `다시 시작` after the owner stopped a conversation; it runs `conversation.resume`, which hands the stopped conversation to the leader with every line that it has not been sent.

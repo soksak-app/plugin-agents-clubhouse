@@ -46,6 +46,10 @@ Summon 뒤 방은 방 card와 member card로 된 이름 `Room`의 group card를 
 - `soksak-plugin-agents-clubhouse.conversation.stop {}`: 현재 메시지의 relay를 끝낸다([대화](#conversation)). 더 이상 줄을 치지 않고, member의 기다리는 줄은 답 없이 끝나므로 그 뒤의 turn 끝은 아무것도 기록하지 않는다([replies](#replies)). Restart 전에 친 각 줄의 기다림도 끝낸다([restart](#restart)). Relay가 진행되는 동안 idempotent하다: 두 번째 호출은 아무것도 바꾸지 않는다. Relay도 그런 줄도 없으면 `the room is relaying no message`로 거부한다. 결과는 `{stopped: true}`다. 중지 button(`soksak-plugin-agents-clubhouse.stop`)이 실행하며, 이 button은 메시지를 전달하거나 restart 전에 친 줄이 기다리는 동안에만 enabled이고, 그 밖에는 disabled이며 disabled로 그려진다. View status `soksak-plugin-agents-clubhouse.view`는 `stopEnabled`를 가진다.
 - `soksak-plugin-agents-clubhouse.conversation.resume {}`: owner가 멈춘 대화를 이어 간다([resume](#resume)). core가 submit을 받으면 resume 줄의 항목 `{entry}`로 답한다. `the room relays a message; stop it before a resume`, `no group is assigned`, `the last conversation was not stopped`로 거절한다.
 
+## Errors
+
+방은 각 실패를 창의 error display, 곧 글 `<where>: <text>`를 담은 view call `tab.error`로 보인다. core는 view가 다른 값을 보고할 때까지 그것을 room tab의 오류(`core.surfaces`에서 tab의 phase `error`)로 보관한다(core docs/spec/hosts.md, tab errors). 오류는 그 원인이 있는 동안만 남는다(C238). 방은 자리마다 열린 오류를 기억하고, 원인이 사라지면 그 오류를 거둔다. `room relay`는 실패 없이 끝난 relay가, `room question`은 방이 읽은 질문이 거둔다. 그러면 tab은 가장 최근의 다른 열린 오류를 보이고, 남은 오류가 없으면 `tab.error(null)`로 아무것도 보이지 않으며 tab은 phase `ready`로 돌아간다.
+
 ## 화자 label
 
 방이 member에게 submit하는 모든 줄은 `[@<name>]` 형식으로 화자를 밝힌다. 사람은 `owner`, member는 그 definition의 이름, 방 자신은 `clubhouse`다. 전달되는 메시지는 `[@owner] <text>`로 submit된다.

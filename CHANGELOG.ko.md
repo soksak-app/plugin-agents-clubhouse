@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C238: 방의 오류는 원인이 있는 동안만 tab에 남는다. 실패 없이 끝난 relay와 방이 읽은 질문은 자기 오류를 거두고, 남은 오류가 없으면 tab은 `ready`로 돌아간다.
 - C237: commit이 없는 저장소는 첫 worktree 전에 빈 첫 commit `chore: Start the history of the repository`를 받는다. 그래서 모든 member가 `fatal: invalid reference: HEAD`로 실패하지 않고 거기서 시작한다.
 - C236: 방은 막힌 member의 질문과 선택지를 화면에서 읽고 session 소유자로서 답한다. core가 owned session에 거부하는 `agents.session.choices`는 더 묻지 않는다.
 - C235: owner가 대화를 멈추면 머리줄에 `다시 시작`이 보인다. 이 버튼은 `conversation.resume`을 실행해서 멈춘 대화를 아직 보내지 않은 모든 줄과 함께 leader에게 넘긴다.
