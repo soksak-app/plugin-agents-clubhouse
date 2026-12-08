@@ -118,10 +118,6 @@ const strings = {
     en: "{count} new ↓",
     ko: "새 대화 {count}개 ↓",
   },
-  round: {
-    en: "round {round}",
-    ko: "{round}번째 round",
-  },
   receivedBy: {
     en: "received by {members}",
     ko: "{members} 받음",

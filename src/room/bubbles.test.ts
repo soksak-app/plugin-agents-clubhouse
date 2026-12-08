@@ -1,6 +1,6 @@
 // The view of the conversation (docs/spec/room.md#conversation-view): owner bubbles on the right, member bubbles on the left with a
 // stable color by the order of the group, room lines as centered system lines, reports, claims and releases as notes under the bubble of their
-// member, sections as blocks of the bubble, and a divider with the round number before each round of the members.
+// member, and sections as blocks of the bubble. No divider separates the turns (C227).
 import { describe, expect, it } from "vitest";
 import { conversationView, elapsedLabel, lineTime, nextLabelChange } from "./bubbles";
 import type { StatusEntry } from "./conversation-status";
@@ -20,7 +20,6 @@ describe("conversationView", () => {
     const view = conversationView([entry("owner", "build it"), entry("b", "plan", 12400), entry("clubhouse", "the conversation settled")], ["a", "b"]);
     expect(view).toEqual([
       { kind: "bubble", index: 0, side: "right", speaker: "owner", color: null, text: "build it", sections: [], elapsedMs: null, notes: [], to: [] },
-      { kind: "divider", round: 1 },
       { kind: "bubble", index: 1, side: "left", speaker: "b", color: 1, text: "plan", sections: [], elapsedMs: 12400, notes: [], to: [] },
       { kind: "system", text: "the conversation settled", index: 2 },
     ]);
@@ -32,7 +31,7 @@ describe("conversationView", () => {
       [],
       [{ kind: "claim", text: "src/api.ts" }, { kind: "release", text: "src/api.ts" }],
     ]);
-    expect(view.map((item) => item.kind)).toEqual(["bubble", "report", "divider", "bubble"]);
+    expect(view.map((item) => item.kind)).toEqual(["bubble", "report", "bubble"]);
     expect(view.at(-1)).toMatchObject({ kind: "bubble", speaker: "a", text: "done", notes: [{ kind: "claim" }, { kind: "release", text: "src/api.ts" }] });
   });
 
@@ -69,11 +68,11 @@ describe("conversationView", () => {
   it("draws the claims and reports of an open turn at their place in the record until its answer arrives", () => {
     const entries = [entry("owner", "first"), entry("a", "earlier answer", 900), entry("owner", "build a game"), entry("a", "(claim) game.js"), entry("a", "(report) I build it")];
     const view = conversationView(entries, ["a"]);
-    expect(view.map((item) => item.kind)).toEqual(["bubble", "divider", "bubble", "bubble", "notes", "report"]);
-    expect(view[2]).toMatchObject({ kind: "bubble", text: "earlier answer", notes: [] });
-    expect(view[4]).toEqual({ kind: "notes", index: 3, speaker: "a", color: 0, notes: [{ kind: "claim", text: "game.js" }] });
+    expect(view.map((item) => item.kind)).toEqual(["bubble", "bubble", "bubble", "notes", "report"]);
+    expect(view[1]).toMatchObject({ kind: "bubble", text: "earlier answer", notes: [] });
+    expect(view[3]).toEqual({ kind: "notes", index: 3, speaker: "a", color: 0, notes: [{ kind: "claim", text: "game.js" }] });
     const answered = conversationView([...entries, entry("a", "built", 3000)], ["a"]);
-    expect(answered.map((item) => item.kind)).toEqual(["bubble", "divider", "bubble", "bubble", "report", "divider", "bubble"]);
+    expect(answered.map((item) => item.kind)).toEqual(["bubble", "bubble", "bubble", "report", "bubble"]);
     expect(answered.at(-1)).toMatchObject({ text: "built", notes: [{ kind: "claim" }] });
   });
 
@@ -89,9 +88,12 @@ describe("conversationView", () => {
     expect(conversationView([entry("a", "@owner: done\n@b: yes", 10, sections)], ["a", "b"])).toContainEqual(expect.objectContaining({ kind: "bubble", sections }));
   });
 
-  it("starts a new round with its number when a member speaks again after the owner line", () => {
+  // C227: the room design v19 has no round divider; the bubbles of the members follow each other, and a further turn of a member is its
+  // next bubble.
+  it("draws no divider between the turns of the members", () => {
     const view = conversationView([entry("owner", "go"), entry("a", "1"), entry("b", "2"), entry("a", "3"), entry("owner", "next"), entry("b", "4")], ["a", "b"]);
-    expect(view.map((item) => (item.kind === "divider" ? `#${item.round}` : item.kind === "notes" ? item.speaker : item.text))).toEqual(["go", "#1", "1", "2", "#2", "3", "next", "#1", "4"]);
+    expect(view.map((item) => item.kind)).toEqual(["bubble", "bubble", "bubble", "bubble", "bubble", "bubble"]);
+    expect(view.map((item) => item.kind === "bubble" && item.text)).toEqual(["go", "1", "2", "3", "next", "4"]);
   });
 });
 

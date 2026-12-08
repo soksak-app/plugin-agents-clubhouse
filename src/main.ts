@@ -69,8 +69,6 @@ const CSS = `
 .st-msgs{flex:1;min-height:0;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
 .st-received{font-size:10px;color:var(--muted);padding:0 4px}
 .st-system{align-self:center;font-size:11px;color:var(--muted);text-align:center;max-width:88%}
-.st-round{display:flex;align-items:center;gap:8px;font-size:10.5px;color:var(--muted)}
-.st-round::before,.st-round::after{content:"";flex:1;border-top:1px solid var(--rule)}
 .st-at{margin-left:6px;font-variant-numeric:tabular-nums}
 .st-pending{align-self:flex-start;font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px}
 .st-question{align-self:stretch;border:1px solid var(--warn);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;background:var(--bg)}
@@ -918,9 +916,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     const progress = new Map<string, string>();
     const leaderId = members.find((entry) => entry.leader)?.id ?? null;
     const noteText = (note: { kind: string; text: string }): string => `${note.kind} · ${note.text}`;
-    // Each entry is a Bubble, a room line or a round divider (docs/spec/room.md#conversation-view).
+    // Each entry is a Bubble or a room line (docs/spec/room.md#conversation-view).
     const rows = conversationView(value.entries, members.map((entry) => entry.id)).map((item) => {
-      if (item.kind === "divider") return elText("div", tp("round", lang, { round: String(item.round) }), "st-round");
       if (item.kind === "system") {
         const line = elText("div", item.text, "st-system");
         const time = lineTime(value.entries[item.index]?.at ?? null, now, lang);

@@ -3,8 +3,8 @@
 // that turn: it is a compact note at its place in the record until that answer arrives, and then under that answer. A release follows the
 // answer at the close of a turn, so it goes under the last answer of its member. The reports of one turn of a member are one report bubble
 // at the place of the first of them, which shows the last report and its progress (C204). A bubble of a member is addressed to the
-// speakers of the lines that the member received in its turn, unless its sections name the addressees. A divider with the round number
-// goes before the first answer after a line of the owner and before each answer of a member that already answered since that line.
+// speakers of the lines that the member received in its turn, unless its sections name the addressees. No divider separates the turns
+// (C227): the room design v19 draws the bubbles one after another.
 import { format, isSameDay, isSameYear } from "date-fns";
 import type { AnswerSection } from "./sections";
 import type { StatusEntry } from "./conversation-status";
@@ -12,7 +12,6 @@ import type { StatusEntry } from "./conversation-status";
 export type NoteKind = "claim" | "release";
 
 export type ViewItem =
-  | { kind: "divider"; round: number }
   | { kind: "system"; text: string; index: number }
   // The claims of the open turn of a member whose answer has not arrived, at the place of the first of them in the record.
   | { kind: "notes"; index: number; speaker: string; color: number | null; notes: { kind: NoteKind; text: string }[] }
@@ -62,8 +61,6 @@ export function conversationView(entries: readonly StatusEntry[], order: readonl
   const reports = new Map<string, Report>();
   // The speakers of the lines that each member received since its last answer, in the order of their first line.
   const heard = new Map<string, string[]>();
-  let round = 0;
-  let spoken = new Set<string>();
   for (const [index, entry] of entries.entries()) {
     if (entry.speaker !== "clubhouse") {
       for (const member of entry.receivedBy ?? []) {
@@ -79,8 +76,6 @@ export function conversationView(entries: readonly StatusEntry[], order: readonl
     }
     if (entry.speaker === "owner") {
       items.push({ kind: "bubble", index, side: "right", speaker: "owner", color: null, text: entry.text, sections: entry.sections, elapsedMs: null, notes: [], to: [] });
-      round = 0;
-      spoken = new Set();
       continue;
     }
     const place = order.indexOf(entry.speaker);
@@ -117,12 +112,6 @@ export function conversationView(entries: readonly StatusEntry[], order: readonl
       open.notes.push({ kind, text });
       continue;
     }
-    if (round === 0 || spoken.has(entry.speaker)) {
-      round += 1;
-      spoken = new Set();
-      items.push({ kind: "divider", round });
-    }
-    spoken.add(entry.speaker);
     const open = held.get(entry.speaker);
     if (open !== undefined) items.splice(items.indexOf(open), 1);
     const bubble: Bubble = {
