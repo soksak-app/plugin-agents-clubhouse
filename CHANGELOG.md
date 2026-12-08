@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C246: A kept group card still named `Room` takes the name of the assigned group with `core.group.rename`; another name stays.
 - C245: A new group card of the room is named after the assigned group, cut to the 40 characters that core takes, and `Room` without one.
 - C211: A press of a member row shows its layer with `core.layer.show` when `core.layers` lists its tab, and selects the tab otherwise.
 - C211: The arrangement 레이어로 in src/room/layers-arrangement.ts, tested with a double of `core.layer.*`: it places every member closed and applies the room card alone, and a member press shows its layer; the room calls it once core and the agents plugin hold layers.

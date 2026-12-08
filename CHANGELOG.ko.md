@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C246: 아직 `Room`인 유지되는 group card는 `core.group.rename`으로 할당된 group의 이름을 단다. 다른 이름은 남는다.
 - C245: 방의 새 group card는 할당된 group의 이름을 core가 받는 40자로 잘라 달고, 없으면 `Room`이다.
 - C211: member 줄을 누르면 `core.layers`가 그 tab을 나열할 때 `core.layer.show`로 layer를 보이고, 아니면 tab을 선택한다.
 - C211: src/room/layers-arrangement.ts의 레이어로 배치. `core.layer.*` 대역으로 시험했다. 모든 member를 닫힌 채 place하고 방 card만 apply하며, member를 누르면 그 layer를 보인다. 방은 core와 agents plugin이 layer를 다룰 때 이를 부른다.

@@ -14,7 +14,7 @@ import type { ElementTarget, RoomHandlers } from "./room/exposure";
 import { startRoomPage, type RoomContext } from "./room/page";
 import type { RoomPort } from "./room/port";
 import { createRoomReport } from "./room/report";
-import { closeEndedTabs, createArrangementStatus, endedRoomSession } from "./room/arrangement";
+import { closeEndedTabs, createArrangementStatus, endedRoomSession, roomGroupOf } from "./room/arrangement";
 import { createGroupSelect, fillGroupSelect } from "./room/group-select";
 import { ROOM_CSS, createRoomComponents, type MemberRowProps } from "./room/components";
 import { isolatedProgram } from "./room/isolation";
@@ -596,6 +596,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       shownBy: (session) => shownByOf(sessionsValue, session),
       // A new group card of the room is named after its assigned group (C245, docs/spec/room.md#arrangement).
       groupName: () => groupCardName(group === null ? null : (groups[group]?.name ?? null)),
+      // The group card of the room tab after the apply, whose name decides a rename (C246).
+      groupCard: async () => (typeof surface === "string" ? roomGroupOf(await readGrid(), surface) : null),
     },
     status: arrangement,
     size: () =>

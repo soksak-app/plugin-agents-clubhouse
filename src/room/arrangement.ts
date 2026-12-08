@@ -44,6 +44,27 @@ export interface ArrangementPort {
   // The name of a new group card of the room, groupCardName of its assigned group (C245); Room without it. Core keeps the name of a kept
   // group card, so a name that the person gave the group card stays.
   groupName?(): string;
+  // The group card that holds the room card after the apply, with its name (roomGroupOf of core.grid), or null (C246).
+  groupCard?(): Promise<{ group: string; name: string } | null>;
+}
+
+// The group card that holds the card of the tab in grid, a core.grid value, with its name; null for a tab of no group card (C246).
+export function roomGroupOf(grid: unknown, tab: string): { group: string; name: string } | null {
+  const value = grid as { cards?: unknown; groups?: unknown } | null;
+  if (!Array.isArray(value?.cards) || !Array.isArray(value?.groups)) return null;
+  const card = (value.cards as { parent?: unknown; tabs?: { tab?: unknown }[] }[]).find((entry) => (entry.tabs ?? []).some((one) => one.tab === tab));
+  if (typeof card?.parent !== "string") return null;
+  const group = (value.groups as { id?: unknown; group?: { name?: unknown } }[]).find((entry) => entry.id === card.parent);
+  return typeof group?.group?.name === "string" ? { group: card.parent, name: group.group.name } : null;
+}
+
+// Renames the group card of the room after the assigned group when its name is still the default Room, which a room before C245 gave
+// it; a name that the person gave the group card stays (C246).
+async function renameDefaultGroup(port: ArrangementPort, name: string): Promise<void> {
+  if (name === DEFAULT_GROUP_NAME || port.groupCard === undefined) return;
+  const card = await port.groupCard();
+  if (card === null || card.name !== DEFAULT_GROUP_NAME) return;
+  await port.commands.execute("core.group.rename", { group: card.group, name });
 }
 
 // The tabs of a plan that reuse an existing tab, by the session of their params.
@@ -151,6 +172,7 @@ export async function arrangeMembers(
         if ((await port.commands.execute("core.layout.plan", { tree: weighted }))?.feasible === true) applied = weighted;
       }
       await port.commands.execute("core.layout.apply", { tree: applied });
+      await renameDefaultGroup(port, name);
       status.set({ state: "group" });
       return { state: "group" };
     }

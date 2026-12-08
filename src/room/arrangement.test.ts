@@ -2,7 +2,7 @@
 // core.layout.open (core docs/spec/cli.md#layout). The port double answers with those shapes; no module is mocked.
 import { describe, expect, it, vi } from "vitest";
 import { roomWeight } from "./group-arrangement";
-import { ROOM_PLUGIN, arrangeMembers, arrangementTree, closeEndedTabs, endedRoomSession, createArrangementStatus, type Member } from "./arrangement";
+import { ROOM_PLUGIN, arrangeMembers, arrangementTree, closeEndedTabs, endedRoomSession, createArrangementStatus, type Member, roomGroupOf } from "./arrangement";
 
 // Each member is the owned session of C3: its card shows the session, so no member starts a process of its own.
 // The plugin of each member is a fixture id that this test declares; the room receives it from its caller.
@@ -13,7 +13,7 @@ const members: Member[] = [
   { plugin: FIXTURE_PLUGIN, session: "s-codex", title: "manager-lead" },
 ];
 
-function port(plan: unknown, options: { applyRejects?: boolean; planRejects?: boolean; shownBy?: Record<string, string>; groupName?: string } = {}) {
+function port(plan: unknown, options: { applyRejects?: boolean; planRejects?: boolean; shownBy?: Record<string, string>; groupName?: string; groupCard?: { group: string; name: string } | null } = {}) {
   const calls: Array<[string, Record<string, unknown>]> = [];
   const reports: Array<[string, string]> = [];
   const execute = vi.fn(async (name: string, params: Record<string, unknown>) => {
@@ -36,6 +36,7 @@ function port(plan: unknown, options: { applyRejects?: boolean; planRejects?: bo
       report: (where: string, text: string) => reports.push([where, text]),
       shownBy: (session: string) => options.shownBy?.[session] ?? null,
       ...(options.groupName === undefined ? {} : { groupName: () => options.groupName! }),
+      ...(options.groupCard === undefined ? {} : { groupCard: async () => options.groupCard! }),
     },
   };
 }
@@ -274,5 +275,48 @@ describe("arrangeMembers names the group card after the assigned group (C245)", 
     for (const [name, params] of calls.filter(([name]) => name === "core.layout.plan" || name === "core.layout.apply")) {
       expect((params.tree as { group?: unknown }).group, name).toEqual({ name: "moai" });
     }
+  });
+});
+
+// C246: a kept group card keeps its name, except the default Room, which a room made before C245 gave it; that one takes the name of the
+// assigned group with core.group.rename after the apply. A name that the person gave the group card stays.
+describe("arrangeMembers renames a kept group card named Room after the assigned group (C246)", () => {
+  const renames = (calls: Array<[string, Record<string, unknown>]>) => calls.filter(([name]) => name === "core.group.rename");
+
+  it("renames the group card of the room when its name is Room", async () => {
+    const { port: p, calls } = port(feasible, { groupName: "moai", groupCard: { group: "g-1", name: "Room" } });
+    await arrangeMembers(p, members, createArrangementStatus());
+    expect(renames(calls)).toEqual([["core.group.rename", { group: "g-1", name: "moai" }]]);
+    expect(calls.map(([name]) => name).indexOf("core.group.rename")).toBeGreaterThan(calls.map(([name]) => name).indexOf("core.layout.apply"));
+  });
+
+  it.each([
+    ["a name that the person gave", { group: "g-1", name: "frontend" }],
+    ["the name of the group already", { group: "g-1", name: "moai" }],
+  ])("keeps %s", async (_label, groupCard) => {
+    const { port: p, calls } = port(feasible, { groupName: "moai", groupCard });
+    await arrangeMembers(p, members, createArrangementStatus());
+    expect(renames(calls)).toEqual([]);
+  });
+
+  it("renames nothing without an assigned group or without a group card of the room", async () => {
+    for (const options of [{ groupName: "Room", groupCard: { group: "g-1", name: "Room" } }, { groupName: "moai", groupCard: null }]) {
+      const { port: p, calls } = port(feasible, options);
+      await arrangeMembers(p, members, createArrangementStatus());
+      expect(renames(calls)).toEqual([]);
+    }
+  });
+});
+
+describe("roomGroupOf (C246)", () => {
+  it("is the group card that holds the card of the tab in core.grid, with its name", () => {
+    const grid = {
+      cards: [{ id: "c-1", parent: "g-1", tabs: [{ tab: "tab-room" }] }, { id: "c-2", parent: null, tabs: [{ tab: "tab-other" }] }],
+      groups: [{ id: "g-1", parent: null, group: { name: "Room", level: 1, leader: "c-1" } }],
+    };
+    expect(roomGroupOf(grid, "tab-room")).toEqual({ group: "g-1", name: "Room" });
+    expect(roomGroupOf(grid, "tab-other")).toBeNull();
+    expect(roomGroupOf(grid, "tab-none")).toBeNull();
+    expect(roomGroupOf(null, "tab-room")).toBeNull();
   });
 });

@@ -85,6 +85,8 @@ export interface ArrangeGroupOptions {
   members: GroupMember[];
   // The name of a new group card, groupCardName of the assigned group (C245); GROUP_NAME without it.
   name?: string;
+  // The name of the kept group card `group`, which the caller reads from core.grid; a kept group card named GROUP_NAME takes `name` (C246).
+  keptName?: string | null;
 }
 
 export type GroupState =
@@ -134,6 +136,11 @@ export async function arrangeGroup(port: GroupPort, options: ArrangeGroupOptions
     }
     const applied = await port.commands.execute("core.layout.apply", { group, tree: chosen.tree });
     if (typeof applied?.group !== "string") throw new Error(`core.layout.apply named no group card: ${JSON.stringify(applied)}`);
+    // A kept group card still named GROUP_NAME, which a room before C245 gave it, takes the name of the assigned group; a name that the
+    // person gave it stays (C246).
+    if (options.group !== null && options.keptName === GROUP_NAME && options.name !== undefined && options.name !== GROUP_NAME) {
+      await port.commands.execute("core.group.rename", { group: applied.group, name: options.name });
+    }
     // The member section of the room card shows in 탭으로 and not in 펼치기, where each member has its own card (C244, A13), with core
     // F2013 on the room card, the first card of the applied plan.
     const card = applied?.cards?.[0]?.card;

@@ -57,6 +57,7 @@ function mockHost(width: number, height: number, existingGroup: string | null = 
     calls.push({ name, params });
     if (name === "core.layout.plan") return plan(params);
     if (name === "core.card.sidebar.show") return { card: params.card, side: params.side, shown: params.shown };
+    if (name === "core.group.rename") return { group: params.group, name: params.name };
     if (name === "core.layout.apply") {
       const planned = plan(params);
       if (!planned.feasible) throw new Error(planned.reason!);
@@ -222,5 +223,16 @@ describe("arrangeGroup names a new group card after the assigned group (C245)", 
     for (const call of host.calls.filter((call) => call.name === "core.layout.plan" || call.name === "core.layout.apply")) {
       expect(call.params.group).toEqual({ name: "moai", card: "card-1" });
     }
+  });
+});
+
+describe("arrangeGroup renames a kept group card named Room after the assigned group (C246)", () => {
+  it("renames the kept group card when the caller names it Room, and keeps another name", async () => {
+    const renamed = mockHost(1400, 640);
+    await arrangeGroup(renamed, { mode: "tabs", roomTab: "tab-room", roomCard: "card-1", group: "card-9", members: members(2), name: "moai", keptName: "Room" });
+    expect(renamed.calls.filter((call) => call.name === "core.group.rename").map((call) => call.params)).toEqual([{ group: "card-9", name: "moai" }]);
+    const kept = mockHost(1400, 640);
+    await arrangeGroup(kept, { mode: "tabs", roomTab: "tab-room", roomCard: "card-1", group: "card-9", members: members(2), name: "moai", keptName: "frontend" });
+    expect(kept.calls.filter((call) => call.name === "core.group.rename")).toEqual([]);
   });
 });
