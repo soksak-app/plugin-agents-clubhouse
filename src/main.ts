@@ -533,12 +533,6 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
 
   // The listeners that the relay watches core.sessions with; sessionsValue, declared before the view, holds its value.
   const sessionListeners = new Set<(value: unknown) => void>();
-  // The value of core.layers, the tabs that core F1980 took out of their cards, which member.show shows with core.layer.show (C211). The room
-  // needs a core that declares it (docs/spec/room.md#manifest).
-  let layersValue: unknown = [];
-  Promise.resolve(bridge!.runtime.status.watch("core.layers", (value: unknown) => {
-    layersValue = value;
-  })).catch((error: unknown) => report("core.layers", `status watch: ${String((error as Error)?.message ?? error)}`));
   // The value of core.roles, which gives the agent file of the role of each definition (docs/spec/room.md#group).
   let rolesValue: unknown = undefined;
   Promise.resolve(bridge!.runtime.status.watch("core.roles", (value: unknown) => {
@@ -1460,7 +1454,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
           memberSessions.get(member) ??
           null;
         if (typeof session !== "string") throw new Error(`member ${member} has no open session`);
-        return showMember(room, sessionsValue, member, session, layersValue);
+        // A layer tab of core F1980 is a tab of core.grid with `layer` true (C211), so the press reads the grid and no core.layers.
+        return showMember(room, sessionsValue, member, session, await readGrid());
       },
       [REPORT_COMMAND]: async (params: unknown) => work!.reportCommand(params),
       [CLAIM_COMMAND]: async (params: unknown) => work!.claim(params),

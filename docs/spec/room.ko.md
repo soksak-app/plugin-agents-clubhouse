@@ -10,8 +10,6 @@
 
 `plugin.json`은 `requires` `["terminal"]`을 선언하므로, core는 core의 `terminal` category plugin이 있을 때만 방을 설치하고 시작한다. 방은 그 category의 plugin에서만 member를 시작한다. Session을 열기 전에 상태 `core.plugin-categories`의 `terminal` 목록에 없는 plugin의 member를 `member <id>: plugin <plugin> is not a terminal plugin`으로 거절한다. Summon은 열어야 할 첫 member 전에 `core.plugin-categories`의 첫 값을 기다리므로, open session만 다시 연결하는 summon은 기다리지 않는다. 첫 값 전에 끝난 watch는 기다리는 각 summon을 `core.plugin-categories watch failed: <reason>`으로 거절하며, 다음 summon은 새 watch를 시작한다. 거절된 watch는 core F1223이 배포될 때까지 방에 callback을 주지 않는다(view가 거절을 error line으로 쓴다). 그래서 그 watch를 기다리는 summon은 이유 없이 기다리며, 이 빈틈은 C168-2다. Session이 열린 member는 이 검사 없이 다시 연결된다.
 
-방은 `member.show`를 위해 `core.layers`를 조건 없이 watch한다(C211). 그래서 이 버전에는 core F1980이 더하는 그 status를 선언하는 core release가 필요하다([layers](#layers)). 그 이전 core는 `view call runtime.status.watch core.layers is not a declared status`로 watch를 거부한다. `package.json`의 `@soksak/plugin-api` 고정과 `engines.soksak`이 release에 필요한 core를 정하므로, C211이 든 release는 둘 다 F1980이 든 core release로 올린다. 그 고정 전까지 page 시험은 core가 `core.layers`를 선언한 host에서 방을 돌린다.
-
 
 ## Group
 
@@ -45,20 +43,21 @@ apply 뒤 방은 탭으로에서는 방 card의 멤버 섹션을 보이고, memb
 
 ### Layers
 
-레이어로(C211)는 방 디자인 v19의 세 번째 배치다(board `Room — 레이어로`, Layers.dc.html, 주석 1~3). 모든 member terminal은 core F1980의 layer(`core.layer.*`, core branch `feat/layers-F1979`의 `docs/spec/plugins.md#layers`)이며 닫힌 채로 생기고, group에는 방 card만 남는다. 방은 이 순서로 배치하며, 각 명령은 view의 노출을 거친다.
+레이어로(C211)는 방 디자인 v19의 세 번째 배치다(board `Room — 레이어로`, Layers.dc.html, 주석 1~3). 모든 member terminal은 core F1980의 layer(`core.layer.*`, core branch `feat/layers-F1979`의 [core layers](https://github.com/soksak-app/core/blob/feat/layers-F1979/docs/spec/plugins.md#layers))이며 닫힌 채로 생긴다. core는 layer를 home card의 tab으로 둔다(하나의 모델). `core.grid`는 그것을 그 card의 tab 가운데 `layer` `true`, `active` `false`로 나열하고, card는 그것을 그리지 않는다. 방은 이 순서로 배치하며, 각 명령은 view의 노출을 거친다.
 
 1. member terminal은 탭으로처럼 작업 card의 tab으로 열린다([group arrangement](#group-arrangement)). 그래서 각각은 `core.layer.place`가 요구하는, 보이는 space의 content card의 tab이다.
-2. 방은 group 순서대로 각 member tab에 `core.layer.place {tab, shown: false}`를 실행한다. tab은 작업 card를 떠나고, surface, view, session은 그대로이며, `home`은 작업 card다. frame은 core의 기본값이고 방은 정하지 않는다.
-3. 비게 된 작업 card는 group을 떠난다. 방은 tree `{tabs: [{tab: <방 tab>}]}`로 group을 apply하며, 이는 core가 owned group에 허용하는 card 하나의 owned group이다(coordinator 결정, core-group). 그래서 group에는 방 card만 남는다(주석 1 `그룹에는 방 카드 하나만 남아요`).
+2. 방은 group 순서대로 각 member tab에 `core.layer.place {tab, shown: false}`를 실행한다. tab은 `layer` `true`로 home인 작업 card의 tab으로 남고, surface, view, session은 그대로다. frame은 core의 기본값이고 방은 정하지 않는다.
+3. 그다음 `arrangeLayers` 코드는 방 card만으로 group을 apply한다(주석 1 `그룹에는 방 카드 하나만 남아요`). core의 하나의 모델에서 이 단계는 열려 있다. 작업 card가 여전히 layer tab을 가지므로, 그것 없이 apply하면 그 tab들이 옮겨지거나 닫힌다(열린 점 참고).
 
-layer는 사람이 원할 때까지 닫혀 있다(주석 2 `원할 때만 확인`). [member section](#member-section)의 member 줄을 누르면 `member.show {member}`가 실행되고, 이는 `core.layers`가 tab을 나열하는 member에는 `core.layer.show {tab}`을, 아니면 `core.layout.select {tab}`을 실행한다. 방은 이를 위해 시작부터 `core.layers`를 따라가며, 이는 F1980이 든 core가 필요하다([manifest](#manifest)). layer 머리줄은 core의 것이다(`닫기`는 `core.layer.hide`, `끄기`는 `core.layer.off`, `카드로 돌려놓기`는 `core.layout.move {tab, card: home}`). 방은 그중 아무것도 그리지 않는다. 닫힌 layer의 session은 계속 돌고, 방은 계속 그곳에 relay한다. 멤버 섹션은 board가 그리는 대로 레이어로에서도 방 card에 남는다. 레이어로에서 탭으로나 펼치기로 바꿀 때는 그 배치의 apply 전에 각 member layer를 `core.layout.move {tab, card}`로 card에 되돌린다.
+layer는 사람이 원할 때까지 닫혀 있다(주석 2 `원할 때만 확인`). [member section](#member-section)의 member 줄을 누르면 `member.show {member}`가 실행되고, 이는 `core.grid`를 읽어 tab의 `layer`가 `true`인 member에는 `core.layer.show {tab}`을, 아니면 `core.layout.select {tab}`을 실행한다. 방은 `core.layers`를 읽지 않는다. core가 layer 머리줄에 그리는 frame과 보임 상태가 방에는 필요 없기 때문이다. 그래서 `core.grid`가 `layer`를 담지 않는 F1980 이전 core에서는 tab을 선택하고, 다른 core가 필요하지 않다. layer 머리줄은 core의 것이다(`닫기`는 `core.layer.hide`, `끄기`는 `core.layer.off`, `카드로 돌려놓기`는 `core.layout.move {tab, card: home}`). 방은 그중 아무것도 그리지 않는다. 닫힌 layer의 session은 계속 돌고, 방은 계속 그곳에 relay한다. 멤버 섹션은 board가 그리는 대로 레이어로에서도 방 card에 남는다. 레이어로에서 탭으로나 펼치기로 바꿀 때는 그 배치의 apply 전에 각 member layer를 `core.layout.move {tab, card}`로 card에 되돌린다.
 
-plugin이 presentation `"layer"`를 선언하지 않은 tab은 core가 `plugin <plugin> does not declare the presentation layer`로 거부한다. 방은 그 거부를 `room arrangement: member <title>: <reason>`으로 보고하고 그 member를 작업 card의 tab으로 둔다. 남은 member가 있으면 작업 card는 group에 남고 3단계는 실행하지 않는다. layer의 상태 막대 아이콘, `대기 N` 접기, 좁은 상태 막대의 세 단계(주석 3)는 방이 아니라 core F1983이 그린다.
+plugin이 presentation `"layer"`를 선언하지 않은 tab은 core가 `plugin <plugin> does not declare the presentation layer`로 거부한다. 방은 그 거부를 `room arrangement: member <title>: <reason>`으로 보고하고 그 member를 작업 card의 tab으로 둔다. 남은 member가 있으면 3단계는 실행하지 않는다. layer의 상태 막대 아이콘, `대기 N` 접기, 좁은 상태 막대의 세 단계(주석 3)는 방이 아니라 core F1983이 그린다.
 
 C211의 열린 점. 코드로 읽었고 앱에서는 아직 증명하지 않았다.
-- member로 가는 전송은 session을 지정한다(`core.session.send {session}`, src/room/session-channel.ts). 그래서 전송은 card에 기대지 않는다. 방은 `core.grid`의 card로 tab을 찾고 layer tab을 거부할 `agents.session.submit`을 쓰지 않는다.
-- 답 읽기(C217)는 막혀 있다. `agents.session.read`는 agents plugin의 tracker로 session 파일을 읽는데, tracker는 `core.grid` card의 tab만 따르고 `core.layer.place`는 tab을 card에서 꺼낸다. 그래서 layer에 있는 member는 `agents.session.list`에서 빠지고 그 기다리는 줄은 답 없이 끝난다. 방이 이 배치를 부르기 전에 agents plugin이 layer tab(`core.layers`)을 따르거나 `core.grid`가 그것을 나열해야 한다.
-- terminal plugin은 presentation을 선언하지 않는다(`plugin.json`에 `surface.presentations`가 없다). 그래서 core는 모든 member를 거부한다. 그 `surface`에 `"presentations": ["tab", "layer"]`가 필요하다.
+- member로 가는 전송은 session을 지정한다(`core.session.send {session}`, src/room/session-channel.ts). 그래서 전송은 card에 기대지 않는다.
+- 답 읽기(C217)는 agents plugin의 tracker로 session 파일을 읽고, tracker는 `core.grid`의 tab을 따른다. layer tab은 `core.grid`에 남으므로 그 행도 남는다(agents A190).
+- terminal plugin은 자기 branch에서 presentation `"layer"`를 선언한다(terminal P275). F1980 이전 core는 그것을 거부한다.
+- 3단계는 하나의 모델과 어긋난다. 작업 card가 layer tab을 가지므로, layer가 사는 동안 group은 방 card만 가질 수 없다. 빈 상태를 그리는 작업 card를 남기거나 group 밖의 home을 두는 것 같은 결정이 필요하다.
 
 ## Command
 

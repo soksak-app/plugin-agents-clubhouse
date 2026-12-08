@@ -1,7 +1,7 @@
 // C211 (docs/spec/room.md#layers): 레이어로 of the room design v19 (board `Room — 레이어로`, Layers.dc.html, notes 1 and 2). Every member
 // terminal becomes a layer of core F1980, created closed, and the group holds only the room card; a press of a member row shows its layer.
 // Core holds the layer commands on the branch feat/layers-F1979 and the owned group of one card in work (core-group), so the host here is a
-// double of those specs: the group apply answers the cards with their tabs, and core.layer.place takes a tab out of its card.
+// double of those specs: the group apply answers the cards with their tabs, and core.layer.place marks a tab as a layer.
 import { describe, expect, it } from "vitest";
 import { arrangeLayers, showMemberTab } from "./layers-arrangement";
 import type { GroupMember } from "./group-arrangement";
@@ -63,15 +63,18 @@ describe("arrangeLayers (C211)", () => {
 });
 
 describe("showMemberTab (C211)", () => {
-  it("shows the layer of a member whose tab core.layers lists, and selects the tab of any other member", async () => {
+  it("shows the layer of a member whose tab core.grid marks as a layer, and selects the tab of any other member", async () => {
     const calls: { name: string; params: any }[] = [];
     const port = { commands: { execute: async (name: string, params: any) => (calls.push({ name, params }), { tab: params.tab, shown: true }) } };
-    const layers = [{ tab: "tab-s1", plugin: "terminal", title: "m1", frame: { x: 80, y: 80, width: 640, height: 420 }, shown: false, home: "work-card", activity: null, note: null }];
-    await showMemberTab(port, layers, "tab-s1");
-    await showMemberTab(port, layers, "tab-s2");
+    // core.grid of core F1980 lists a layer among the tabs of its home card with `layer` true; a core before it names no `layer`.
+    const grid = { cards: [{ id: "work-card", tabs: [{ tab: "tab-s1", active: false, layer: true }, { tab: "tab-s2", active: true, layer: false }, { tab: "tab-s3", active: false }] }], groups: [] };
+    await showMemberTab(port, grid, "tab-s1");
+    await showMemberTab(port, grid, "tab-s2");
+    await showMemberTab(port, grid, "tab-s3");
     expect(calls).toEqual([
       { name: "core.layer.show", params: { tab: "tab-s1" } },
       { name: "core.layout.select", params: { tab: "tab-s2" } },
+      { name: "core.layout.select", params: { tab: "tab-s3" } },
     ]);
   });
 });

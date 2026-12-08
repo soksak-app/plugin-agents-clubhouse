@@ -62,11 +62,12 @@ describe("showMember", () => {
     expect(calls).toEqual([["core.layout.select", { tab: "tab-a" }]]);
   });
 
-  // C211: in 레이어로 the tab of the member is a layer of core F1980, which core.layers lists; the press shows the layer.
-  it("shows the layer of the member with core.layer.show when core.layers lists its tab", async () => {
+  // C211: in 레이어로 the tab of the member is a layer of core F1980, which core.grid lists in its home card with `layer` true (one model);
+  // the press shows the layer.
+  it("shows the layer of the member with core.layer.show when core.grid marks its tab as a layer", async () => {
     const { calls, port: p } = port(() => ({}));
-    const layers = [{ tab: "tab-a", plugin: "terminal", title: "lead", frame: { x: 80, y: 80, width: 640, height: 420 }, shown: false, home: "work-card", activity: null, note: null }];
-    expect(await showMember(p, sessions, "lead", "s-1", layers)).toEqual({ member: "lead", tab: "tab-a" });
+    const grid = { cards: [{ id: "work-card", tabs: [{ tab: "tab-a", plugin: "terminal", active: false, layer: true }] }], groups: [] };
+    expect(await showMember(p, sessions, "lead", "s-1", grid)).toEqual({ member: "lead", tab: "tab-a" });
     expect(calls).toEqual([["core.layer.show", { tab: "tab-a" }]]);
   });
 

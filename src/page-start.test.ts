@@ -7,10 +7,6 @@ import { openView, turn } from "@soksak/plugin-api/testing";
 
 
 const manifest = JSON.parse(readFileSync(new URL("../plugin.json", import.meta.url), "utf8"));
-// C211: the room watches core.layers, which core F1980 adds (docs/spec/room.md#manifest). The pinned plugin-api 0.0.76 takes its core
-// declarations from its core-exposure.json, which has no core.layers, and its test host takes no other core declarations, so the host of
-// these tests reads the status among the declarations that it accepts, until the pin names a core with F1980.
-const CORE_LAYERS = { ...manifest.exposes, status: [...(manifest.exposes.status ?? []), { name: "core.layers" }] };
 const html = readFileSync(new URL("../ui/clubhouse.html", import.meta.url), "utf8");
 // The default of each declared item, by its key: the settings are pages of sections of items (core docs/spec/settings.md#declarations).
 type Item = { key?: string; default?: unknown };
@@ -29,7 +25,7 @@ describe("the start of the room page (C96)", () => {
       page: "ui/clubhouse.html",
       host: {
         surface: "tab-1",
-        declarations: CORE_LAYERS,
+        declarations: manifest.exposes,
         settings,
         data: manifest.data,
         project: { id: "p-1", root: "/work" },
@@ -126,7 +122,7 @@ describe("the start of the room page (C96)", () => {
       page: "ui/clubhouse.html",
       host: {
         surface: "tab-1",
-        declarations: CORE_LAYERS,
+        declarations: manifest.exposes,
         settings,
         data: manifest.data,
         project: { id: "p-1", root: "/work" },

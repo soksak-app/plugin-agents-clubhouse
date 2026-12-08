@@ -27,18 +27,18 @@ export async function readQuestion(port: SessionCommandPort, session: string): P
   return questionRows(rows);
 }
 
-// Makes the tab that shows the session of the member active; a session that no tab shows is refused. layers is the value of core.layers:
-// a tab that it lists is a layer of core F1980, which the press shows with core.layer.show (C211, docs/spec/room.md#layers).
+// Makes the tab that shows the session of the member active; a session that no tab shows is refused. grid is the value of core.grid: a tab
+// that it marks with `layer` true is a layer of core F1980, which the press shows with core.layer.show (C211, docs/spec/room.md#layers).
 export async function showMember(
   port: SessionCommandPort,
   sessions: unknown,
   member: string,
   session: string,
-  layers: unknown = [],
+  grid: unknown = null,
 ): Promise<{ member: string; tab: string }> {
   const tab = shownByOf(sessions, session);
   if (tab === null) throw new Error(`member ${member}: no tab shows its session ${session}`);
-  await showMemberTab(port, layers, tab);
+  await showMemberTab(port, grid, tab);
   return { member, tab };
 }
 
