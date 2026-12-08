@@ -207,6 +207,25 @@ describe("the reply of a turn (C217)", () => {
     }
   });
 
+  // After a reload of the room page the room may never see the row of a member tab, such as while core gives the program of a reattached
+  // owned session no pid (core F2003). The waiting line keeps waiting with no timer while the session lives, and ends when the session
+  // leaves core.sessions or its row shows failed (C225, docs/spec/room.md#replies).
+  it("keeps a restored line whose row it never saw waiting while the session lives, and ends it at the end of the session or a failed row", async () => {
+    for (const ending of ["session", "failed"] as const) {
+      const { agents, harvester, events } = start({ "s-1": { generation: 0, from: 0, lines: [{ hash: lineHash("line"), count: 1, state: "sent" }] } });
+      agents.row(null);
+      agents.row({ tab: "tab-2", state: "idle", last: "x" });
+      await flush();
+      expect(harvester.awaiting("s-1")).toBe(true);
+      expect(events).toEqual([]);
+      if (ending === "session") agents.end();
+      else agents.row({ state: "failed", last: null, error: "exit 1" });
+      await flush();
+      expect(harvester.awaiting("s-1")).toBe(false);
+      expect(events).toEqual([{ kind: "ended", session: "s-1", reason: { session: "session s-1 ended", failed: "the program of tab tab-1 failed: exit 1" }[ending] }]);
+    }
+  });
+
   it("drops the waiting lines without an event, so their turn end gives nothing", async () => {
     const { agents, harvester, events } = start();
     harvester.sent("s-1", "line", 1);
