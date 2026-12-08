@@ -25,7 +25,7 @@ import { createMemberSessionStore } from "./room/session-store";
 import { serialRunner, summonAndArrange, type TriggerDeps } from "./room/trigger";
 import { createOpenedSessions, type LaunchValues, type MemberDefinition } from "./room/summon";
 import { createTerminalPlugins } from "./room/terminal-plugins";
-import { conversationTurnsOf, relayMessage as relayToReceivers, type RelayPorts } from "./room/room-relay";
+import { relayMessage as relayToReceivers, type RelayPorts } from "./room/room-relay";
 import { createSubmitQueue } from "./room/submit-queue";
 import { CLAIM_COMMAND, RELEASE_COMMAND, REPORT_COMMAND, createWorkReports, type WorkReports } from "./room/work-reports";
 import { answerSections } from "./room/sections";
@@ -181,8 +181,6 @@ const expose = createExpose(
 // status are the handlers that startRoomPage registers.
 async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHandlers> {
   const lang = navigator.language.startsWith("ko") ? "ko" : "en";
-  // The largest number of turns that answers start for one message (docs/spec/room.md#conversation).
-  const conversationTurns = conversationTurnsOf(settings.conversationTurns);
   // Whether each member starts with the flag of its program that accepts every request (docs/spec/room.md#accept-all).
   if (settings.acceptAll !== "ask" && settings.acceptAll !== "accept") {
     throw new Error(`settings.acceptAll must be ask or accept, got ${JSON.stringify(settings.acceptAll)}`);
@@ -1117,7 +1115,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       // another member (docs/spec/room.md#receivers, C153).
       const group = relayGroup(members, openMembers(), taughtSessions);
       const answers = await relayToReceivers(relayPorts, group, text, record, {
-        limit: conversationTurns, stopped, accepted, stopping, leader: leader.id, followUps,
+        stopped, accepted, stopping, leader: leader.id, followUps,
       });
       return answers.map((answer) => ({ id: answer.id, text: answer.text }));
     });

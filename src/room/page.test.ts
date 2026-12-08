@@ -69,7 +69,7 @@ describe("startRoomPage", () => {
     const page = await startRoomPage(
       {
         manifest,
-        settings: async () => ({ conversationTurns: 48 }),
+        settings: async () => ({ acceptAll: "ask" }),
         data,
         expose,
         commands,
@@ -82,7 +82,7 @@ describe("startRoomPage", () => {
         return buildRoom();
       },
     );
-    expect(seenSettings).toEqual({ conversationTurns: 48 });
+    expect(seenSettings).toEqual({ acceptAll: "ask" });
     expect(page).toBeDefined();
     expect(expose.calls.filter((c) => c[0] === "command").map((c) => c[1]).sort()).toEqual(
       room(manifest.exposes.commands),

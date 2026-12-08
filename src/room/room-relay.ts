@@ -199,11 +199,9 @@ async function relayToMember(
   }
 }
 
-// The bound of the conversation of one message (docs/spec/room.md#conversation): the largest number of turns that answers start, and
-// whether the owner stopped the conversation. `accepted` runs after each submit of the relay that core accepted
-// (docs/spec/room.md#room-record).
+// The bound of the conversation of one message (docs/spec/room.md#conversation): whether the owner stopped the conversation, which has no
+// turn limit. `accepted` runs after each submit of the relay that core accepted (docs/spec/room.md#room-record).
 export interface ConversationBound {
-  limit: number;
   stopped(): boolean;
   accepted(): void;
   // Subscribes to the stop of the owner, which ends a turn that waits for a blocked session or for its answer; the returned function
@@ -221,17 +219,6 @@ export class TurnStopped extends Error {
   constructor() {
     super("the owner stopped the conversation");
   }
-}
-
-const LIMIT_MIN = 1;
-const LIMIT_MAX = 96;
-
-// Reads the plugin setting conversationTurns, an integer from 1 to 96, and refuses any other value.
-export function conversationTurnsOf(value: unknown): number {
-  if (!Number.isInteger(value) || (value as number) < LIMIT_MIN || (value as number) > LIMIT_MAX) {
-    throw new Error(`settings.conversationTurns must be an integer from ${LIMIT_MIN} to ${LIMIT_MAX}, got ${JSON.stringify(value)}`);
-  }
-  return value as number;
 }
 
 // Whether the member has record lines that it has not received other than the settled answers of this relay: each answer is a line
@@ -253,7 +240,8 @@ function continuing<T extends { id: string }>(answers: MemberAnswer[], members: 
 // appends each answer when it arrives, and the members that the answer starts take a turn at once, or right after their open turn ends,
 // with one pending turn per member. A member of the relay without an open or pending turn takes a turn whenever it has unreceived lines:
 // the leader for any line, a worker for lines other than settled answers (docs/spec/room.md#settling). When no turn is open and none
-// starts, the room appends the stop line, the limit line, `the conversation settled` or the line that waits for the owner.
+// starts, the room appends the stop line, `the conversation settled` or the line that waits for the owner; the relay has no turn limit
+// (docs/spec/room.md#conversation).
 async function runLeader(
   ports: RelayPorts,
   leader: RelayGroupMember,
@@ -283,10 +271,6 @@ async function runLeader(
   const open = new Set<string>();
   const pending: RelayGroupMember[] = [];
   const took = new Set<string>();
-  // The turns that answers and unreceived lines started, which the limit counts; owner message turns are not counted.
-  let started = 0;
-  // Whether a turn did not start because it would pass the limit.
-  let limited = false;
   // Whether a stop of the owner ended a turn or its open.
   let stoppedTurn = false;
   // The first failed turn in time order.
@@ -296,14 +280,7 @@ async function runLeader(
   const done = new Promise<void>((resolve) => (finish = resolve));
   const halted = (): boolean => failure !== null || stoppedTurn || bound.stopped();
   // Starts the turn of a member: it opens the session of a member without one, submits the turn line and waits for the answer.
-  const start = (member: RelayGroupMember, counted: boolean): boolean => {
-    if (counted) {
-      if (started >= bound.limit) {
-        limited = true;
-        return false;
-      }
-      started += 1;
-    }
+  const start = (member: RelayGroupMember): void => {
     open.add(member.id);
     took.add(member.id);
     void (async () => {
@@ -325,7 +302,6 @@ async function runLeader(
       }
       schedule();
     })();
-    return true;
   };
   // The members that an answer starts by the mention rules (docs/spec/room.md#mentions): a leader answer starts the workers that it
   // mentions, and with `@all` every worker, the named workers first; a worker answer starts the leader when it mentions it and the workers
@@ -352,12 +328,11 @@ async function runLeader(
       for (const member of [...pending]) {
         if (open.has(member.id)) continue;
         pending.splice(pending.indexOf(member), 1);
-        if (!start(member, true)) pending.length = 0;
+        start(member);
       }
       for (const member of members) {
-        if (limited) break;
         if (!took.has(member.id) || open.has(member.id) || pending.includes(member) || !behind(member)) continue;
-        start(member, true);
+        start(member);
       }
     }
     if (open.size > 0) return;
@@ -365,14 +340,7 @@ async function runLeader(
     if (failure === null) {
       const continues = continuing(answers, members).map((member) => `@${member.name}`).join(", ");
       if (stoppedTurn || bound.stopped()) record.append("clubhouse", "the conversation ended: the owner stopped it");
-      else if (limited) {
-        record.append(
-          "clubhouse",
-          continues !== ""
-            ? `the conversation ended without settling: it reached the limit of ${bound.limit} member turns; ${continues} continue`
-            : `the conversation ended: it reached the limit of ${bound.limit} member turns`,
-        );
-      } else if (continues === "") record.append("clubhouse", "the conversation settled");
+      else if (continues === "") record.append("clubhouse", "the conversation settled");
       // A turn without an unreceived line gives a member nothing to answer, so a member that continues waits for the owner.
       else record.append("clubhouse", `the conversation waits for the owner: ${continues} continue`);
     }
@@ -380,7 +348,7 @@ async function runLeader(
   };
   // An owner `@all` adds every worker that the message does not name after the named workers (docs/spec/room.md#mentions).
   const { named, rest } = ownerTurns(message, members, leader.id);
-  if (!halted()) for (const member of [...named, ...rest, leader]) start(member, false);
+  if (!halted()) for (const member of [...named, ...rest, leader]) start(member);
   const unfollow = bound.followUps?.(schedule) ?? (() => {});
   schedule();
   try {

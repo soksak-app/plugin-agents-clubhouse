@@ -102,10 +102,11 @@ describe("ACP removal", () => {
 });
 
 describe("the conversation bound (docs/spec/room.md#conversation)", () => {
-  it("declares the setting conversationTurns, the stop command and the stop button", () => {
+  // C196: the room has no turn limit; the owner ends a conversation with conversation.stop.
+  it("declares no turn limit setting, and declares the stop command and the stop button", () => {
     const full = JSON.parse(read("plugin.json"));
     const items = full.settings.flatMap((page: { sections: { items: { key?: string }[] }[] }) => page.sections.flatMap((section) => section.items));
-    expect(items.find((item: { key?: string }) => item.key === "conversationTurns")).toMatchObject({ component: "Slider", default: 48, min: 1, max: 96, step: 1, unit: "turn" });
+    expect(items.map((item: { key?: string }) => item.key)).not.toContain("conversationTurns");
     expect(manifest.exposes.commands.map((c) => c.name)).toContain("soksak-plugin-agents-clubhouse.conversation.stop");
     expect(manifest.exposes.element.map((e) => e.name)).toContain("soksak-plugin-agents-clubhouse.stop");
   });

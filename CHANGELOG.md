@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C196: The room has no turn limit: the setting `conversationTurns` and its limit lines are removed, and a conversation ends when it settles, when it waits for the owner, or by `conversation.stop`.
 - C193: The protocol line tells each member to report the estimated size of its work at the start of a turn and its progress after each step through `report`; the answer stays the final result.
 - C192: The room has one conversation: the members converse at the same time, each answer is appended when it arrives and starts the members that it mentions at once or right after their open turn, and the modes `turn` and `simul`, `mode.set`, the mode buttons and the setting `kibitzDefault` are removed; a tab state of 0.0.36 or earlier with a `mode` is still read.
 - C191: The room observes the size of its root instead of its member grid, so it raises no ResizeObserver loop error.

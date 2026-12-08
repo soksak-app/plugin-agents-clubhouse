@@ -4,7 +4,7 @@
 // as core would; the member of a session runs the answer command during its turn, before its program reports idle.
 import { formatISO } from "date-fns";
 import { describe, expect, it } from "vitest";
-import { EMPTY_TURN_TEXT, TURN_RULE, TurnStopped, conversationTurnsOf, relayMessage, type ConversationBound, type RelayGroupMember, type RelayPorts } from "./room-relay";
+import { EMPTY_TURN_TEXT, TURN_RULE, TurnStopped, relayMessage, type ConversationBound, type RelayGroupMember, type RelayPorts } from "./room-relay";
 import { createRoomRecord, leaderRoute, settledRelay, type RoomRecord } from "./room-record";
 import { createSubmitQueue } from "./submit-queue";
 import { createAnswerChannel } from "./answer";
@@ -99,7 +99,7 @@ function mockCore(
 }
 
 // A conversation bound that never ends a relay early, without its leader; `open` names the leader of the group.
-const OPEN: Omit<ConversationBound, "leader"> = { limit: 8, stopped: () => false, accepted: () => {} };
+const OPEN: Omit<ConversationBound, "leader"> = { stopped: () => false, accepted: () => {} };
 const open = (leader: string): ConversationBound => ({ ...OPEN, leader });
 
 const WORKING_ALL = (session: string): MockSession => ({ session, program: { state: "working" } });
@@ -144,7 +144,6 @@ describe("relayMessage one member at a time", () => {
     const core = mockCore([IDLE("s-1"), IDLE("s-2")], { replies: { "s-1": null } });
     const record = roomRecord("hi");
     const relay = relayMessage(core.ports, MEMBERS, "hi", record, {
-      limit: 8,
       stopped: () => stopped,
       accepted: () => {},
       stopping: (listener) => (stops.add(listener), () => void stops.delete(listener)),
@@ -184,7 +183,6 @@ describe("relayMessage one member at a time", () => {
     const core = mockCore([{ session: "s-1", program: { state: "blocked" } }]);
     const record = roomRecord("hi");
     const relay = relayMessage(core.ports, [MEMBERS[0]], "hi", record, {
-      limit: 8,
       stopped: () => stopped,
       accepted: () => {},
       stopping: (listener) => (stops.add(listener), () => void stops.delete(listener)),
@@ -493,36 +491,30 @@ describe("the conversation of the members (docs/spec/room.md#conversation)", () 
     expect((await relay).map((answer) => answer.id)).toEqual(["reviewer", "writer", "writer"]);
   });
 
-  it("ends the relay at the limit of member turns and records that the limit ended it", async () => {
+  // C196 (docs/spec/room.md#conversation): the room has no turn limit; a conversation ends by settling, by waiting for the owner or by a stop.
+  it("runs a long conversation without a turn limit until it settles", async () => {
+    const pings = (from: number) => Array.from({ length: 30 }, (_, index) => `@codex ${from + index * 2}`);
     const core = mockCore([IDLE("s-1"), IDLE("s-2")], {
-      script: { "s-1": ["@codex 1", "@codex 3", "@codex 5"], "s-2": ["@claude 2", "@claude 4"] },
+      script: { "s-1": [...pings(1), "done"], "s-2": Array.from({ length: 31 }, (_, index) => `@claude ${index * 2 + 2}`) },
     });
     const record = roomRecord();
     record.append("owner", "@claude ping");
     const answers = await settledRelay(record, (accepted) =>
-      relayMessage(core.ports, MEMBERS, "@claude ping", record, { limit: 2, stopped: () => false, accepted, leader: "writer" }),
+      relayMessage(core.ports, MEMBERS, "@claude ping", record, { stopped: () => false, accepted, leader: "writer" }),
     );
-    // Claude and Codex take the turns of the message at once; the mentions of the answers start the turns that the limit counts, and the
-    // answers keep the order of their arrival.
-    expect(answers.map((answer) => answer.text)).toEqual(["@codex 1", "@claude 2", "@claude 4", "@codex 3"]);
-    expect(core.submitted).toHaveLength(4);
-    expect(record.lines.at(-1)).toMatchObject({ speaker: "clubhouse", text: "the conversation ended: it reached the limit of 2 member turns" });
+    expect(answers.length).toBeGreaterThan(60);
+    expect(record.lines.some((line) => line.text.includes("limit"))).toBe(false);
+    expect(record.lines.at(-1)).toMatchObject({ speaker: "clubhouse", text: "the conversation settled" });
     expect(core.status.read().waiting).toEqual([]);
   });
 
-  it("starts no member turn with the limit 0 and records the limit", async () => {
-    const core = mockCore([IDLE("s-1"), IDLE("s-2")], { script: { "s-1": ["@codex next"] } });
-    const record = roomRecord("@claude hi");
-    const answers = await relayMessage(core.ports, MEMBERS, "@claude hi", record, { limit: 0, stopped: () => false, accepted: () => {}, leader: "writer" });
-    expect(answers.map((answer) => answer.id)).toEqual(["reviewer", "writer"]);
-    expect(record.lines.at(-1)?.speaker).toBe("clubhouse");
-  });
+
 
   it("starts no turn after the owner stops it, lets the open turns end, records the stop, and resolves with the answers", async () => {
     let stopped = false;
     const core = mockCore([IDLE("s-1"), IDLE("s-2")], { script: { "s-1": ["@codex next"] } });
     const record = roomRecord("@claude hi");
-    const relay = relayMessage(core.ports, MEMBERS, "@claude hi", record, { limit: 8, stopped: () => stopped, accepted: () => {}, leader: "writer" });
+    const relay = relayMessage(core.ports, MEMBERS, "@claude hi", record, { stopped: () => stopped, accepted: () => {}, leader: "writer" });
     await core.submits(2);
     stopped = true;
     const answers = await relay;
@@ -535,7 +527,7 @@ describe("the conversation of the members (docs/spec/room.md#conversation)", () 
   it("records that the conversation settled when it ended by itself (docs/spec/room.md#settling)", async () => {
     const core = mockCore([IDLE("s-1")]);
     const record = roomRecord("hi");
-    await relayMessage(core.ports, [MEMBERS[0]], "hi", record, { limit: 0, stopped: () => false, accepted: () => {}, leader: "reviewer" });
+    await relayMessage(core.ports, [MEMBERS[0]], "hi", record, { stopped: () => false, accepted: () => {}, leader: "reviewer" });
     expect(record.lines.map((line) => line.text)).toEqual(["hi", "answer of s-1", "the conversation settled"]);
   });
 
@@ -546,16 +538,6 @@ describe("the turn line names no roles (C140, docs/spec/room.md#group)", () => {
     const core = mockCore([IDLE("s-1")]);
     await send(core, [MEMBERS[0]], roomRecord(), "hi");
     expect(core.submitted[0].text).toBe("[@clubhouse] 네 차례야. 아래는 네가 아직 못 본 기록이야. | [@owner] hi | [@clubhouse] answer through the room only: reply to the speakers, put a message to the owner in @owner:, end every step with the single text . and nothing else, also while background work runs | [@clubhouse] turn t-1");
-  });
-});
-
-describe("conversationTurnsOf", () => {
-  it("accepts an integer from 1 to 96 and refuses any other value with the setting named", () => {
-    expect(conversationTurnsOf(1)).toBe(1);
-    expect(conversationTurnsOf(96)).toBe(96);
-    for (const value of [0, 97, -1, 2.5, "8", undefined]) {
-      expect(() => conversationTurnsOf(value)).toThrow(`settings.conversationTurns must be an integer from 1 to 96, got ${JSON.stringify(value)}`);
-    }
   });
 });
 
@@ -1026,23 +1008,7 @@ describe("@all", () => {
     expect(record.lines.at(-1)).toMatchObject({ speaker: "clubhouse", text: "the conversation settled" });
   });
 
-  it("the limit line of a leader relay names the members that still continue", async () => {
-    const core = mockCore([IDLE("s-l"), IDLE("s-1"), IDLE("s-2")], { manual: true });
-    const record = leaderRecord();
-    const relay = lead(core, record, "go", { limit: 1 });
-    await core.submits(1);
-    core.answer("s-l", "continue", "@all build");
-    // W1 takes the one turn of the limit; W2 does not start, and the room waits for the open turn of W1.
-    await core.submits(2);
-    await tick();
-    expect(core.submitted.map((entry) => entry.session)).toEqual(["s-l", "s-1"]);
-    core.answer("s-1", "settled", "built");
-    await relay;
-    expect(record.lines.at(-1)).toMatchObject({
-      speaker: "clubhouse",
-      text: "the conversation ended without settling: it reached the limit of 1 member turns; @Lead continue",
-    });
-  });
+
 
 });
 
@@ -1204,30 +1170,19 @@ describe("relay rules", () => {
     expect(followers.size).toBe(0);
   });
 
-  it("the turns that answers start count toward the limit, the owner message turns do not, and the limit line follows the last open turn", async () => {
+  it("ends with the line that waits for the owner when no turn is open, none starts and a member continues", async () => {
     const core = mockCore([IDLE("s-l"), IDLE("s-1"), IDLE("s-2")], { manual: true });
     const record = leaderRecord();
-    const relay = lead(core, record, "@W1 and @W2 go", { limit: 1 });
+    const relay = lead(core, record, "@W1 and @W2 go");
     await core.submits(3);
-    core.answer("s-l", "continue", "@W1 more");
-    await tick();
-    // W1 still works, so its turn waits until W1 answers; the owner message turns count toward no limit.
     core.answer("s-1", "continue", "one");
-    await core.submits(4);
-    expect(core.submitted[3].session).toBe("s-1");
-    // The leader turn for the answer of W1 would pass the limit: it does not start, and the room waits for the open turns.
-    await tick();
-    expect(record.lines.at(-1)).toMatchObject({ speaker: "w1", text: "one" });
-    core.answer("s-1", "settled", "more done");
-    await tick();
-    expect(record.lines.at(-1)).toMatchObject({ speaker: "w1", text: "more done" });
     core.answer("s-2", "continue", "two");
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    core.answer("s-l", "settled", "planned");
+    await core.submits(4);
+    core.answer("s-l", "settled", "read");
     await relay;
-    expect(sessions(core)).toEqual(["s-1", "s-2", "s-l", "s-1"]);
-    expect(record.lines.at(-1)).toMatchObject({
-      speaker: "clubhouse",
-      text: "the conversation ended without settling: it reached the limit of 1 member turns; @Lead, @W2 continue",
-    });
+    expect(record.lines.at(-1)).toMatchObject({ speaker: "clubhouse", text: "the conversation waits for the owner: @W1, @W2 continue" });
   });
 
   it("conversation.stop ends every open turn without an answer, starts no turn and appends one stop line", async () => {

@@ -23,7 +23,7 @@ describe("plugin.json", () => {
   it("gives each Slider a unit that is not empty (C183)", () => {
     const sliders = manifest.settings.flatMap((page: { sections: { items: { component: string; unit?: string }[] }[] }) =>
       page.sections.flatMap((section) => section.items.filter((item) => item.component === "Slider")));
-    expect(sliders.length).toBeGreaterThan(0);
+    // The manifest declares no Slider since C196 removed conversationTurns; the rule holds for a Slider that it declares later.
     for (const slider of sliders) expect(slider.unit).toMatch(/^.+$/);
   });
 });

@@ -40,10 +40,6 @@ describe("plugin.json settings of the design", () => {
         warnIf: "accept", warn: "모든 member가 확인 없이 명령을 실행한다.",
         values: [{ value: "ask", label: "묻기" }, { value: "accept", label: "모두 수락" }],
       },
-      {
-        component: "Slider", label: "대화 turn 한도", key: "conversationTurns", default: 48, min: 1, max: 96, step: 1, unit: "turn",
-        description: "owner 메시지 하나에서 시작되는 turn의 최대 수. 48은 member 세 명이 16 round를 도는 값이다.",
-      },
     ]);
   });
 });
