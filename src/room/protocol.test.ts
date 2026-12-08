@@ -299,6 +299,27 @@ describe("the work rules of the protocol (docs/spec/room.md#room-protocol)", () 
   });
 });
 
+// C193 (docs/spec/room.md#work-reports): whatever the instruction, a member reports the estimated size of its work at the start of its
+// turn and its progress after each step, through report; the answer stays the final result.
+describe("the size and progress reports of the protocol", () => {
+  const RULE =
+    'Report with report {"turn":"<token>","text":"<text>"}, plus "paths":["<claimed path>"] for changed files. ' +
+    "In a turn with work beyond one quick reply, first report the estimate: <total> steps: <each step>; " +
+    "after each finished step report <done>/<total>: <what finished>, next <what>; when the estimate changes, report the new total and why. " +
+    "Before and after changing a file, a contract or an API, report what and why. The answer stays the final result.";
+
+  it("states the estimate, the progress and the file change reports once, in every variant", () => {
+    for (const mcp of [true, false]) {
+      for (const place of [null, { leader: null }, { leader: "Lead" }]) {
+        const line = roomProtocolLine("Claude", "room-1", mcp, place);
+        expect(line).toContain(RULE);
+        expect(line.split("report {").length - 1).toBe(1);
+        expect(line.split("Before and after").length - 1).toBe(1);
+      }
+    }
+  });
+});
+
 describe("the room commands run alone (docs/spec/room.md#room-protocol)", () => {
   it("states that each room command runs alone in the foreground and that a timed-out command is reported, not claimed as sent", () => {
     const line = roomProtocolLine("Claude", "room-1");
@@ -389,5 +410,16 @@ describe("the protocol line bound at the largest configuration", () => {
       expect(worker.length, `worker mcp=${mcp}`).toBeLessThanOrEqual(3500);
       expect(leader).toContain("Members: sok status soksak-plugin-agents-clubhouse.conversation --surface tab-2fm4e7.");
     }
+  });
+
+  // The lengths that docs/spec/room.md#soksak-knowledge states, measured with names of 40 characters.
+  it("measures the lengths that the specification states", () => {
+    const name = "N".repeat(40);
+    const lengths = [true, false].map((mcp) => [
+      roomProtocolLine(name, "tab-2fm4e7", mcp).length,
+      roomProtocolLine(name, "tab-2fm4e7", mcp, { leader: null }).length,
+      roomProtocolLine(`${name}-16`, "tab-2fm4e7", mcp, { leader: name }).length,
+    ]);
+    expect(lengths).toEqual([[3224, 3312, 3409], [3100, 3188, 3285]]);
   });
 });

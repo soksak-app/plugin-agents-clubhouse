@@ -102,7 +102,11 @@ export function roomProtocolLine(self: string, surface: string, mcp = true, plac
     "Agree on plan and contracts before coding.",
     "Split development work into independent parts for parallel subagents (Agent tool) and verify their results before reporting; edit a trivial single file directly.",
     'Claim each file in the turn you write it, before writing: claim {"turn":"<token>","paths":["<path>"]}; release it with release, same params, when done. A claim ends with its turn; a refusal names the holder to coordinate with.',
-    'Before and after changing a file, a contract or an API, report it: report {"turn":"<token>","text":"<what and why>","paths":["<claimed path>"]}.',
+    // Whatever the instruction, a member reports the size of its work at the start of its turn and its progress after each step, so the
+    // owner sees the work before the answer (C193, docs/spec/room.md#work-reports).
+    'Report with report {"turn":"<token>","text":"<text>"}, plus "paths":["<claimed path>"] for changed files.',
+    "In a turn with work beyond one quick reply, first report the estimate: <total> steps: <each step>; after each finished step report <done>/<total>: <what finished>, next <what>; when the estimate changes, report the new total and why.",
+    "Before and after changing a file, a contract or an API, report what and why. The answer stays the final result.",
     "A line starting [@clubhouse] 방장의 새 지시야. is an owner instruction: apply it and answer it next.",
     ...(place === null ? [] : placeRules(place)),
     // The line names no peer and no role, so it holds its bound at any number of members; the role of each member is the role of its definition
