@@ -13,7 +13,7 @@ const members: Member[] = [
   { plugin: FIXTURE_PLUGIN, session: "s-codex", title: "manager-lead" },
 ];
 
-function port(plan: unknown, options: { applyRejects?: boolean; planRejects?: boolean; shownBy?: Record<string, string> } = {}) {
+function port(plan: unknown, options: { applyRejects?: boolean; planRejects?: boolean; shownBy?: Record<string, string>; groupName?: string } = {}) {
   const calls: Array<[string, Record<string, unknown>]> = [];
   const reports: Array<[string, string]> = [];
   const execute = vi.fn(async (name: string, params: Record<string, unknown>) => {
@@ -35,6 +35,7 @@ function port(plan: unknown, options: { applyRejects?: boolean; planRejects?: bo
       commands: { execute },
       report: (where: string, text: string) => reports.push([where, text]),
       shownBy: (session: string) => options.shownBy?.[session] ?? null,
+      ...(options.groupName === undefined ? {} : { groupName: () => options.groupName! }),
     },
   };
 }
@@ -262,5 +263,16 @@ describe("arrangeMembers weighs the room card (A5)", () => {
     expect(calls[0][1]).toEqual({ tree: arrangementTree(members) });
     expect(calls[1][1]).toEqual({ tree: arrangementTree(members, weight) });
     expect(calls[2][1]).toEqual({ tree: arrangementTree(members, weight) });
+  });
+});
+
+// C245 (A2): a new group card of the room is named after the assigned group, which the port gives; without one it is Room.
+describe("arrangeMembers names the group card after the assigned group (C245)", () => {
+  it("plans and applies the group with the name that the port gives", async () => {
+    const { port: p, calls } = port(feasible, { groupName: "moai" });
+    await arrangeMembers(p, members, createArrangementStatus());
+    for (const [name, params] of calls.filter(([name]) => name === "core.layout.plan" || name === "core.layout.apply")) {
+      expect((params.tree as { group?: unknown }).group, name).toEqual({ name: "moai" });
+    }
   });
 });

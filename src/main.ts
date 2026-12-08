@@ -47,7 +47,7 @@ import { insertMention, mentionCandidates, mentionQuery } from "./room/mention-h
 import { groupMembers, readGroups, type AgentGroup, type RoomMember } from "./room/members";
 import { memberRows } from "./room/member-card";
 import { createLoginGate } from "./room/login";
-import { roomTitle } from "./room/title";
+import { groupCardName, roomTitle } from "./room/title";
 import { measuredCardSize } from "./room/card-size";
 import { createRoomOperations, shownByRoom } from "./room/operations";
 import { createMessageField } from "./room/composer";
@@ -590,7 +590,13 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       terminalPlugins,
       opened: openedSessions,
     },
-    arrange: { commands: room.commands, report, shownBy: (session) => shownByOf(sessionsValue, session) },
+    arrange: {
+      commands: room.commands,
+      report,
+      shownBy: (session) => shownByOf(sessionsValue, session),
+      // A new group card of the room is named after its assigned group (C245, docs/spec/room.md#arrangement).
+      groupName: () => groupCardName(group === null ? null : (groups[group]?.name ?? null)),
+    },
     status: arrangement,
     size: () =>
       measuredCardSize({

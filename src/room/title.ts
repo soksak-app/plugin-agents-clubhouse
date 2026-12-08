@@ -10,3 +10,18 @@ export function roomTitle(groupName: string | null, pluginName: string): string 
   const characters = [...title];
   return characters.length <= LIMIT ? title : `${characters.slice(0, LIMIT - 1).join("")}…`;
 }
+
+// The longest name of a group card in core: 1 to 40 Unicode scalar values after the white space at both ends is removed
+// (core docs/spec/groups.md, core.group.rename).
+const GROUP_NAME_LIMIT = 40;
+// The name of a group card without an assigned group, or without a name that holds a character.
+export const DEFAULT_GROUP_NAME = "Room";
+
+// The name of the group card of the room: the name of its assigned group (C245, A2 of the room design v19, `.ghead` `moai`), without control
+// characters and the white space at both ends, ended with an ellipsis at 40 characters; Room without one.
+export function groupCardName(groupName: string | null): string {
+  const shown = (groupName ?? "").replace(CONTROL, "").trim();
+  if (shown.length === 0) return DEFAULT_GROUP_NAME;
+  const characters = [...shown];
+  return characters.length <= GROUP_NAME_LIMIT ? shown : `${characters.slice(0, GROUP_NAME_LIMIT - 1).join("")}…`;
+}

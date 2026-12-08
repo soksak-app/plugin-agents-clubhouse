@@ -214,3 +214,13 @@ describe("arrangeGroup member section (C244)", () => {
     expect(sidebar(tight.calls)).toEqual([{ card: "room-card", side: "right", shown: true }]);
   });
 });
+
+describe("arrangeGroup names a new group card after the assigned group (C245)", () => {
+  it("plans and applies the first arrangement with the name of the option", async () => {
+    const host = mockHost(1400, 640);
+    await arrangeGroup(host, { mode: "tabs", roomTab: "tab-room", roomCard: "card-1", group: null, members: members(2), name: "moai" });
+    for (const call of host.calls.filter((call) => call.name === "core.layout.plan" || call.name === "core.layout.apply")) {
+      expect(call.params.group).toEqual({ name: "moai", card: "card-1" });
+    }
+  });
+});

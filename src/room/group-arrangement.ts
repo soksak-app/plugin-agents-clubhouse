@@ -83,6 +83,8 @@ export interface ArrangeGroupOptions {
   // The group card of the room after an earlier arrangement, or null.
   group: string | null;
   members: GroupMember[];
+  // The name of a new group card, groupCardName of the assigned group (C245); GROUP_NAME without it.
+  name?: string;
 }
 
 export type GroupState =
@@ -97,7 +99,7 @@ const smallestArea = (cards: { frame: Frame }[]): number => Math.min(...cards.ma
 
 export async function arrangeGroup(port: GroupPort, options: ArrangeGroupOptions): Promise<GroupState> {
   const { roomTab, roomCard, members } = options;
-  const group = options.group ?? { name: GROUP_NAME, card: roomCard };
+  const group = options.group ?? { name: options.name ?? GROUP_NAME, card: roomCard };
   const plan = (tree: unknown) => port.commands.execute("core.layout.plan", { group, tree });
   try {
     // The first plan, with equal shares, gives the plane of the group, the minimum card and the gap between two cards.

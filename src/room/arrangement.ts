@@ -5,9 +5,9 @@
 // reported through the room error path and recorded in the status.
 
 import { roomWeight } from "./group-arrangement";
+import { DEFAULT_GROUP_NAME } from "./title";
 
 export const ROOM_PLUGIN = "soksak-plugin-agents-clubhouse";
-const GROUP_NAME = "Room";
 
 // A member is the owned session of C3. Its card shows the session through its params (core docs/spec/plugins.md#owned-sessions),
 // so the card attaches to the running session and starts no process. The params also carry the name of the member as the title of its
@@ -41,6 +41,9 @@ export interface ArrangementPort {
   report(where: string, text: string): void;
   // The tab that shows the session in core.sessions (`shownBy`), or null when no tab shows it.
   shownBy(session: string): string | null;
+  // The name of a new group card of the room, groupCardName of its assigned group (C245); Room without it. Core keeps the name of a kept
+  // group card, so a name that the person gave the group card stays.
+  groupName?(): string;
 }
 
 // The tabs of a plan that reuse an existing tab, by the session of their params.
@@ -50,7 +53,7 @@ function plannedTabs(plan: any): { tab?: unknown; params?: { session?: unknown }
 
 // A group whose tree is a row of the room card and one work card that holds every member terminal as a tab (A6, board `Room — 탭으로` of
 // the room design v19, note 5 `작업 카드 하나`). The room card carries `weight` (core F1974) when it is not 1 (A5).
-export function arrangementTree(members: Member[], weight = 1): Record<string, unknown> {
+export function arrangementTree(members: Member[], weight = 1, name = DEFAULT_GROUP_NAME): Record<string, unknown> {
   if (members.length === 0) throw new Error("arrangement needs at least one member");
   if (members.some((m) => m.session === "")) throw new Error("arrangement member needs a session");
   for (const m of members) {
@@ -61,7 +64,7 @@ export function arrangementTree(members: Member[], weight = 1): Record<string, u
   if (!(Number.isFinite(weight) && weight > 0)) throw new Error(`arrangement room weight must be a finite number above 0, got ${weight}`);
   const room = { tabs: [{ plugin: ROOM_PLUGIN, params: null }], ...(weight === 1 ? {} : { weight }) };
   return {
-    group: { name: GROUP_NAME },
+    group: { name },
     tree: {
       direction: "row",
       children: [room, { tabs: members.map((m) => ({ plugin: m.plugin, params: memberParams(m) })) }],
@@ -120,7 +123,8 @@ export async function arrangeMembers(
   members: Member[],
   status: ArrangementStatus,
 ): Promise<ArrangementState> {
-  const tree = arrangementTree(members);
+  const name = port.groupName?.() ?? DEFAULT_GROUP_NAME;
+  const tree = arrangementTree(members, 1, name);
   try {
     let plan = await port.commands.execute("core.layout.plan", { tree });
     // A tab that shows a member session but that no entry of the plan reuses holds other params, such as an earlier form of the entry;
@@ -143,7 +147,7 @@ export async function arrangeMembers(
       const weight = weightOf(plan);
       let applied = tree;
       if (weight !== 1) {
-        const weighted = arrangementTree(members, weight);
+        const weighted = arrangementTree(members, weight, name);
         if ((await port.commands.execute("core.layout.plan", { tree: weighted }))?.feasible === true) applied = weighted;
       }
       await port.commands.execute("core.layout.apply", { tree: applied });
