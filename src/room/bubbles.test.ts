@@ -5,48 +5,76 @@ import { describe, expect, it } from "vitest";
 import { conversationView, elapsedLabel, lineTime, nextLabelChange } from "./bubbles";
 import type { StatusEntry } from "./conversation-status";
 
-const entry = (speaker: string, text: string, elapsedMs: number | null = null, sections: StatusEntry["sections"] = []): StatusEntry => ({
+const entry = (speaker: string, text: string, elapsedMs: number | null = null, sections: StatusEntry["sections"] = [], receivedBy: string[] = []): StatusEntry => ({
   speaker,
   text,
   at: 1000,
   elapsedMs,
   index: null,
   sections,
-  receivedBy: [],
+  receivedBy,
 });
 
 describe("conversationView", () => {
   it("draws owner bubbles on the right, member bubbles on the left with the color of their place in the group, and room lines as system lines", () => {
     const view = conversationView([entry("owner", "build it"), entry("b", "plan", 12400), entry("clubhouse", "the conversation settled")], ["a", "b"]);
     expect(view).toEqual([
-      { kind: "bubble", index: 0, side: "right", speaker: "owner", color: null, text: "build it", sections: [], elapsedMs: null, notes: [] },
+      { kind: "bubble", index: 0, side: "right", speaker: "owner", color: null, text: "build it", sections: [], elapsedMs: null, notes: [], to: [] },
       { kind: "divider", round: 1 },
-      { kind: "bubble", index: 1, side: "left", speaker: "b", color: 1, text: "plan", sections: [], elapsedMs: 12400, notes: [] },
+      { kind: "bubble", index: 1, side: "left", speaker: "b", color: 1, text: "plan", sections: [], elapsedMs: 12400, notes: [], to: [] },
       { kind: "system", text: "the conversation settled", index: 2 },
     ]);
   });
 
-  it("draws the reports, claims and releases of a turn as notes under the answer bubble of their member", () => {
+  it("draws the claims and releases of a turn as notes under the answer bubble of their member, and its report as a bubble of its own (C204)", () => {
     const view = conversationView([entry("owner", "go"), entry("a", "(claim) src/api.ts"), entry("a", "(report) I change the API"), entry("a", "done"), entry("a", "(release) src/api.ts")], ["a"]);
     expect(view.filter((item) => item.kind === "bubble").map((item) => item.kind === "bubble" && item.notes)).toEqual([
       [],
-      [{ kind: "claim", text: "src/api.ts" }, { kind: "report", text: "I change the API" }, { kind: "release", text: "src/api.ts" }],
+      [{ kind: "claim", text: "src/api.ts" }, { kind: "release", text: "src/api.ts" }],
     ]);
-    const last = view.at(-1);
-    expect(last).toMatchObject({ kind: "bubble", speaker: "a", text: "done", notes: [{ kind: "claim" }, { kind: "report" }, { kind: "release", text: "src/api.ts" }] });
+    expect(view.map((item) => item.kind)).toEqual(["bubble", "report", "divider", "bubble"]);
+    expect(view.at(-1)).toMatchObject({ kind: "bubble", speaker: "a", text: "done", notes: [{ kind: "claim" }, { kind: "release", text: "src/api.ts" }] });
   });
 
-  // C122: a claim and a report come in the open turn before its answer, so until the answer arrives they show at their place in the
-  // record, after the owner line that started the turn, and not under the answer of an earlier turn above that line.
+  // C204 (docs/spec/room.md#conversation-view): the reports of one turn are one bubble at the place of the first, showing the last report
+  // and its progress, addressed to the speakers of the lines that the member received in its turn; the record keeps each report.
+  it("merges the reports of a turn into one report bubble addressed to the speakers of the lines of the turn", () => {
+    const entries = [
+      entry("owner", "build a game", null, [], ["a", "b"]),
+      entry("b", "@a use the contract", null, [], ["a"]),
+      entry("a", "(report 1/4) contract read"),
+      entry("a", "(claim) game.js"),
+      entry("a", "(report 2/4) order done, next damage"),
+    ];
+    const view = conversationView(entries, ["a", "b"]);
+    expect(view.filter((item) => item.kind === "report")).toEqual([
+      { kind: "report", index: 2, speaker: "a", color: 0, text: "order done, next damage", done: 2, total: 4, last: 4, previous: 2, to: ["owner", "b"], open: true },
+    ]);
+    expect(view.find((item) => item.kind === "notes")).toMatchObject({ speaker: "a", notes: [{ kind: "claim", text: "game.js" }] });
+    const answered = conversationView([...entries, entry("a", "built", 3000), entry("owner", "next", null, [], ["a"]), entry("a", "(report) again")], ["a", "b"]);
+    expect(answered.filter((item) => item.kind === "report").map((item) => item.kind === "report" && [item.text, item.open, item.previous, item.to])).toEqual([
+      ["order done, next damage", false, 2, ["owner", "b"]],
+      ["again", true, null, ["owner"]],
+    ]);
+  });
+
+  // C204: an answer without sections is addressed to the speakers of the lines that its member received in its turn.
+  it("addresses an answer without sections to the speakers of the lines of its turn", () => {
+    const view = conversationView([entry("owner", "ping", null, [], ["a"]), entry("a", "pong", 10)], ["a"]);
+    expect(view.at(-1)).toMatchObject({ kind: "bubble", text: "pong", to: ["owner"] });
+  });
+
+  // C122: a claim comes in the open turn before its answer, so until the answer arrives it shows at its place in the record, after the
+  // owner line that started the turn, and not under the answer of an earlier turn above that line. C204: the report is a bubble of its own.
   it("draws the claims and reports of an open turn at their place in the record until its answer arrives", () => {
     const entries = [entry("owner", "first"), entry("a", "earlier answer", 900), entry("owner", "build a game"), entry("a", "(claim) game.js"), entry("a", "(report) I build it")];
     const view = conversationView(entries, ["a"]);
-    expect(view.map((item) => item.kind)).toEqual(["bubble", "divider", "bubble", "bubble", "notes"]);
+    expect(view.map((item) => item.kind)).toEqual(["bubble", "divider", "bubble", "bubble", "notes", "report"]);
     expect(view[2]).toMatchObject({ kind: "bubble", text: "earlier answer", notes: [] });
-    expect(view[4]).toEqual({ kind: "notes", index: 3, speaker: "a", color: 0, notes: [{ kind: "claim", text: "game.js" }, { kind: "report", text: "I build it" }] });
+    expect(view[4]).toEqual({ kind: "notes", index: 3, speaker: "a", color: 0, notes: [{ kind: "claim", text: "game.js" }] });
     const answered = conversationView([...entries, entry("a", "built", 3000)], ["a"]);
-    expect(answered.map((item) => item.kind)).toEqual(["bubble", "divider", "bubble", "bubble", "divider", "bubble"]);
-    expect(answered.at(-1)).toMatchObject({ text: "built", notes: [{ kind: "claim" }, { kind: "report" }] });
+    expect(answered.map((item) => item.kind)).toEqual(["bubble", "divider", "bubble", "bubble", "report", "divider", "bubble"]);
+    expect(answered.at(-1)).toMatchObject({ text: "built", notes: [{ kind: "claim" }] });
   });
 
   // C122: a release at the close of a turn follows its answer, so it goes under that answer and not under the answer of a later turn.

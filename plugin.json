@@ -351,10 +351,16 @@
       },
       {
         "name": "soksak-plugin-agents-clubhouse.report",
-        "description": "Report the work of a member with the member key that its key line gave it and the paths it changed; a path outside the claims of the member is refused. The room records it as (report), and each other member reads it in its next line. Answers the member.",
+        "description": "Report the work of a member with the member key that its key line gave it, its progress as done of total steps, and the paths it changed; a path outside the claims of the member is refused. The room records it as (report) or (report done/total), shows the reports of one turn as one bubble, and each other member reads it in its next line. Answers the member.",
         "params": {
           "type": "object",
-          "properties": { "key": { "type": "string" }, "text": { "type": "string" }, "paths": { "type": "array", "items": { "type": "string" } } },
+          "properties": {
+            "key": { "type": "string" },
+            "text": { "type": "string" },
+            "done": { "type": "integer" },
+            "total": { "type": "integer" },
+            "paths": { "type": "array", "items": { "type": "string" } }
+          },
           "required": ["key", "text"]
         },
         "result": {

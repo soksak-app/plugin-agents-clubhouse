@@ -332,12 +332,12 @@ describe("the work rules of the protocol (docs/spec/room.md#room-protocol)", () 
 });
 
 // C193 (docs/spec/room.md#work-reports): whatever the instruction, a member reports the estimated size of its work at the start of its
-// turn and its progress after each step, through report; the reply stays the final result.
+// turn and its progress after each step, through report; the reply stays the final result. C204: the progress goes in done and total.
 describe("the size and progress reports of the protocol", () => {
   const RULE =
-    'Report with report {"key":"<key>","text":"<text>"}, plus "paths":["<claimed path>"] for changed files. ' +
-    "In a turn with work beyond one quick reply, first report the estimate: <total> steps: <each step>; " +
-    "after each finished step report <done>/<total>: <what finished>, next <what>; when the estimate changes, report the new total and why. " +
+    'Report with report {"key":"<key>","text":"<text>"}, plus "done":<n>,"total":<n> for progress and "paths":["<claimed path>"] for changed files. ' +
+    'In a turn with work beyond one quick reply, first report the estimate with "done":0,"total":<total>: <each step>; ' +
+    'after each finished step report "done":<done>,"total":<total>: <what finished>, next <what>; when the estimate changes, report the new total and why. ' +
     "Before and after changing a file, a contract or an API, report what and why. Your reply stays the final result.";
 
   it("states the estimate, the progress and the file change reports once, in every variant", () => {
@@ -432,7 +432,7 @@ describe("the protocol line bound", () => {
 // line states the roles, and the members and their roles are a read of the conversation status, so only the names of the member and
 // of its leader vary.
 // The lengths that docs/spec/room.md#soksak-knowledge states: no leader, the leader, another member of a room with a leader.
-const LENGTHS = [2579, 2667, 2802];
+const LENGTHS = [2649, 2737, 2872];
 
 describe("the protocol line bound at the largest configuration", () => {
   it("holds the leader and the worker lines at 3500 characters or less with names of the largest length", () => {

@@ -1,20 +1,36 @@
-// The view of the conversation (docs/spec/room.md#conversation-view). The room draws each record entry as a bubble: the owner on the
-// right, a member on the left with the color of its place in the group, so the color of a member stays the same while the group keeps
-// its order. A line of the room is a centered system line. A claim or a report of a member comes in its open turn before the answer of
-// that turn: it is a compact note at its place in the record until that answer arrives, and then under that answer. A release follows
-// the answer at the close of a turn, so it goes under the last answer of its member. A divider with the round number goes
-// before the first answer after a line of the owner and before each answer of a member that already answered since that line.
+// The view of the conversation (docs/spec/room.md#conversation-view). The room draws each record entry as a bubble: the owner on the right,
+// a member on the left. A line of the room is a centered system line. A claim of a member comes in its open turn before the answer of
+// that turn: it is a compact note at its place in the record until that answer arrives, and then under that answer. A release follows the
+// answer at the close of a turn, so it goes under the last answer of its member. The reports of one turn of a member are one report bubble
+// at the place of the first of them, which shows the last report and its progress (C204). A bubble of a member is addressed to the
+// speakers of the lines that the member received in its turn, unless its sections name the addressees. A divider with the round number
+// goes before the first answer after a line of the owner and before each answer of a member that already answered since that line.
 import { format, isSameDay, isSameYear } from "date-fns";
 import type { AnswerSection } from "./sections";
 import type { StatusEntry } from "./conversation-status";
 
-export type NoteKind = "report" | "claim" | "release";
+export type NoteKind = "claim" | "release";
 
 export type ViewItem =
   | { kind: "divider"; round: number }
   | { kind: "system"; text: string; index: number }
-  // The claims and reports of the open turn of a member whose answer has not arrived, at the place of the first of them in the record.
+  // The claims of the open turn of a member whose answer has not arrived, at the place of the first of them in the record.
   | { kind: "notes"; index: number; speaker: string; color: number | null; notes: { kind: NoteKind; text: string }[] }
+  // The reports of one turn of a member, at the place of the first: the text and the progress of the last, the index of the last and of
+  // the one before it, the addressees, and whether the turn is still open.
+  | {
+      kind: "report";
+      index: number;
+      speaker: string;
+      color: number | null;
+      text: string;
+      done: number | null;
+      total: number | null;
+      last: number;
+      previous: number | null;
+      to: string[];
+      open: boolean;
+    }
   | {
       kind: "bubble";
       // The index of the record entry.
@@ -27,46 +43,78 @@ export type ViewItem =
       sections: AnswerSection[];
       elapsedMs: number | null;
       notes: { kind: NoteKind; text: string }[];
+      // The speakers of the lines that the member received in the turn of this answer: owner or a member id; empty for the owner.
+      to: string[];
     };
 
 type Bubble = Extract<ViewItem, { kind: "bubble" }>;
 type Notes = Extract<ViewItem, { kind: "notes" }>;
-const NOTE = /^\((report|claim|release)\) ([\s\S]*)$/;
+type Report = Extract<ViewItem, { kind: "report" }>;
+// A work line of a member: `(report) <text>`, `(report <done>/<total>) <text>`, `(claim) <paths>` or `(release) <paths>`.
+const NOTE = /^\((report|claim|release)(?: (\d+)\/(\d+))?\) ([\s\S]*)$/;
 
 export function conversationView(entries: readonly StatusEntry[], order: readonly string[]): ViewItem[] {
   const items: ViewItem[] = [];
   const last = new Map<string, Bubble>();
   // The notes item of the open turn of each member, removed from the items when the answer of that turn takes its notes.
   const held = new Map<string, Notes>();
+  // The report bubble of the open turn of each member.
+  const reports = new Map<string, Report>();
+  // The speakers of the lines that each member received since its last answer, in the order of their first line.
+  const heard = new Map<string, string[]>();
   let round = 0;
   let spoken = new Set<string>();
   for (const [index, entry] of entries.entries()) {
+    if (entry.speaker !== "clubhouse") {
+      for (const member of entry.receivedBy ?? []) {
+        if (member === entry.speaker) continue;
+        const speakers = heard.get(member) ?? [];
+        if (!speakers.includes(entry.speaker)) speakers.push(entry.speaker);
+        heard.set(member, speakers);
+      }
+    }
     if (entry.speaker === "clubhouse") {
       items.push({ kind: "system", text: entry.text, index });
       continue;
     }
     if (entry.speaker === "owner") {
-      items.push({ kind: "bubble", index, side: "right", speaker: "owner", color: null, text: entry.text, sections: entry.sections, elapsedMs: null, notes: [] });
+      items.push({ kind: "bubble", index, side: "right", speaker: "owner", color: null, text: entry.text, sections: entry.sections, elapsedMs: null, notes: [], to: [] });
       round = 0;
       spoken = new Set();
       continue;
     }
     const place = order.indexOf(entry.speaker);
+    const color = place < 0 ? null : place;
     const note = NOTE.exec(entry.text);
     if (note) {
+      const text = note[4]!;
+      if (note[1] === "report") {
+        const done = note[2] === undefined ? null : Number(note[2]);
+        const total = note[3] === undefined ? null : Number(note[3]);
+        const to = [...(heard.get(entry.speaker) ?? [])];
+        const open = reports.get(entry.speaker);
+        if (open === undefined) {
+          const report: Report = { kind: "report", index, speaker: entry.speaker, color, text, done, total, last: index, previous: null, to, open: true };
+          reports.set(entry.speaker, report);
+          items.push(report);
+        } else {
+          Object.assign(open, { text, done, total, previous: open.last, last: index, to });
+        }
+        continue;
+      }
       const kind = note[1] as NoteKind;
       const answer = last.get(entry.speaker);
       if (kind === "release" && answer !== undefined && !held.has(entry.speaker)) {
-        answer.notes.push({ kind, text: note[2] });
+        answer.notes.push({ kind, text });
         continue;
       }
       let open = held.get(entry.speaker);
       if (open === undefined) {
-        open = { kind: "notes", index, speaker: entry.speaker, color: place < 0 ? null : place, notes: [] };
+        open = { kind: "notes", index, speaker: entry.speaker, color, notes: [] };
         held.set(entry.speaker, open);
         items.push(open);
       }
-      open.notes.push({ kind, text: note[2] });
+      open.notes.push({ kind, text });
       continue;
     }
     if (round === 0 || spoken.has(entry.speaker)) {
@@ -82,13 +130,18 @@ export function conversationView(entries: readonly StatusEntry[], order: readonl
       index,
       side: "left",
       speaker: entry.speaker,
-      color: place < 0 ? null : place,
+      color,
       text: entry.text,
       sections: entry.sections,
       elapsedMs: entry.elapsedMs,
       notes: open?.notes ?? [],
+      to: [...(heard.get(entry.speaker) ?? [])],
     };
     held.delete(entry.speaker);
+    const report = reports.get(entry.speaker);
+    if (report !== undefined) report.open = false;
+    reports.delete(entry.speaker);
+    heard.delete(entry.speaker);
     last.set(entry.speaker, bubble);
     items.push(bubble);
   }

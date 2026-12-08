@@ -90,6 +90,14 @@ const strings = {
     en: "owner",
     ko: "방장",
   },
+  reportLabel: {
+    en: "progress report",
+    ko: "진행 보고",
+  },
+  previousReport: {
+    en: "previous report {time}",
+    ko: "이전 보고 {time}",
+  },
   readLabel: {
     en: "read",
     ko: "읽음",

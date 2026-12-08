@@ -31,6 +31,18 @@ describe("work reports (C221)", () => {
     expect(r.work.reportCommand({ key: "key-b", text: "half done" })).toEqual({ member: "b" });
     expect(r.record.lines.at(-1)).toMatchObject({ speaker: "b", text: "(report) half done" });
   });
+
+  // C204 (docs/spec/room.md#work-reports): a report takes its progress as done and total, which the record line carries.
+  it("records the progress done/total of a report and refuses a progress that is not 0 <= done <= total with total >= 1", () => {
+    const r = room();
+    expect(r.work.reportCommand({ key: "key-a", text: "order done, next damage", done: 2, total: 4 })).toEqual({ member: "a" });
+    expect(r.record.lines.at(-1)).toMatchObject({ speaker: "a", text: "(report 2/4) order done, next damage" });
+    for (const progress of [{ done: 2 }, { total: 4 }, { done: 5, total: 4 }, { done: -1, total: 4 }, { done: 0, total: 0 }, { done: 1.5, total: 4 }]) {
+      expect(() => r.work.reportCommand({ key: "key-a", text: "x", ...progress })).toThrow(
+        `done and total must be integers with 0 <= done <= total and total >= 1, got ${JSON.stringify(progress.done)} and ${JSON.stringify(progress.total)}`,
+      );
+    }
+  });
 });
 
 describe("path claims", () => {

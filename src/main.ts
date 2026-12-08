@@ -393,6 +393,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   // once it exists (docs/spec/room.md#header).
   let waitedMembers: () => ReadonlySet<string> = () => new Set();
   let askingMembers: () => ReadonlySet<string> = () => new Set();
+  // The progress done/total of the open report of each member, which its row shows while it works (C204).
+  let memberProgress = new Map<string, string>();
   // Choosing a group runs group.set with it (docs/spec/room.md#header).
   groupSelect.dataset.expose = `${EXPOSE}.group`;
   bound(expose.bind(groupSelect, `${EXPOSE}.group.set`, () => ({ group: groupSelect.value }), { event: "change", failed: failed("group.set") }), "group.set");
@@ -425,7 +427,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
         problem !== null ? { text: t("stateProblem", lang), tone: "err", title: problem }
         : state === "wait" ? { text: t("stateAsks", lang), tone: "warn" }
         : entry.leader ? { text: t("leader", lang), tone: state === "work" ? "acc" : "neutral" }
-        : state === "work" ? { text: t("stateWorking", lang), tone: "acc" }
+        : state === "work" ? { text: memberProgress.get(entry.id) ?? t("stateWorking", lang), tone: "acc" }
         : null;
       const words = { work: "stateWorking", wait: "stateAsks", idle: "stateIdle", none: "stateNone" } as const;
       return { id: entry.id, name: entry.name, state, badge, shown: shownSession(entry.id), title: `${entry.name} · ${problem ?? t(words[state], lang)}` };
@@ -908,7 +910,12 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     // The time of each line is read against the clock of this draw (C199, docs/spec/room.md#timing).
     const now = Date.now();
     // The words that a bubble marks as mentions: the member names, all and the owner.
-    const mentions = [...members.map((entry) => entry.name), "all", "owner"];
+    const owner = t("ownerName", lang);
+    const mentions = [...members.map((entry) => entry.name), "all", "owner", owner];
+    // An addressee of a bubble as its mention: @<owner name>, @all or @<member name> (C204).
+    const mention = (to: string): string => (to === "owner" ? `@${owner}` : to === "all" ? "@all" : `@${memberName(to)}`);
+    const timeOf = (index: number): string | null => lineTime(value.entries[index]?.at ?? null, now, lang);
+    const progress = new Map<string, string>();
     const leaderId = members.find((entry) => entry.leader)?.id ?? null;
     const noteText = (note: { kind: string; text: string }): string => `${note.kind} · ${note.text}`;
     // Each entry is a Bubble, a room line or a round divider (docs/spec/room.md#conversation-view).
@@ -930,17 +937,37 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
         box.append(who, ...item.notes.map((note) => elText("div", noteText(note), "ch-note")));
         return indexed(box, item.index);
       }
-      const owner = item.side === "right";
-      const time = lineTime(value.entries[item.index]?.at ?? null, now, lang);
-      // An answer with sections shows one part per addressee, headed by its addressee, so a reader sees who answered whom.
-      const parts = item.sections.length === 0 ? [item.text] : item.sections.map((section) => {
-        const to = section.to === "all" ? "@all" : section.to === "owner" ? "@owner" : `@${memberName(section.to)}`;
-        return `${to}\n${section.text}`;
-      });
+      // The reports of one turn are one bubble of their member, addressed to the speakers of the lines of its turn, with the last report,
+      // its progress as a Badge and the time of the report before it (C204). The progress bar of the design waits for the progress
+      // component of the kit (core F1985).
+      if (item.kind === "report") {
+        if (item.open && item.total !== null) progress.set(item.speaker, `${item.done}/${item.total}`);
+        const time = timeOf(item.last);
+        const before = item.previous === null ? null : timeOf(item.previous);
+        const bubble = components.Bubble({
+          side: "member",
+          name: memberName(item.speaker),
+          role: t("reportLabel", lang),
+          extras: item.total === null ? [] : [kit.Badge({ text: `${item.done}/${item.total}`, tone: "acc" })],
+          parts: [[...item.to.map(mention), item.text].join(" ")],
+          mentions,
+          meta: [...(time === null ? [] : [time]), ...(before === null ? [] : [tp("previousReport", lang, { time: before })])],
+          received: [],
+          receivedLabel: t("readLabel", lang),
+        });
+        return indexed(bubble, item.index);
+      }
+      const fromOwner = item.side === "right";
+      const time = timeOf(item.index);
+      // The sender stands outside the bubble and the addressees are mentions inside it (C204): an answer with sections starts each part
+      // with its addressee, and an answer without sections starts with the speakers of the lines of its turn.
+      const parts = item.sections.length > 0
+        ? item.sections.map((section) => `${mention(section.to)} ${section.text}`)
+        : [[...item.to.map(mention), item.text].join(" ")];
       const bubble = components.Bubble({
-        side: owner ? "owner" : "member",
-        name: owner ? t("ownerName", lang) : memberName(item.speaker),
-        role: !owner && item.speaker === leaderId ? t("leader", lang) : null,
+        side: fromOwner ? "owner" : "member",
+        name: fromOwner ? owner : memberName(item.speaker),
+        role: !fromOwner && item.speaker === leaderId ? t("leader", lang) : null,
         parts,
         mentions,
         meta: [...(time === null ? [] : [time]), ...(item.elapsedMs === null ? [] : [elapsedLabel(item.elapsedMs, lang)])],
@@ -950,6 +977,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       });
       return indexed(bubble, item.index);
     });
+    memberProgress = progress;
     // A waiting member shows the time since the room began to wait for it, which tickWaits writes at each change of its label.
     const waitRows = value.waiting.map((wait) => {
       const key = `${wait.member}/${wait.session}/${wait.step}`;

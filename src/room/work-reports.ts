@@ -2,7 +2,7 @@
 // member key that its key line gave it, which names the member, and its turn goes on (C221). The key is a measure until core gives a
 // command the session of its caller (core F1999); it proves nothing that the token of a turn proved more, and nothing else of the room
 // depends on it. Each report, claim and release is a record line of the member,
-// `(report) <text>`, `(claim) <paths>` or `(release) <paths>`, which each other member reads in its next line
+// `(report) <text>` or with its progress `(report <done>/<total>) <text>` (C204), `(claim) <paths>` or `(release) <paths>`, which each other member reads in its next line
 // (docs/spec/room.md#conversation-first). The room decides each claim at once in the handler, which runs to its end before another
 // handler, so two overlapping claims never both succeed. The claims of a member are released when its turn ends, when no typed line of it
 // waits any more (docs/spec/room.md#replies).
@@ -64,7 +64,16 @@ export function createWorkReports(ports: WorkPorts, record: RoomRecord): WorkRep
         [...claimed].some(([held, owner]) => owner.member === member && (path === held || path.startsWith(`${held}/`)));
       const unclaimed = named.filter((path) => !covered(path));
       if (unclaimed.length > 0) throw new Error(`paths ${unclaimed.join(", ")} are not claimed by ${member}`);
-      record.append(member, `(report) ${text}${named.length > 0 ? ` [${named.join(", ")}]` : ""}`);
+      // The progress of the report, both or neither of done and total (C204).
+      const { done, total } = params as { done?: unknown; total?: unknown };
+      let progress = "";
+      if (done !== undefined || total !== undefined) {
+        if (!Number.isInteger(done) || !Number.isInteger(total) || (done as number) < 0 || (total as number) < 1 || (done as number) > (total as number)) {
+          throw new Error(`done and total must be integers with 0 <= done <= total and total >= 1, got ${JSON.stringify(done)} and ${JSON.stringify(total)}`);
+        }
+        progress = ` ${done}/${total}`;
+      }
+      record.append(member, `(report${progress}) ${text}${named.length > 0 ? ` [${named.join(", ")}]` : ""}`);
       return { member };
     },
     claim(params) {

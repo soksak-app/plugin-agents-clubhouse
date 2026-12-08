@@ -113,9 +113,9 @@ export function roomProtocolLine(self: string, surface: string, place: LeaderPla
     "Split development work into independent parts for parallel subagents (Agent tool) and verify their results before reporting; edit a trivial single file directly.",
     'Claim each file in the turn you write it, before writing: claim {"key":"<key>","paths":["<path>"]}; release it with release, same params, when done. A claim ends with your turn; a refusal names the holder to coordinate with.',
     // Whatever the instruction, a member reports the size of its work at the start of its turn and its progress after each step, so the
-    // owner sees the work before the answer (C193, docs/spec/room.md#work-reports).
-    'Report with report {"key":"<key>","text":"<text>"}, plus "paths":["<claimed path>"] for changed files.',
-    "In a turn with work beyond one quick reply, first report the estimate: <total> steps: <each step>; after each finished step report <done>/<total>: <what finished>, next <what>; when the estimate changes, report the new total and why.",
+    // owner sees the work before the answer (C193, docs/spec/room.md#work-reports); the progress goes in done and total (C204).
+    'Report with report {"key":"<key>","text":"<text>"}, plus "done":<n>,"total":<n> for progress and "paths":["<claimed path>"] for changed files.',
+    'In a turn with work beyond one quick reply, first report the estimate with "done":0,"total":<total>: <each step>; after each finished step report "done":<done>,"total":<total>: <what finished>, next <what>; when the estimate changes, report the new total and why.',
     "Before and after changing a file, a contract or an API, report what and why. Your reply stays the final result.",
     // A line addressed to a member arrives during its open turn, and the member answers it in that turn (C197, docs/spec/room.md#relay-rules).
     "Lines can arrive during your turn; answer them in your current reply.",
