@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C216: decision 줄은 되돌릴 수 없거나 owner가 직접 맡겨 둔 행동(릴리스나 삭제 같은 것)의 승인만 묻고, 고르는 일이 owner만 따질 수 있는 것(시간 대 완성도 같은 것)에 달린 실제 계획 사이의 선택을 각 안의 비용과 추천 하나와 함께 허용한다.
 - C215: protocol, agent, worktree, memory 줄 뒤에 모든 member가 decision 줄을 받는다. 방은 토론으로 결정하고, 수렴하지 않으면 leader가 결정하며, owner에게는 의도, 빠진 사실, 되돌릴 수 없거나 프로젝트 밖에 닿는 행동의 승인만 추천을 붙인 평범한 질문 하나로 묻고 선택지 목록은 주지 않는다.
 - C201: main push와 pull request는 workflow를 시작하지 않는다. 사람이 `gh workflow run ci.yml -R soksak-app/plugin-agents-clubhouse --ref main`으로 검사를 실행하고, release는 `release.yml`을 통해 실행한다.
 - C199: 각 말풍선과 방의 각 줄은 그 줄의 시각을 window의 local 시각으로, 오늘이면 `HH:mm`, 더 오래된 줄이면 날짜와 함께 보여 준다. 시각이 없는 줄은 보여 주지 않는다.

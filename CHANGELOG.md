@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C216: The decision line asks approval only of an act that cannot be undone or that the owner reserved, such as a release or a deletion, and allows a choice between real plans whose pick depends on what only the owner can weigh, such as time against completeness, with the cost of each and one recommendation.
 - C215: After the protocol, agent, worktree and memory lines, every member receives the decision line: the room decides by discussion, the leader decides when it does not converge, and the owner is asked only their intent, a missing fact or approval of an act that cannot be undone or reaches outside the project, as one plain question with a recommendation, never a list of options.
 - C201: A push to main and a pull request start no workflow; a person runs the checks with `gh workflow run ci.yml -R soksak-app/plugin-agents-clubhouse --ref main`, and a release runs them through `release.yml`.
 - C199: Each bubble and each line of the room show the time of their line in the local time of the window, `HH:mm` for today and with the date for an older line; a line without a time shows none.

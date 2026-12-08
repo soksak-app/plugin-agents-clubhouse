@@ -144,11 +144,11 @@ describe("memoryLine", () => {
   });
 });
 
-// C215 (docs/spec/room.md#decisions): the decision line tells every member that the room decides by discussion and asks the owner
-// only what only the owner can answer, as one plain question with a recommendation and never as a list of options.
+// C215, C216 (docs/spec/room.md#decisions): the decision line tells every member that the room decides by discussion, asks the owner
+// only what only the owner can answer, and offers a choice only of real plans that depend on what only the owner can weigh.
 describe("decisionLine", () => {
   const COMMON =
-    "[@clubhouse] decisions: the room decides by discussion: give your reasons, answer each objection and converge on one plan. Ask @owner only what only the owner can answer: their intent, a fact the room cannot find, or approval of an act that cannot be undone or that reaches outside the project, such as a release or a deletion. Ask it as one plain question with your recommendation and its reason; never offer a list of options, never mix good and bad options, and never ask the owner to approve what the room can decide.";
+    "[@clubhouse] decisions: the room decides by discussion: give your reasons, answer each objection and converge on one plan. Ask @owner only what only the owner can answer: their intent, a fact the room cannot find, or approval of an act that cannot be undone or that the owner reserved, such as a release or a deletion. Ask it as one plain question with your recommendation and its reason. Offer a choice only when each option is a real plan the room would carry out and the pick depends on what only the owner can weigh, such as time against completeness; state the cost of each and recommend one. Never add an option you would not recommend, never mix good and bad options, and never ask what the owner's instructions already answer or what the room can decide.";
 
   it("tells the leader to decide when the discussion does not converge", () => {
     expect(decisionLine({ leader: null })).toBe(`${COMMON} You lead: when the discussion does not converge, decide and say why. This line takes no answer.`);
