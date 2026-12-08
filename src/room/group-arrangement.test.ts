@@ -56,10 +56,13 @@ function mockHost(width: number, height: number, existingGroup: string | null = 
   const execute = async (name: string, params: any) => {
     calls.push({ name, params });
     if (name === "core.layout.plan") return plan(params);
+    if (name === "core.card.sidebar.show") return { card: params.card, side: params.side, shown: params.shown };
     if (name === "core.layout.apply") {
       const planned = plan(params);
       if (!planned.feasible) throw new Error(planned.reason!);
-      return { tree: params.tree, cards: planned.cards, kept: [], closed: [], group: typeof params.group === "string" ? params.group : existingGroup ?? "card-9" };
+      // The applied cards carry their identifiers; the first is the room card.
+      const cards = planned.cards.map((card, at) => ({ ...card, card: at === 0 ? "room-card" : `member-card-${at}` }));
+      return { tree: params.tree, cards, kept: [], closed: [], group: typeof params.group === "string" ? params.group : existingGroup ?? "card-9" };
     }
     throw new Error(`unknown command ${name}`);
   };
@@ -134,16 +137,16 @@ describe("arrangeGroup (C202)", () => {
     expect(first).toEqual({ state: "group", group: "card-9", mode: "tabs", columns: null });
     const plans = host.calls.filter((call) => call.name === "core.layout.plan");
     expect(plans[0].params.group).toEqual({ name: "Room", card: "card-1" });
-    expect(host.calls.at(-1)!.name).toBe("core.layout.apply");
-    expect(host.calls.at(-1)!.params.group).toEqual({ name: "Room", card: "card-1" });
+    const apply = host.calls.find((call) => call.name === "core.layout.apply")!;
+    expect(apply.params.group).toEqual({ name: "Room", card: "card-1" });
     // The room card is the design width: the weight comes from the plane of the first plan.
-    const applied = host.calls.at(-1)!.params.tree;
+    const applied = apply.params.tree;
     expect(applied.children[0]).toMatchObject({ tabs: [{ tab: "tab-room" }] });
     expect(applied.children[0].weight).toBeCloseTo(roomWeight({ plane: 1400, others: 1, gap: 12, minimum: 127 }), 9);
     host.calls.length = 0;
     const second = await arrangeGroup(host, { mode: "tabs", roomTab: "tab-room", roomCard: "card-1", group: "card-9", members: members(2) });
     expect(second).toMatchObject({ state: "group", group: "card-9" });
-    expect(host.calls.every((call) => call.params.group === "card-9")).toBe(true);
+    expect(host.calls.filter((call) => call.name.startsWith("core.layout.")).every((call) => call.params.group === "card-9")).toBe(true);
   });
 
   // C202, A9 (design board `Room — 펼치기`, note 2: "1..n열을 core.layout.plan으로 재 보고 터미널이 가장 넓은 배치를 골라요. 방 카드 폭은
@@ -155,8 +158,7 @@ describe("arrangeGroup (C202)", () => {
     // Beside a room card of 660 points, 4 columns of 3, 3, 3 and 2 rows give member cards of at least 173 × 205 points; 6 to 9 columns would
     // give 127 × 314 but only by narrowing the room card below its width, so they do not count.
     expect(result).toEqual({ state: "group", group: "card-9", mode: "spread", columns: 4 });
-    const applied = host.calls.at(-1)!;
-    expect(applied.name).toBe("core.layout.apply");
+    const applied = host.calls.find((call) => call.name === "core.layout.apply")!;
     expect(applied.params.tree.children.slice(1).map((column: any) => column.children.length)).toEqual([3, 3, 3, 2]);
     expect(applied.params.tree.children[0].weight).toBeCloseTo(roomWeight({ plane: 1400, others: 4, gap: 12, minimum: 127 }), 9);
   });
@@ -191,3 +193,24 @@ describe("arrangeGroup (C202)", () => {
   });
 });
 
+
+// C244 (A13 of the gap table): the board `Room — 펼치기` (Terminals.dc.html) draws the room card without the member section, because each
+// member has its own card there; 탭으로 (Main.dc.html) keeps it. After the apply the room shows or hides the right sidebar of its card with
+// core F2013 `core.card.sidebar.show {card, side, shown}`, the card being the first card of the applied plan.
+describe("arrangeGroup member section (C244)", () => {
+  const sidebar = (calls: { name: string; params: any }[]) => calls.filter((call) => call.name === "core.card.sidebar.show").map((call) => call.params);
+  it("hides the member section of the room card in 펼치기 and shows it in 탭으로, after the apply", async () => {
+    const spread = mockHost(1800, 1000);
+    await arrangeGroup(spread, { mode: "spread", roomTab: "tab-room", roomCard: "card-1", group: "card-9", members: members(5) });
+    expect(sidebar(spread.calls)).toEqual([{ card: "room-card", side: "right", shown: false }]);
+    expect(spread.calls.at(-1)!.name).toBe("core.card.sidebar.show");
+    const tabs = mockHost(1400, 640);
+    await arrangeGroup(tabs, { mode: "tabs", roomTab: "tab-room", roomCard: "card-1", group: "card-9", members: members(2) });
+    expect(sidebar(tabs.calls)).toEqual([{ card: "room-card", side: "right", shown: true }]);
+  });
+  it("shows it when 펼치기 falls back to 탭으로", async () => {
+    const tight = mockHost(420, 300);
+    await arrangeGroup(tight, { mode: "spread", roomTab: "tab-room", roomCard: "card-1", group: "card-9", members: members(6) });
+    expect(sidebar(tight.calls)).toEqual([{ card: "room-card", side: "right", shown: true }]);
+  });
+});

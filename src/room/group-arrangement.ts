@@ -13,6 +13,8 @@ export const GROUP_NAME = "Room";
 // The width in points of the room card of the room design v19 (board `Room — 탭으로`, `flex:0 0 660px`): the conversation of 464 points
 // beside the member section.
 export const ROOM_TARGET_WIDTH = 660;
+// The command of core F2013 that shows or hides a sidebar of a card; core main does not hold it yet.
+export const SIDEBAR_SHOW = "core.card.sidebar.show";
 
 export type GroupMode = "tabs" | "spread";
 
@@ -130,6 +132,11 @@ export async function arrangeGroup(port: GroupPort, options: ArrangeGroupOptions
     }
     const applied = await port.commands.execute("core.layout.apply", { group, tree: chosen.tree });
     if (typeof applied?.group !== "string") throw new Error(`core.layout.apply named no group card: ${JSON.stringify(applied)}`);
+    // The member section of the room card shows in 탭으로 and not in 펼치기, where each member has its own card (C244, A13), with core
+    // F2013 on the room card, the first card of the applied plan.
+    const card = applied?.cards?.[0]?.card;
+    if (typeof card !== "string") throw new Error(`core.layout.apply named no room card: ${JSON.stringify(applied)}`);
+    await port.commands.execute(SIDEBAR_SHOW, { card, side: "right", shown: chosen.mode !== "spread" });
     return { state: "group", group: applied.group, mode: chosen.mode, columns: chosen.columns };
   } catch (error) {
     return { state: "error", reason: error instanceof Error ? error.message : String(error) };

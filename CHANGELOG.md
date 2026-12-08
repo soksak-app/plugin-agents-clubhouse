@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C244: The group arrangement hides the member section of the room card in 펼치기 and shows it in 탭으로, with `core.card.sidebar.show` of core F2013.
 - C243: A report bubble ends with the bar of its progress, the kit Progress of core F1985; a core without it shows the Badge alone.
 - C242: 탭으로 puts every member terminal as a tab of one work card, and the room card carries the weight that makes it 660 points wide beside it (core F1974).
 - C241: A member asks the owner with a section that starts `@owner?:`, as the decision line of the protocol now says; the bubble shows the warn Badge `답 기다림` until the owner's next line.

@@ -36,6 +36,8 @@ Summon 뒤 방은 방 card와, 모든 member terminal을 tab으로 가진 작업
 
 방 디자인 v19의 배치는 main이 아직 갖지 않은 core에 맞춰 쓴다(C202): core F1975의 group 범위 plan과 apply(`core.layout.plan|apply {group, tree}`, core branch `feat/owned-group-F1975`의 `docs/spec/cli.md#a-group-of-the-plane`)와 core F1974의 tree node weight(`weight`, 작업 중. 방은 node의 양수로 읽고, 없는 자식은 1이다). `src/room/group-arrangement.ts`가 그것을 가지고, 방은 core가 둘 다 가진 뒤에만 부른다. 첫 배치는 방 card 자리에 group card `Room`을 만들고(`group: {name, card}`), 그다음부터는 그 group card를 이름으로 부른다. 방 card는 방 tab만 가진다. 탭으로(`tabs`)는 member terminal을 그 옆 work card 하나의 tab으로 모으고, 펼치기(`spread`)는 member마다 card를 주어 열로 세운다. 큰 열이 먼저이고, 열 수는 1부터 n 가운데 plan이 가능하고 방 card가 660pt 폭을 지키는 plan 중에서(그런 plan이 없으면 가능한 모든 plan 중에서) 가장 작은 member card의 넓이가 가장 큰 수다. board `Room — 펼치기`의 주석 2가 터미널이 가장 넓은 배치를 요구하기 때문이다. 그래서 1400 × 640pt group의 member 11명은 3, 3, 3, 2의 4열로 서고, 방 card를 좁혀야만 card가 커지는 6열부터 9열은 셈하지 않는다. 가능한 열 수가 없으면 member를 모은다. 방 card는 어떤 plane에서도 다른 열 옆에서 디자인의 방 card 폭 660pt가 되도록 weight를 가지며, 다른 열이 최소 card보다 작아지면 그보다 준다. 같은 몫으로 한 첫 plan이 plane, 최소, 간격을 준다. 탭으로와 펼치기의 선택은 group 머리줄의 Segmented(core F1992와 F1973, owner, tools, choices)이고, core는 아직 그것을 갖지 않는다.
 
+apply 뒤 방은 탭으로에서는 방 card의 멤버 섹션을 보이고, member마다 card가 있는 펼치기에서는 숨긴다. board `Room — 펼치기`가 방 card를 멤버 섹션 없이 그리기 때문이다(C244, A13). 방은 apply한 plan의 첫 card인 방 card에 core F2013의 `core.card.sidebar.show {card, side: "right", shown}`을 실행한다. core main에는 아직 F2013이 없으므로, 이것도 group arrangement의 나머지처럼 그것을 기다린다.
+
 ## Command
 
 방의 모든 operation은 선언된 command를 실행하고, 방의 element는 page의 binder(`expose.bind`)로 이 command에 연결된다. 그래서 click과 command 호출은 같은 경로를 실행한다. 각 command는 잘못된 parameter를 그 parameter와 값을 밝힌 error로 거부한다.
