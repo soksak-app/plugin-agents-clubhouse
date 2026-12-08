@@ -5,6 +5,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { openView, turn } from "@soksak/plugin-api/testing";
 
+// C211: the room watches core.layers, which core F1980 adds. The pinned plugin-api of core 0.0.76 declares no such status, as a core
+// before F1980 does, so the host refuses the watch and the view writes the refusal as its one error line; the room then selects tabs.
+const BEFORE_LAYERS = ["surface tab-1 status core.layers: view call runtime.status.watch core.layers is not a declared status"];
+
 const manifest = JSON.parse(readFileSync(new URL("../plugin.json", import.meta.url), "utf8"));
 const html = readFileSync(new URL("../ui/clubhouse.html", import.meta.url), "utf8");
 // The default of each declared item, by its key: the settings are pages of sections of items (core docs/spec/settings.md#declarations).
@@ -65,7 +69,7 @@ describe("the start of the room page (C96)", () => {
     await view.load(new URL("../ui/clubhouse.js", import.meta.url));
     for (let step = 0; step < 20; step += 1) await turn();
     await view.settled();
-    expect({ errors: view.observed.errors, failures: view.observed.failures, tab: view.observed.tab.error }).toEqual({ errors: [], failures: [], tab: null });
+    expect({ errors: view.observed.errors, failures: view.observed.failures, tab: view.observed.tab.error }).toEqual({ errors: BEFORE_LAYERS, failures: [], tab: null });
     // C140 (docs/spec/room.md#group): a room tab without a state has no group, so it has no members and no card, and the group select
     // lists the groups of the agents plugin after its placeholder.
     type State = { group: string | null; members: { id: string; leader: boolean }[]; transport: { state: string } };
@@ -97,7 +101,7 @@ describe("the start of the room page (C96)", () => {
     await view.settled();
     const later = (await view.request("soksak-plugin-agents-clubhouse.state", {})) as State;
     expect(later.members).toEqual([{ id: "harness", leader: true }, { id: "reviewer", leader: false }]);
-    expect({ errors: view.observed.errors, failures: view.observed.failures, tab: view.observed.tab.error }).toEqual({ errors: [], failures: [], tab: null });
+    expect({ errors: view.observed.errors, failures: view.observed.failures, tab: view.observed.tab.error }).toEqual({ errors: BEFORE_LAYERS, failures: [], tab: null });
     // C159 (docs/spec/room.md#commands): the send button runs message.send, and its refusal of an empty text shows through the error
     // display of the window.
     (document.querySelector(".ch-composer .set-btn") as HTMLButtonElement).click();
@@ -181,7 +185,7 @@ describe("the start of the room page (C96)", () => {
       members: [{ id: "moai-builder-harness", leader: true }, { id: "moai-sync-auditor", leader: false }],
       transport: "ready",
     });
-    expect({ errors: view.observed.errors, failures: view.observed.failures, tab: view.observed.tab.error }).toEqual({ errors: [], failures: [], tab: null });
+    expect({ errors: view.observed.errors, failures: view.observed.failures, tab: view.observed.tab.error }).toEqual({ errors: BEFORE_LAYERS, failures: [], tab: null });
     // C191, C205 (docs/spec/room.md#header): the member section lays itself out, so the room observes no size; the observer of the member
     // grid that WebKit once reported as an uncaught error of the page is gone with the grid.
     expect(view.observers.filter((observer: { targets: unknown[] }) => observer.targets.length > 0)).toEqual([]);

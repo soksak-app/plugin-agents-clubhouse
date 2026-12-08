@@ -5,6 +5,7 @@
 // the screen again at that moment and types the keys only when the screen still shows it, because core publishes no event when the
 // screen of a session changes (C112).
 import { shownByOf, type SessionCommandPort } from "./session-channel";
+import { showMemberTab } from "./layers-arrangement";
 
 // The rows of a screen from the first to the last row with text, each without its trailing spaces.
 export function questionRows(rows: readonly string[]): string[] {
@@ -26,16 +27,18 @@ export async function readQuestion(port: SessionCommandPort, session: string): P
   return questionRows(rows);
 }
 
-// Makes the tab that shows the session of the member active; a session that no tab shows is refused.
+// Makes the tab that shows the session of the member active; a session that no tab shows is refused. layers is the value of core.layers:
+// a tab that it lists is a layer of core F1980, which the press shows with core.layer.show (C211, docs/spec/room.md#layers).
 export async function showMember(
   port: SessionCommandPort,
   sessions: unknown,
   member: string,
   session: string,
+  layers: unknown = [],
 ): Promise<{ member: string; tab: string }> {
   const tab = shownByOf(sessions, session);
   if (tab === null) throw new Error(`member ${member}: no tab shows its session ${session}`);
-  await port.commands.execute("core.layout.select", { tab });
+  await showMemberTab(port, layers, tab);
   return { member, tab };
 }
 
