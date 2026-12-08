@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C229: The working Badge of the head shows `<n>명 작업 · <m>분`, the whole minutes since the first owner line of the running conversation, written again at each change of the minute.
 - C228: The mood is the setting `기분` (`mood`) of the room on the settings page, applied to each message; the composer has no mood choice and the element `mood` is removed. `message.send {mood}` still sets the mood of one message.
 - C227: The conversation draws no round dividers; the bubbles follow each other as in the room design v19.
 - C204: A bubble starts with the `@name` mentions of its addressees and its sender stands outside it; the reports of one turn of a member are one bubble `<name> · 진행 보고` with the last report and a Badge `<done>/<total>`; `report` takes `done` and `total`, recorded as `(report <done>/<total>) <text>`. The progress bar waits for core F1985.

@@ -50,6 +50,7 @@ import { roomTitle } from "./room/title";
 import { measuredCardSize } from "./room/card-size";
 import { createRoomOperations, shownByRoom } from "./room/operations";
 import { createMessageInput } from "./room/composer";
+import { conversationStart, minutesLabel, nextMinuteChange } from "./room/summary";
 
 const EXPOSE = "soksak-plugin-agents-clubhouse";
 // The plugin whose stored definitions and accounts the room reads (agents docs/spec/definitions.md, dependencies in plugin.json).
@@ -389,6 +390,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   // once it exists (docs/spec/room.md#header).
   let waitedMembers: () => ReadonlySet<string> = () => new Set();
   let askingMembers: () => ReadonlySet<string> = () => new Set();
+  // The time of the first owner line of the running conversation, or null; the conversation status gives it once it exists (C229).
+  let conversationStartAt: () => number | null = () => null;
   // The progress done/total of the open report of each member, which its row shows while it works (C204).
   let memberProgress = new Map<string, string>();
   // Choosing a group runs group.set with it (docs/spec/room.md#header).
@@ -410,8 +413,13 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       return false;
     }
   };
-  // The member rows and the summary Badges, drawn again only when a row or a count changed.
+  // The member rows and the summary Badges, drawn again only when a row or a text changed.
   let drawnMembers = "";
+  let summaryTimer: ReturnType<typeof setTimeout> | null = null;
+  addEventListener("pagehide", () => {
+    if (summaryTimer !== null) clearTimeout(summaryTimer);
+    summaryTimer = null;
+  });
   function showStates(): void {
     const waited = waitedMembers();
     const asking = askingMembers();
@@ -430,11 +438,19 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     });
     const working = rows.filter((row) => row.state === "work").length;
     const waiting = rows.filter((row) => row.state === "wait").length;
-    const key = JSON.stringify([rows, folded, working, waiting]);
+    // The working Badge carries the whole minutes since the conversation started (C229); one timer draws the summary again at the next
+    // change of that label, and it ends when no member works, when no conversation runs and when the view ends.
+    if (summaryTimer !== null) clearTimeout(summaryTimer);
+    summaryTimer = null;
+    const start = working > 0 ? conversationStartAt() : null;
+    const elapsed = start === null ? null : Date.now() - start;
+    if (elapsed !== null) summaryTimer = setTimeout(showStates, nextMinuteChange(elapsed));
+    const workingText = tp("summaryWorking", lang, { count: String(working) }) + (elapsed === null ? "" : ` · ${minutesLabel(elapsed, lang)}`);
+    const key = JSON.stringify([rows, folded, workingText, waiting]);
     if (key === drawnMembers) return;
     drawnMembers = key;
     summary.replaceChildren(
-      ...(working > 0 ? [kit.Badge({ text: tp("summaryWorking", lang, { count: String(working) }), tone: "acc" })] : []),
+      ...(working > 0 ? [kit.Badge({ text: workingText, tone: "acc" })] : []),
       ...(waiting > 0 ? [kit.Badge({ text: tp("summaryAsks", lang, { count: String(waiting) }), tone: "warn" })] : []),
     );
     membersBox.hidden = rows.length === 0;
@@ -1098,6 +1114,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   // The member cards show answering while the room waits for an answer of the member (docs/spec/room.md#header).
   waitedMembers = () => new Set(conversationStatus.read().waiting.map((wait) => wait.member));
   askingMembers = () => new Set(conversationStatus.read().waiting.filter((wait) => wait.program === "blocked").map((wait) => wait.member));
+  conversationStartAt = () => conversationStart(conversationStatus.read().entries);
   conversationStatus.subscribe(() => showStates());
   // The question of each blocked member (docs/spec/room.md#questions): the room reads the screen of its session once when its program
   // reports blocked, at the value of core.sessions that carries the state, and drops the question when the state changes.

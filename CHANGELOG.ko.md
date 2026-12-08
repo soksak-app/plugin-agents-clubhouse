@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C229: 머리줄의 작업 Badge는 `<n>명 작업 · <m>분`, 곧 진행 중인 대화의 첫 owner 줄 이후의 온전한 분을 보이고, 분이 바뀔 때마다 다시 쓴다.
 - C228: 기분은 설정 page에 있는 방의 설정 `기분`(`mood`)이고 각 메시지에 붙는다. Composer에는 기분 선택이 없고 element `mood`는 없어진다. `message.send {mood}`는 여전히 메시지 하나의 기분을 정한다.
 - C227: 대화는 round 구분선을 그리지 않는다. 방 디자인 v19처럼 말풍선이 차례로 이어진다.
 - C204: 말풍선은 받는 사람의 `@name` mention으로 시작하고 보낸 사람은 그 바깥에 선다. Member의 한 turn의 report는 마지막 report와 Badge `<done>/<total>`을 가진 말풍선 `<name> · 진행 보고` 하나다. `report`는 `done`과 `total`을 받아 `(report <done>/<total>) <text>`로 기록한다. 진행 막대는 core F1985를 기다린다.
