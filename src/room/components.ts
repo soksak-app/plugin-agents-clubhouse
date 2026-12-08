@@ -8,12 +8,19 @@ import type { Kit } from "@soksak/plugin-api/ui";
 // The rules of the room view and of its two components. Every color is a theme token of core.
 export const ROOM_CSS = `
 .ch-room{flex:1;min-height:0;display:flex}
-.ch-talk{flex:1;min-width:0;display:flex;flex-direction:column}
-.ch-head{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--rule);flex:0 0 auto;min-width:0}
+.ch-talk{flex:1;min-width:0;display:flex;flex-direction:column;container:room/inline-size}
+.ch-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;row-gap:6px;padding:8px 12px;border-bottom:1px solid var(--rule);flex:0 0 auto;min-width:0}
 .ch-head-end{margin-left:auto;display:flex;align-items:center;gap:6px;flex:0 0 auto}
-.ch-group{appearance:none;font:inherit;font-weight:600;font-size:13px;color:var(--fg);background:transparent;border:1px solid transparent;border-radius:6px;padding:2px 6px;margin-left:-6px;max-width:220px;min-width:0;text-overflow:ellipsis;cursor:pointer}
-.ch-group:hover,.ch-group:focus-visible{border-color:var(--rule)}
-.ch-sum{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden}
+.ch-group-box{position:relative;display:flex;align-items:center;flex:1 1 48px;min-width:48px;max-width:max-content;margin-left:-6px}
+.ch-group-name{font-weight:600;font-size:13px;color:var(--fg);border:1px solid transparent;border-radius:6px;padding:2px 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}
+.ch-group-box:hover .ch-group-name,.ch-group-box:focus-within .ch-group-name{border-color:var(--rule)}
+.ch-group{appearance:none;position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;font:inherit;cursor:pointer}
+.ch-sum{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:0 0 auto}
+.ch-sum:empty{display:none}
+@container room (max-width:360px){
+.ch-head-end{order:2}
+.ch-sum{order:3;flex:1 0 100%}
+}
 .ch-lines{background:var(--bg1)}
 .ch-status{padding:4px 12px 0;font-size:11px;color:var(--muted);flex:0 0 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ch-status[hidden]{display:none}

@@ -91,3 +91,55 @@ describe("ROOM_CSS", () => {
     expect(colors).toEqual([]);
   });
 });
+
+// The declarations of the rule of a selector in a stylesheet text, by property; null when the text has no such rule. A rule inside an
+// at-rule block is read from the text of that block.
+function declarations(css: string, selector: string): Record<string, string> | null {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  const found = new RegExp(`(?:^|[\\n{}])${escaped}\\{([^{}]*)\\}`, "u").exec(css);
+  if (found === null) return null;
+  return Object.fromEntries(found[1].split(";").filter((part) => part.includes(":")).map((part) => {
+    const at = part.indexOf(":");
+    return [part.slice(0, at).trim(), part.slice(at + 1).trim()];
+  }));
+}
+
+// The text of the block of an at-rule, such as a container query, or null.
+function block(css: string, prelude: string): string | null {
+  const start = css.indexOf(`${prelude}{`);
+  if (start < 0) return null;
+  let depth = 0;
+  for (let at = start + prelude.length; at < css.length; at += 1) {
+    if (css[at] === "{") depth += 1;
+    if (css[at] === "}") depth -= 1;
+    if (depth === 0) return css.slice(start + prelude.length + 1, at);
+  }
+  return null;
+}
+
+// C231 (docs/spec/room.md#header): at any width of the room the summary Badges and the stop button show whole and the group name gives
+// way with an ellipsis. The first form let the summary shrink and hide its overflow and cut the name of the select, so a room of 168
+// points showed `proc` and `1명…` (proof rd1, capture rd1-working.png).
+describe("the room head at a narrow width (C231)", () => {
+  it("makes the conversation column the container room, whose width the head follows", () => {
+    expect(declarations(ROOM_CSS, ".ch-talk")).toMatchObject({ "container": "room/inline-size" });
+  });
+
+  it("wraps the head, keeps the summary and the stop button at their own width and lets the name give way down to 48 points", () => {
+    expect(declarations(ROOM_CSS, ".ch-head")).toMatchObject({ "flex-wrap": "wrap", "row-gap": "6px" });
+    expect(declarations(ROOM_CSS, ".ch-group-box")).toMatchObject({ "flex": "1 1 48px", "min-width": "48px", "max-width": "max-content" });
+    expect(declarations(ROOM_CSS, ".ch-group-name")).toMatchObject({ "overflow": "hidden", "text-overflow": "ellipsis", "white-space": "nowrap", "max-width": "220px" });
+    const summary = declarations(ROOM_CSS, ".ch-sum");
+    expect(summary).toMatchObject({ "flex": "0 0 auto", "flex-wrap": "wrap" });
+    expect(summary).not.toHaveProperty("overflow");
+    expect(declarations(ROOM_CSS, ".ch-sum:empty")).toEqual({ display: "none" });
+    expect(declarations(ROOM_CSS, ".ch-head-end")).toMatchObject({ "flex": "0 0 auto", "margin-left": "auto" });
+  });
+
+  it("puts the name and the stop button on the first line and the summary on its own line below 360 points", () => {
+    const narrow = block(ROOM_CSS, "@container room (max-width:360px)");
+    expect(narrow).not.toBeNull();
+    expect(declarations(narrow!, ".ch-head-end")).toEqual({ order: "2" });
+    expect(declarations(narrow!, ".ch-sum")).toEqual({ order: "3", flex: "1 0 100%" });
+  });
+});

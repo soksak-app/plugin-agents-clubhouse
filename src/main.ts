@@ -15,7 +15,7 @@ import { startRoomPage, type RoomContext } from "./room/page";
 import type { RoomPort } from "./room/port";
 import { createRoomReport } from "./room/report";
 import { closeEndedTabs, createArrangementStatus, endedRoomSession } from "./room/arrangement";
-import { fillGroupSelect } from "./room/group-select";
+import { createGroupSelect, fillGroupSelect } from "./room/group-select";
 import { ROOM_CSS, createRoomComponents, type MemberRowProps } from "./room/components";
 import { isolatedProgram } from "./room/isolation";
 import { conversationView, elapsedLabel, lineTime, nextLabelChange } from "./room/bubbles";
@@ -296,14 +296,13 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   // The head of the conversation (docs/spec/room.md#header): the group select, which shows the name of the assigned group, the summary
   // Badges of the members and the stop button.
   const head = el("div", "ch-head");
-  const groupSelect = document.createElement("select");
-  groupSelect.className = "ch-group";
+  const { box: groupBox, select: groupSelect } = createGroupSelect(document);
   const summary = el("span", "ch-sum");
   const headEnd = el("div", "ch-head-end");
   // The stop button ends the conversation of the relayed message; it is enabled only while a message is relayed.
   const stop = kit.Button({ label: t("stopBtn", lang), variant: "ghost", size: "sm", disabled: true, command: `${EXPOSE}.conversation.stop`, params: {}, expose: `${EXPOSE}.stop` });
   headEnd.append(stop);
-  head.append(groupSelect, summary, headEnd);
+  head.append(groupBox, summary, headEnd);
   const msgs = el("div", "st-msgs ch-lines");
   // The view follows new entries only at the bottom; in reading mode the pill counts the unseen entries (docs/spec/room.md#follow-mode).
   const msgsBox = el("div", "st-msgs-box");
