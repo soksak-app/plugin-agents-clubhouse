@@ -4,6 +4,7 @@
 // that turn: it is a compact note at its place in the record until that answer arrives, and then under that answer. A release follows
 // the answer at the close of a turn, so it goes under the last answer of its member. A divider with the round number goes
 // before the first answer after a line of the owner and before each answer of a member that already answered since that line.
+import { format, isSameDay, isSameYear } from "date-fns";
 import type { AnswerSection } from "./sections";
 import type { StatusEntry } from "./conversation-status";
 
@@ -92,6 +93,17 @@ export function conversationView(entries: readonly StatusEntry[], order: readonl
     items.push(bubble);
   }
   return items;
+}
+
+// The time of a record line in the local time of the window (C199, docs/spec/room.md#timing): HH:mm for a line of the day of `now`, and the
+// date in the form of the page language before it for an older line, with the year only for a line of another year; null for a line
+// kept from before the room recorded times, which shows no time.
+export function lineTime(at: number | null, now: number, lang: "en" | "ko"): string | null {
+  if (at === null) return null;
+  if (isSameDay(at, now)) return format(at, "HH:mm");
+  const sameYear = isSameYear(at, now);
+  if (lang === "ko") return format(at, sameYear ? "M월 d일 HH:mm" : "yyyy년 M월 d일 HH:mm");
+  return format(at, sameYear ? "MMM d HH:mm" : "MMM d, yyyy HH:mm");
 }
 
 // The time of a turn in seconds with one decimal.

@@ -17,7 +17,7 @@ import { createRoomReport } from "./room/report";
 import { closeEndedTabs, createArrangementStatus, endedRoomSession } from "./room/arrangement";
 import { HEADER_CSS, createRoomHeader, fillGroupSelect } from "./room/header";
 import { isolatedProgram } from "./room/isolation";
-import { conversationView, elapsedLabel, nextLabelChange } from "./room/bubbles";
+import { conversationView, elapsedLabel, lineTime, nextLabelChange } from "./room/bubbles";
 import { createFollow, type FollowState } from "./room/follow";
 import { createStopState } from "./room/stop-state";
 import { readAgentDefinitions, startFolders, type AgentDataGet, type AgentDefinition } from "./room/definitions";
@@ -95,6 +95,8 @@ const CSS = `
 .st-who{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:10.5px;color:var(--fg3,#888);padding:0 4px}
 .st-who-name{font-weight:600}
 .st-who-time{font-weight:400;opacity:.75;font-variant-numeric:tabular-nums}
+.st-who-at{font-weight:400;opacity:.75;font-variant-numeric:tabular-nums}
+.st-at{margin-left:6px;opacity:.75;font-variant-numeric:tabular-nums}
 .st-think{cursor:pointer;font-weight:400;font-size:10px;color:var(--fg3,#888);border:1px solid rgba(127,127,127,.3);border-radius:6px;padding:0 5px;user-select:none}
 .st-think:hover{border-color:rgba(127,127,127,.55)}
 .st-think.open{color:var(--fg2,#bbb);background:rgba(127,127,127,.12)}
@@ -847,11 +849,15 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       const names = (value.entries[index]?.receivedBy ?? []).map(memberName);
       return names.length === 0 ? null : elText("div", tp("receivedBy", lang, { members: names.join(", ") }), "st-received");
     };
+    // The time of each line is read against the clock of this draw (C199, docs/spec/room.md#timing).
+    const now = Date.now();
     // Each entry is a bubble, a room line or a round divider (docs/spec/room.md#conversation-view).
     const rows = conversationView(value.entries, members.map((entry) => entry.id)).map((item) => {
       if (item.kind === "divider") return elText("div", tp("round", lang, { round: String(item.round) }), "st-round");
       if (item.kind === "system") {
         const line = elText("div", item.text, "st-system");
+        const time = lineTime(value.entries[item.index]?.at ?? null, now, lang);
+        if (time !== null) line.append(elText("span", time, "st-at"));
         const received = receivedMark(item.index);
         if (received !== null) line.append(received);
         return indexed(line, item.index);
@@ -871,6 +877,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       if (item.color !== null) row.dataset.color = String(item.color % MEMBER_COLORS);
       const who = el("div", "st-who");
       who.append(elText("span", owner ? (lang === "ko" ? "나" : "You") : memberName(item.speaker), "st-who-name"));
+      const time = lineTime(value.entries[item.index]?.at ?? null, now, lang);
+      if (time !== null) who.append(elText("span", time, "st-who-at"));
       if (item.elapsedMs !== null) who.append(elText("span", elapsedLabel(item.elapsedMs, lang), "st-who-time"));
       const bubble = el("div", "st-bubble");
       if (item.sections.length === 0) bubble.textContent = item.text;

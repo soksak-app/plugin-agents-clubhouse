@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C199: Each bubble and each line of the room show the time of their line in the local time of the window, `HH:mm` for today and with the date for an older line; a line without a time shows none.
 - C198: A member with nothing to add ends its turn with `read {turn}`, which closes the turn, counts its lines as received and appends no record line; the conversation status carries `receivedBy` for each line and the view names the members that received it; needs core F1972 and agents A189.
 - C197: A line addressed to a member with an open turn is sent into that turn with `core.session.send` and answered there, an owner follow-up goes with `core.session.sendnow` to a session that declares `sendNow`, and the room passes the `input` of the launch to `core.session.open`; needs core F1972 and agents A189.
 - C196: The room has no turn limit: the setting `conversationTurns` and its limit lines are removed, and a conversation ends when it settles, when it waits for the owner, or by `conversation.stop`.
