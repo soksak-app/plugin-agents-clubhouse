@@ -5,7 +5,7 @@
 import { createExpose } from "@soksak/plugin-api";
 import { createUi } from "@soksak/plugin-api/ui";
 import { createViewBridge } from "@soksak/plugin-api/view";
-import { t } from "./i18n";
+import { t, tp } from "./i18n";
 import { ROOM_CSS, createRoomComponents } from "./room/components";
 import { createMembersSection, type SectionRuntime } from "./room/members-section";
 import { createRoomReport } from "./room/report";
@@ -15,6 +15,7 @@ const SECTION_CSS = `
 html,body{height:100%;margin:0}
 body{background:var(--card);color:var(--fg);font:12px/1.4 var(--font,system-ui,-apple-system,sans-serif);overflow:auto}
 .ch-section{display:flex;flex-direction:column;gap:2px;padding:4px 6px;box-sizing:border-box}
+.ch-mhead{font-size:11px;color:var(--muted);padding:6px 8px 4px}
 .ch-empty{margin:0;padding:4px 2px;color:var(--muted)}
 `;
 
@@ -53,9 +54,12 @@ const lang = navigator.language.startsWith("ko") ? "ko" : "en";
 const style = document.createElement("style");
 style.textContent = SECTION_CSS + ROOM_CSS;
 document.head.append(style);
+// The head names the count of the members (C234), `멤버 11` of the design; core draws no caption for the section (core F2006).
+const head = document.createElement("div");
+head.className = "ch-mhead";
 const root = document.createElement("div");
 root.className = "ch-section";
-document.body.replaceChildren(root);
+document.body.replaceChildren(head, root);
 // The kit draws the Badge of each row; the rows run member.show themselves on the followed room tab, so the kit binds no command.
 const kit = createUi({
   root: document,
@@ -67,6 +71,8 @@ try {
   const section = createMembersSection({
     runtime: bridge.runtime as unknown as SectionRuntime,
     root,
+    head,
+    title: (count) => (count === null ? t("membersTitle", lang) : tp("membersCount", lang, { count: String(count) })),
     section: window.sokSurface?.section as { id: string; sidebar: string; card?: string | null },
     components,
     emptyText: t("membersNone", lang),

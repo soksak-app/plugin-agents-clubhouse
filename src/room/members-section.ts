@@ -21,6 +21,9 @@ export interface MembersSectionOptions {
   runtime: SectionRuntime;
   // The element that holds the rows of the section.
   root: HTMLElement;
+  // The head of the section and its text for the count of the members, null while the section follows no room tab (C234).
+  head: HTMLElement;
+  title: (count: number | null) => string;
   // The start value section {id, sidebar, card} of the section surface.
   section: { id: string; sidebar: string; card?: string | null };
   components: Pick<RoomComponents, "MemberRow">;
@@ -57,7 +60,7 @@ function endWatch(stop: unknown, report: (text: string) => void): void {
     .catch((error: unknown) => report(`unwatch ${MEMBERS_STATUS}: ${String((error as Error)?.message ?? error)}`));
 }
 
-export function createMembersSection({ runtime, root, section, components, emptyText, report }: MembersSectionOptions): { rows(): HTMLElement[] } {
+export function createMembersSection({ runtime, root, head, title, section, components, emptyText, report }: MembersSectionOptions): { rows(): HTMLElement[] } {
   if (!isText(section?.id) || !isText(section?.sidebar)) throw new Error(`the member section needs the start value section {id, sidebar}, got ${JSON.stringify(section)}`);
   // The surface that core.sidebars reports for the section (undefined before its first value), the entries of core.surfaces, the surface
   // whose status the section watches (null while it follows none, undefined before the first decision) and the end of that watch.
@@ -65,6 +68,11 @@ export function createMembersSection({ runtime, root, section, components, empty
   let surfaces: unknown[] = [];
   let followed: string | null | undefined;
   let stopValue: unknown = null;
+
+  const count = (value: number | null): void => {
+    head.textContent = title(value);
+  };
+  count(null);
 
   const empty = (): void => {
     const text = root.ownerDocument.createElement("p");
@@ -87,6 +95,7 @@ export function createMembersSection({ runtime, root, section, components, empty
     if (surface !== followed) return;
     // The registry gives null while the room tab has not registered the status.
     if (value === null) {
+      count(null);
       root.replaceChildren();
       return;
     }
@@ -95,6 +104,7 @@ export function createMembersSection({ runtime, root, section, components, empty
       report(`${MEMBERS_STATUS} of ${surface} is not {members: [...]}: ${JSON.stringify(value)}`);
       return;
     }
+    count(members.length);
     if (members.length === 0) {
       empty();
       return;
@@ -113,6 +123,7 @@ export function createMembersSection({ runtime, root, section, components, empty
     if (stopValue !== null) endWatch(stopValue, report);
     stopValue = null;
     followed = surface;
+    count(null);
     if (surface === null) {
       empty();
       return;

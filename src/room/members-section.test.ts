@@ -44,8 +44,10 @@ function start(fake: ReturnType<typeof fakeRuntime>, reports: string[] = []) {
   const components = createRoomComponents(document, kit, () => {});
   const root = document.createElement("div");
   document.body.append(root);
-  const section = createMembersSection({ runtime: fake.runtime, root, section: SECTION, components, emptyText: "멤버 없음", report: (text) => reports.push(text) });
-  return { root, section };
+  const head = document.createElement("div");
+  const title = (count: number | null) => (count === null ? "멤버" : `멤버 ${count}`);
+  const section = createMembersSection({ runtime: fake.runtime, root, head, title, section: SECTION, components, emptyText: "멤버 없음", report: (text) => reports.push(text) });
+  return { root, head, section };
 }
 
 const follow = (fake: ReturnType<typeof fakeRuntime>, surface: string | null, plugin = PLUGIN) => {
@@ -104,5 +106,23 @@ describe("the member section", () => {
     root.querySelector<HTMLButtonElement>(".ch-mrow")!.click();
     await settle();
     expect(reports.at(-1)).toBe("member.show lead: surface tab-9 has not registered command member.show");
+  });
+});
+
+// C234 (docs/spec/room.md#member-section): the section names the count of the members in its own head, `멤버 11` of the room design v19.
+// Core draws a caption only for a section that declares `caption` (core F2006, origin/main of core), so the section declares none and
+// draws its head; the earlier caption of core showed the name `멤버` without a count.
+describe("the head of the member section (C234)", () => {
+  it("names the count of the members of the room tab that it follows, and the name alone while it follows none", () => {
+    const fake = fakeRuntime();
+    const { head } = start(fake);
+    expect(head.textContent).toBe("멤버");
+    follow(fake, "tab-room");
+    fake.emit(MEMBERS_STATUS, { members: [row("lead", true), row("dev", false)] }, "tab-room");
+    expect(head.textContent).toBe("멤버 2");
+    fake.emit(MEMBERS_STATUS, { members: [] }, "tab-room");
+    expect(head.textContent).toBe("멤버 0");
+    follow(fake, null);
+    expect(head.textContent).toBe("멤버");
   });
 });

@@ -49,6 +49,9 @@ const strings = {
     en: "the memory index {index} has {lines} lines, over {limit}; move pages into topic folders",
     ko: "메모리 색인 {index}가 {lines}줄로 {limit}줄을 넘습니다. 페이지를 주제 폴더로 옮기세요",
   },
+  // The head of the member section (C234): the name, and the count of the members of the followed room.
+  membersTitle: { en: "Members", ko: "멤버" },
+  membersCount: { en: "Members {count}", ko: "멤버 {count}" },
   noteClaim: { en: "claim", ko: "맡음" },
   noteRelease: { en: "release", ko: "놓음" },
   questionAsks: {
