@@ -269,8 +269,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
 
   // The view draws with the component kit of core (@soksak/plugin-api/ui) and the two components of the room, Bubble and MemberRow
   // (C205, src/room/components.ts). Each press of a kit component runs its declared command through the exposure binder of the page;
-  // message.send takes the text of the input at the press, and the room adds the mood of its settings (C228). A refused binding or a failed run is shown through the error
-  // display, except a refusal that message.send already showed (C159).
+  // message.send takes the text of the input at the press, and the room adds the mood of its settings (C228). A refused binding or a
+  // failed run is shown through the error display, except a refusal that message.send already showed (C159).
   const SEND = `${EXPOSE}.message.send`;
   const sendParams = () => ({ text: input.value });
   const kit = createUi({
