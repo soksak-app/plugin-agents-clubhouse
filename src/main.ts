@@ -1190,7 +1190,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     await taughtMembers(openMembers());
   };
   // A message runs message.send from the send button and from Enter without Shift in the input (docs/spec/room.md#commands).
-  // The relay resolves with the reply of each member in the order of arrival (docs/spec/room.md#relay-rules).
+  // The relay resolves when the conversation ends; message.send answers before it, at the first submit that core accepted (C224,
+  // docs/spec/room.md#commands).
   // A relay in which core accepted no submit withdraws the line of the owner, and any other failed relay appends the failure line
   // (docs/spec/room.md#room-record).
   // conversation.stop ends each wait for a blocked session and drops the waiting lines of the members (docs/spec/room.md#turn-end).
@@ -1207,8 +1208,12 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     followListeners.add(listener);
     return () => void followListeners.delete(listener);
   };
-  const relayMessage = (text: string, stopped: () => boolean): Promise<{ id: string; text: string }[]> =>
-    settledRelay(record, async (accepted) => {
+  const relayMessage = (text: string, stopped: () => boolean, first: () => void): Promise<{ id: string; text: string }[]> =>
+    settledRelay(record, async (settled) => {
+      const accepted = (): void => {
+        settled();
+        first();
+      };
       const leader = leaderEntry();
       if (leader === undefined) throw new Error("no group is assigned");
       // A member without a session that received the room protocol opens it at its own turn, so a message waits for no protocol turn of
@@ -1240,6 +1245,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       input.value = "";
       mood.value = "";
       record.append("owner", text);
+      return record.lines.length - 1;
     },
     busy: (value) => {
       busy = value;

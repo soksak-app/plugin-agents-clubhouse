@@ -17,11 +17,12 @@ export interface OperationDeps {
   changed: () => void;
   // Summons the members that have no open session.
   summon: () => void;
-  // Shows the accepted text in the conversation and clears the input.
-  accept: (text: string) => void;
+  // Shows the accepted text in the conversation and clears the input; returns the index of its entry in the conversation.
+  accept: (text: string) => number;
   busy: (value: boolean) => void;
-  // Relays the text; `stopped` tells whether the owner stopped the conversation of this relay (docs/spec/room.md#conversation).
-  relay: (text: string, stopped: () => boolean) => Promise<{ id: string; text: string }[]>;
+  // Relays the text; `stopped` tells whether the owner stopped the conversation of this relay (docs/spec/room.md#conversation), and the
+  // relay calls `accepted` after each submit that core accepted. It resolves when the conversation ends.
+  relay: (text: string, stopped: () => boolean, accepted: () => void) => Promise<unknown>;
   // Delivers an owner line that a send added during a relay (docs/spec/room.md#owner-follow-up).
   followUp: () => void;
   // Ends the waits of the relay for a blocked session and drops the waiting lines of its members, ends the waits of the lines typed before
@@ -84,30 +85,54 @@ export function createRoomOperations(deps: OperationDeps): Record<string, (param
       }
     },
   };
-  async function sendMessage(params: any): Promise<{ answers: { id: string; text: string }[] }> {
+  async function sendMessage(params: any): Promise<{ entry: number }> {
     const raw = params?.text;
     const text = typeof raw === "string" ? raw.trim() : "";
     if (text === "") throw new Error(`text must be a non-empty string, got ${JSON.stringify(raw)}`);
     return relayText(moodText(params?.mood, text));
   }
-  async function relayText(text: string): Promise<{ answers: { id: string; text: string }[] }> {
+  // message.send answers with the entry of the owner line once core accepted a submit of the relay, or when the relay ends without one,
+  // and the conversation goes on: the host records a command without a result 10 seconds after it was sent as an error (core
+  // docs/spec/endpoint.md), so a caller reads the replies from the conversation status (C224, docs/spec/room.md#commands). A relay that
+  // core accepted nothing of rejects the send; a later failure of the relay is reported through the error display.
+  async function relayText(text: string): Promise<{ entry: number }> {
     if (relaying) {
       // The running relay takes the owner line: a member with a waiting line receives it in its turn, and the members that the line names,
       // the leader and each member of the relay take a turn for it (docs/spec/room.md#owner-follow-up).
-      deps.accept(text);
+      const entry = deps.accept(text);
       deps.followUp();
-      return { answers: [] };
+      return { entry };
     }
     if (deps.group() === null) throw new Error("no group is assigned");
     relaying = true;
     stopped = false;
     deps.busy(true);
-    try {
-      deps.accept(text);
-      return { answers: await deps.relay(text, () => stopped) };
-    } finally {
-      relaying = false;
-      deps.busy(false);
-    }
+    return new Promise((resolve, reject) => {
+      let answered = false;
+      let entry = 0;
+      const answer = (): void => {
+        if (answered) return;
+        answered = true;
+        resolve({ entry });
+      };
+      void (async () => {
+        try {
+          entry = deps.accept(text);
+          await deps.relay(text, () => stopped, answer);
+          relaying = false;
+          deps.busy(false);
+          answer();
+        } catch (error) {
+          relaying = false;
+          deps.busy(false);
+          if (!answered) {
+            answered = true;
+            reject(error);
+            return;
+          }
+          deps.failed(error instanceof Error ? error.message : String(error));
+        }
+      })();
+    });
   }
 }

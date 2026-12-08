@@ -80,6 +80,17 @@ describe("account home patterns (C222)", () => {
   });
 });
 
+// C224 (docs/spec/room.md#commands): message.send answers with the entry of the owner line before the conversation ends, so its declared
+// result is {entry} and its description sends the caller to the conversation status for the replies.
+describe("message.send result (C224)", () => {
+  it("declares the result {entry} and names the conversation status for the replies", () => {
+    const send = (manifest.exposes.commands as unknown as { name: string; description: string; result: unknown }[]).find((command) => command.name.endsWith(".message.send"))!;
+    expect(send.result).toEqual({ type: "object", properties: { entry: { type: "integer" } }, required: ["entry"] });
+    expect(send.description).toContain("soksak-plugin-agents-clubhouse.conversation");
+    expect(send.description).not.toContain("after the whole conversation");
+  });
+});
+
 describe("release files", () => {
   it("lists the view page and its bundle in the files of package.json", () => {
     expect(pkg.files).toEqual(expect.arrayContaining(["plugin.json", manifest.surface.composition.page, "ui/clubhouse.js"]));

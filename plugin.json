@@ -304,7 +304,7 @@
       },
       {
         "name": "soksak-plugin-agents-clubhouse.message.send",
-        "description": "Relay a message to the members that it mentions and to the leader of the group at the same time, or to the leader alone without a mention, put the emoji of an optional mood before the text, refuse it when one of them has no open session, let the members that replies mention take further turns until no member has a waiting line or the conversation is stopped, and answer after the whole conversation with the reply of each member in the order of arrival.",
+        "description": "Relay a message to the members that it mentions and to the leader of the group at the same time, or to the leader alone without a mention, put the emoji of an optional mood before the text, and let the members that replies mention take further turns until no member has a waiting line or the conversation is stopped. Answer with the entry of the owner line in the status soksak-plugin-agents-clubhouse.conversation once core accepted a submit of the relay, or when the relay ends without one, while the conversation goes on; read the replies, the waits and the end of the conversation from that status. A send during a relay adds the owner line to it and answers at once.",
         "params": {
           "type": "object",
           "properties": {
@@ -315,17 +315,8 @@
         },
         "result": {
           "type": "object",
-          "properties": {
-            "answers": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": { "id": { "type": "string" }, "text": { "type": "string" } },
-                "required": ["id", "text"]
-              }
-            }
-          },
-          "required": ["answers"]
+          "properties": { "entry": { "type": "integer" } },
+          "required": ["entry"]
         }
       },
       {
