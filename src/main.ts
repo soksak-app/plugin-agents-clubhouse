@@ -1414,6 +1414,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   const elements: Record<string, ElementTarget> = {
     [`${EXPOSE}.send`]: send,
     [`${EXPOSE}.stop`]: stop,
+    [`${EXPOSE}.resume`]: resume,
     [`${EXPOSE}.pill`]: pill,
     [`${EXPOSE}.input`]: input,
     [`${EXPOSE}.group`]: groupSelect,
