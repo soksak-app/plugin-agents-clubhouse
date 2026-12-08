@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C221: `report`, `claim`, `release`는 turn의 token 대신 protocol 줄 뒤의 key 줄이 각 session에 주는 member key `{key, …}`를 받는다. Core F1999까지의 임시 수단이다. Claim은 그 member의 turn이 닫힐 때 끝난다.
 - C206: Member에게 가는 줄은 session이 restart 전부터 남은 turn token을 가진 동안에도 바로 친다. 줄은 agents plugin에서 session의 `user` item이나 queue가 그 줄을 담을 때 받은 것으로 센다. Plugin은 `@soksak/plugin-agents` 0.0.22가 필요하다.
 - C216: decision 줄은 되돌릴 수 없거나 owner가 직접 맡겨 둔 행동(릴리스나 삭제 같은 것)의 승인만 묻고, 고르는 일이 owner만 따질 수 있는 것(시간 대 완성도 같은 것)에 달린 실제 계획 사이의 선택을 각 안의 비용과 추천 하나와 함께 허용한다.
 - C215: protocol, agent, worktree, memory 줄 뒤에 모든 member가 decision 줄을 받는다. 방은 토론으로 결정하고, 수렴하지 않으면 leader가 결정하며, owner에게는 의도, 빠진 사실, 되돌릴 수 없거나 프로젝트 밖에 닿는 행동의 승인만 추천을 붙인 평범한 질문 하나로 묻고 선택지 목록은 주지 않는다.

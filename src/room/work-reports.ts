@@ -1,13 +1,15 @@
 // The work reports and the path claims of the members (docs/spec/room.md#work-reports). A member reports, claims and releases with the
-// token of its open turn, which proves the member, and the turn goes on. Each report, claim and release is a record line of the member,
+// member key that its key line gave it, which names the member, and its turn goes on (C221). The key is a measure until core gives a
+// command the session of its caller (core F1999); it proves nothing that the token of a turn proved more, and nothing else of the room
+// depends on it. Each report, claim and release is a record line of the member,
 // `(report) <text>`, `(claim) <paths>` or `(release) <paths>`, which each other member reads in its next turn line
 // (docs/spec/room.md#conversation-first). The room injects an owner line that the owner sent during a relay, as an owner instruction,
 // into each working session, and into a blocked session when the event of core.sessions shows it working again, with
 // core.session.sendnow to a session that declares sendNow and with core.session.send otherwise (docs/spec/room.md#owner-follow-up). The room decides each claim at once in the
-// handler, which runs to its end before another handler, so two overlapping claims never both succeed. The claims of a turn are released
-// when the turn closes.
+// handler, which runs to its end before another handler, so two overlapping claims never both succeed. The claims of a member are released
+// when a turn of the member closes.
 import { declaresSendNow, sessionProgram } from "./session-channel";
-import type { AnswerChannel, OpenToken } from "./answer";
+import type { OpenToken } from "./answer";
 import type { RoomRecord } from "./room-record";
 import type { SubmitQueue } from "./submit-queue";
 
@@ -24,7 +26,8 @@ export interface WorkMember {
 }
 
 export interface WorkPorts {
-  answers: AnswerChannel;
+  // The member of a member key; it throws the refusal of any other value.
+  memberOf(key: unknown): string;
   lines: SubmitQueue;
   // The current value of core.sessions.
   sessions(): unknown;
@@ -32,10 +35,10 @@ export interface WorkPorts {
 }
 
 export interface WorkReports {
-  reportCommand(params: unknown): { turn: string };
-  claim(params: unknown): { turn: string; paths: string[] };
-  release(params: unknown): { turn: string; paths: string[] };
-  // Releases the claims of a closed turn token.
+  reportCommand(params: unknown): { member: string };
+  claim(params: unknown): { member: string; paths: string[] };
+  release(params: unknown): { member: string; paths: string[] };
+  // Releases the claims of the member of a closed turn token.
   closed(token: OpenToken): void;
   // Marks the last record line, an owner line that the owner sent during a relay, as a follow-up and injects it.
   followUp(): void;
@@ -58,7 +61,7 @@ function pathsOf(params: unknown): string[] {
 
 // `members` gives the sessions of the delivery: the checked members whose session core.sessions lists and that received the protocol.
 export function createWorkReports(ports: WorkPorts, record: RoomRecord, members: () => WorkMember[]): WorkReports {
-  const claimed = new Map<string, { member: string; turn: string }>();
+  const claimed = new Map<string, { member: string }>();
   const injecting = new Set<string>();
   // The record indexes of the owner lines that the owner sent during a relay.
   const followUps = new Set<number>();
@@ -115,48 +118,49 @@ export function createWorkReports(ports: WorkPorts, record: RoomRecord, members:
         });
     }
   };
-  const releaseOf = (token: OpenToken, paths: string[]): void => {
+  const releaseOf = (member: string, paths: string[]): void => {
     for (const path of paths) claimed.delete(path);
-    record.append(token.member, `(release) ${paths.join(", ")}`);
+    record.append(member, `(release) ${paths.join(", ")}`);
   };
+  const memberOf = (params: unknown): string => ports.memberOf((params as { key?: unknown } | null)?.key);
   return {
     reportCommand(params) {
-      const token = ports.answers.turnOf(params);
+      const member = memberOf(params);
       const text = (params as { text?: unknown }).text;
       if (typeof text !== "string" || text.trim() === "") throw new Error(`text must be a non-empty string, got ${JSON.stringify(text)}`);
-      // The room sees no file write, so it checks the paths that a report names: each must lie in a claim of the reporter in this turn.
+      // The room sees no file write, so it checks the paths that a report names: each must lie in a claim of the reporter.
       const named = (params as { paths?: unknown }).paths === undefined ? [] : pathsOf(params);
       const covered = (path: string): boolean =>
-        [...claimed].some(([held, owner]) => owner.turn === token.turn && (path === held || path.startsWith(`${held}/`)));
+        [...claimed].some(([held, owner]) => owner.member === member && (path === held || path.startsWith(`${held}/`)));
       const unclaimed = named.filter((path) => !covered(path));
-      if (unclaimed.length > 0) throw new Error(`paths ${unclaimed.join(", ")} are not claimed by ${token.member}`);
-      record.append(token.member, `(report) ${text}${named.length > 0 ? ` [${named.join(", ")}]` : ""}`);
-      return { turn: token.turn };
+      if (unclaimed.length > 0) throw new Error(`paths ${unclaimed.join(", ")} are not claimed by ${member}`);
+      record.append(member, `(report) ${text}${named.length > 0 ? ` [${named.join(", ")}]` : ""}`);
+      return { member };
     },
     claim(params) {
-      const token = ports.answers.turnOf(params);
+      const member = memberOf(params);
       const paths = pathsOf(params);
       for (const path of paths) {
         for (const [held, owner] of claimed) {
-          if (owner.member !== token.member && overlaps(path, held)) throw new Error(`paths ${path} are claimed by ${owner.member}`);
+          if (owner.member !== member && overlaps(path, held)) throw new Error(`paths ${path} are claimed by ${owner.member}`);
         }
       }
-      for (const path of paths) claimed.set(path, { member: token.member, turn: token.turn });
-      record.append(token.member, `(claim) ${paths.join(", ")}`);
-      return { turn: token.turn, paths };
+      for (const path of paths) claimed.set(path, { member });
+      record.append(member, `(claim) ${paths.join(", ")}`);
+      return { member, paths };
     },
     release(params) {
-      const token = ports.answers.turnOf(params);
+      const member = memberOf(params);
       const paths = pathsOf(params);
       for (const path of paths) {
-        if (claimed.get(path)?.member !== token.member) throw new Error(`path ${path} is not claimed by ${token.member}`);
+        if (claimed.get(path)?.member !== member) throw new Error(`path ${path} is not claimed by ${member}`);
       }
-      releaseOf(token, paths);
-      return { turn: token.turn, paths };
+      releaseOf(member, paths);
+      return { member, paths };
     },
-    closed(token) {
-      const paths = [...claimed].filter(([, owner]) => owner.turn === token.turn).map(([path]) => path);
-      if (paths.length > 0) releaseOf(token, paths);
+    closed(token: OpenToken) {
+      const paths = [...claimed].filter(([, owner]) => owner.member === token.member).map(([path]) => path);
+      if (paths.length > 0) releaseOf(token.member, paths);
     },
     followUp() {
       followUps.add(record.lines.length - 1);

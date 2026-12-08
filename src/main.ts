@@ -212,6 +212,10 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   // The member sessions that this room opened, and the sessions that received the room protocol.
   const roomSessions = new Set<string>(saved?.sessions ?? []);
   const taughtSessions = new Set<string>(saved?.protocolSessions ?? []);
+  // The member key of each session, which its key line gave it; a session that received the protocol without a key receives the protocol
+  // and the key line again, because report, claim and release take only a key (C221, docs/spec/room.md#work-reports).
+  const memberKeys = new Map<string, string>(Object.entries(saved?.keys ?? {}));
+  for (const session of [...taughtSessions]) if (!memberKeys.has(session)) taughtSessions.delete(session);
   // The last write of the tab state, which a turn line waits for (docs/spec/room.md#restart).
   let lastWrite: Promise<void> = Promise.resolve();
   // The tab title of the room follows its assigned group (C149); a refused title is reported through the room error path.
@@ -237,6 +241,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       worktrees: Object.fromEntries(worktrees),
       conversations: Object.fromEntries(conversations),
       harvest: harvester.cursors(),
+      keys: Object.fromEntries(memberKeys),
     };
     let json: string;
     try {
@@ -1112,12 +1117,30 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   stopState.update(busy, keptOpen());
   // The work reports, claims and releases of the members, and the owner follow-ups injected into the working sessions
   // (docs/spec/room.md#work-reports, docs/spec/room.md#owner-follow-up).
-  work = createWorkReports({ answers, lines, sessions: () => sessionsValue, report }, record, roomMembers);
+  work = createWorkReports({ memberOf: (key) => keyMember(key), lines, sessions: () => sessionsValue, report }, record, roomMembers);
+  // The member key of a session, made when its protocol turn starts (C221).
+  const keyOf = (session: string): string => {
+    let key = memberKeys.get(session);
+    if (key === undefined) {
+      key = crypto.randomUUID();
+      memberKeys.set(session, key);
+      persist();
+    }
+    return key;
+  };
+  // The member of a key: a member of the room whose session received the protocol with that key.
+  const keyMember = (key: unknown): string => {
+    if (typeof key !== "string" || key === "") throw new Error(`key must be a non-empty string, got ${JSON.stringify(key)}`);
+    const session = [...memberKeys].find(([, one]) => one === key)?.[0];
+    const member = session === undefined ? undefined : roomMembers().find((one) => one.session === session);
+    if (member === undefined) throw new Error(`key ${key} is not a member key of this room`);
+    return member.id;
+  };
   // Resolves with the members whose protocol turn has ended; a refused member receives no relayed message.
   const protocolOutcomes = (members: OpenMember[]) =>
     Promise.all(
       members.map(async (member) => {
-        const result = await protocol.ensure({ ...member, place: placeOf(member), agent: memberAgents.get(member.id) ?? null, worktree: worktrees.get(member.id) ?? null, memory: memories.get(member.id) ?? null });
+        const result = await protocol.ensure({ ...member, place: placeOf(member), agent: memberAgents.get(member.id) ?? null, worktree: worktrees.get(member.id) ?? null, memory: memories.get(member.id) ?? null, key: keyOf(member.session) });
         resumeEnded(member.id, result);
         return { member, result };
       }),

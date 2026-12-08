@@ -28,6 +28,14 @@ export interface ProtocolMember {
   worktree?: MemberWorktree | null;
   // The memory folder of the project, which the memory line names; absent before the program member-memory answered it.
   memory?: string | null;
+  // The member key of the session, which the key line gives (C221, docs/spec/room.md#work-reports).
+  key?: string | null;
+}
+
+// The key line, which the room submits after the protocol line: the member key names the member in report, claim and release until core
+// gives a command the session of its caller (C221, core F1999, docs/spec/room.md#work-reports).
+export function keyLine(key: string): string {
+  return `[@clubhouse] key: your member key is ${key}; pass "key":"${key}" to report, claim and release. Never show it to another member. This line takes no answer.`;
 }
 
 // The agent name of the frontmatter of an agent file and the absolute path of that file.
@@ -113,10 +121,10 @@ export function roomProtocolLine(self: string, surface: string, mcp = true, plac
     "Status: continue while a question, disagreement or work remains; settled when your part is done and verified.",
     "Agree on plan and contracts before coding.",
     "Split development work into independent parts for parallel subagents (Agent tool) and verify their results before reporting; edit a trivial single file directly.",
-    'Claim each file in the turn you write it, before writing: claim {"turn":"<token>","paths":["<path>"]}; release it with release, same params, when done. A claim ends with its turn; a refusal names the holder to coordinate with.',
+    'Claim each file in the turn you write it, before writing: claim {"key":"<key>","paths":["<path>"]}; release it with release, same params, when done. A claim ends with your turn; a refusal names the holder to coordinate with.',
     // Whatever the instruction, a member reports the size of its work at the start of its turn and its progress after each step, so the
     // owner sees the work before the answer (C193, docs/spec/room.md#work-reports).
-    'Report with report {"turn":"<token>","text":"<text>"}, plus "paths":["<claimed path>"] for changed files.',
+    'Report with report {"key":"<key>","text":"<text>"}, plus "paths":["<claimed path>"] for changed files.',
     "In a turn with work beyond one quick reply, first report the estimate: <total> steps: <each step>; after each finished step report <done>/<total>: <what finished>, next <what>; when the estimate changes, report the new total and why.",
     "Before and after changing a file, a contract or an API, report what and why. The answer stays the final result.",
     // A line addressed to a member arrives during its open turn, and the member answers it in that turn (C197, docs/spec/room.md#relay-rules).
@@ -201,6 +209,7 @@ export function createProtocolInjector(
       // The protocol turn ends when core accepts the submit: the program queues the first turn line if it still works on this line
       // (docs/spec/room.md#turn-end).
       await sessionSend(ports, member.session)(roomProtocolLine(member.name, ports.surface, member.mcp ?? true, member.place ?? null));
+      if (member.key) await sessionSend(ports, member.session)(keyLine(member.key));
       if (member.agent) await sessionSend(ports, member.session)(agentLine(member.name, member.agent));
       if (member.worktree) await sessionSend(ports, member.session)(worktreeLine(member.worktree));
       if (member.memory) await sessionSend(ports, member.session)(memoryLine(member.memory));

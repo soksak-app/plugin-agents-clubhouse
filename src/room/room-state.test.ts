@@ -20,12 +20,15 @@ const state: RoomState = {
   worktrees: { "harness-harness": { root: "/work/game", worktree: "/home/p/soksak/worktrees/game-1a2b3c4d/tab-1/harness-harness", branch: "clubhouse/tab-1/harness-harness", integration: "main" } },
   conversations: { "harness-harness": { home: "/home/p/accounts/a", folder: "/home/p/soksak/worktrees/game-1a2b3c4d/tab-1/harness-harness", id: "6f1c2b9e-1d2a-4c3b-9e8f-0a1b2c3d4e5f" } },
   harvest: { "owned-1": { generation: 0, from: 12, lines: [{ hash: "0123456789abcdef", count: 2, state: "sent" }] } },
+  keys: { "owned-1": "k-1" },
 };
 
 describe("parseRoomState", () => {
   it("reads the reading state of each session, and a state written before it as {} (docs/spec/room.md#restart)", () => {
-    const { harvest: _harvest, ...earlier } = state;
+    const { harvest: _harvest, keys: _keys, ...earlier } = state;
     expect(parseRoomState(earlier)?.harvest).toEqual({});
+    expect(parseRoomState(earlier)?.keys).toEqual({});
+    expect(() => parseRoomState({ ...state, keys: { "owned-1": "" } })).toThrow("room tab state: keys must be an object of session to member key");
     expect(() => parseRoomState({ ...state, harvest: { "owned-1": { generation: 0, from: -1, lines: [] } } })).toThrow(
       "room tab state: harvest owned-1 must be {generation, from, lines: [{hash, count, state}]}",
     );

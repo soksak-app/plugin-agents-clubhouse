@@ -40,7 +40,13 @@ function room(states: Record<string, State>, sendNow: string[] = []) {
     closed: (token) => work?.closed(token),
   });
   const lines = createSubmitQueue({ commands });
-  work = createWorkReports({ answers, lines, sessions: () => value(), report: (where, text) => void reports.push(`${where}: ${text}`) }, record, () => MEMBERS);
+  // The member key of each member is `key-<id>` (C221).
+  const memberOf = (key: unknown): string => {
+    const member = MEMBERS.find((one) => `key-${one.id}` === key);
+    if (member === undefined) throw new Error(`key ${String(key)} is not a member key of this room`);
+    return member.id;
+  };
+  work = createWorkReports({ memberOf, lines, sessions: () => value(), report: (where, text) => void reports.push(`${where}: ${text}`) }, record, () => MEMBERS);
   const set = (session: string, state: State) => {
     states = { ...states, [session]: state };
     value = () => Object.entries(states).map(([s, st]) => ({ session: s, program: { state: st }, input: inputOf(s, sendNow) }));
@@ -51,30 +57,31 @@ function room(states: Record<string, State>, sendNow: string[] = []) {
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-describe("work reports", () => {
-  it("refuses a report with a closed token", () => {
+describe("work reports (C221)", () => {
+  it("refuses a report with a key that names no member, and records a report under the member of its key", () => {
     const r = room({ "s-a": "working" });
-    expect(() => r.work.reportCommand({ turn: "t-9", text: "x" })).toThrow("turn t-9 is not an open turn of this room");
+    expect(() => r.work.reportCommand({ key: "t-9", text: "x" })).toThrow("key t-9 is not a member key of this room");
+    expect(() => r.work.reportCommand({ turn: "t-1", text: "x" })).toThrow("key undefined is not a member key of this room");
+    expect(r.work.reportCommand({ key: "key-b", text: "half done" })).toEqual({ member: "b" });
+    expect(r.record.lines.at(-1)).toMatchObject({ speaker: "b", text: "(report) half done" });
   });
 });
 
 describe("path claims", () => {
   it("refuses an overlapping claim of another member with the holder, and accepts it after the release", () => {
     const r = room({ "s-a": "working", "s-b": "working" });
-    const a = r.answers.open("s-a", "a", 0);
-    const b = r.answers.open("s-b", "b", 0);
-    expect(r.work.claim({ turn: a.turn, paths: ["src/server"] })).toEqual({ turn: a.turn, paths: ["src/server"] });
-    expect(() => r.work.claim({ turn: b.turn, paths: ["src/server/api.ts"] })).toThrow("paths src/server/api.ts are claimed by a");
-    expect(() => r.work.release({ turn: b.turn, paths: ["src/server"] })).toThrow("path src/server is not claimed by b");
-    r.work.release({ turn: a.turn, paths: ["src/server"] });
-    expect(r.work.claim({ turn: b.turn, paths: ["src/server/api.ts"] }).paths).toEqual(["src/server/api.ts"]);
+    expect(r.work.claim({ key: "key-a", paths: ["src/server"] })).toEqual({ member: "a", paths: ["src/server"] });
+    expect(() => r.work.claim({ key: "key-b", paths: ["src/server/api.ts"] })).toThrow("paths src/server/api.ts are claimed by a");
+    expect(() => r.work.release({ key: "key-b", paths: ["src/server"] })).toThrow("path src/server is not claimed by b");
+    r.work.release({ key: "key-a", paths: ["src/server"] });
+    expect(r.work.claim({ key: "key-b", paths: ["src/server/api.ts"] }).paths).toEqual(["src/server/api.ts"]);
     expect(r.record.lines.map((line) => line.text)).toEqual(["(claim) src/server", "(release) src/server", "(claim) src/server/api.ts"]);
   });
 
-  it("releases the claims of a turn when the turn closes", () => {
+  it("releases the claims of a member when its turn closes", () => {
     const r = room({ "s-a": "working" });
     const a = r.answers.open("s-a", "a", 0);
-    r.work.claim({ turn: a.turn, paths: ["web/app.ts"] });
+    r.work.claim({ key: "key-a", paths: ["web/app.ts"] });
     r.answers.deliver({ turn: a.turn, text: "done", status: "settled", index: "done" });
     expect(r.work.claims()).toEqual([]);
     expect(r.record.lines.at(-1)).toMatchObject({ speaker: "a", text: "(release) web/app.ts" });
@@ -109,15 +116,14 @@ describe("the paths of a report (docs/spec/room.md#work-reports)", () => {
   it("refuses a report that names paths the reporter has not claimed in its open turn, and accepts claimed paths", () => {
     const r = room({ "s-a": "working", "s-b": "working" });
     const earlier = r.answers.open("s-a", "a", 0);
-    r.work.claim({ turn: earlier.turn, paths: ["src"] });
+    r.work.claim({ key: "key-a", paths: ["src"] });
     r.answers.deliver({ turn: earlier.turn, text: "done", status: "continue", index: "done" });
-    const a = r.answers.open("s-a", "a", 0);
-    expect(() => r.work.reportCommand({ turn: a.turn, text: "changed", paths: ["src/ws.js", "package.json"] })).toThrow(
+    expect(() => r.work.reportCommand({ key: "key-a", text: "changed", paths: ["src/ws.js", "package.json"] })).toThrow(
       "paths src/ws.js, package.json are not claimed by a",
     );
-    r.work.claim({ turn: a.turn, paths: ["src"] });
-    expect(() => r.work.reportCommand({ turn: a.turn, text: "changed", paths: ["package.json"] })).toThrow("paths package.json are not claimed by a");
-    expect(r.work.reportCommand({ turn: a.turn, text: "changed", paths: ["src/ws.js"] })).toEqual({ turn: a.turn });
+    r.work.claim({ key: "key-a", paths: ["src"] });
+    expect(() => r.work.reportCommand({ key: "key-a", text: "changed", paths: ["package.json"] })).toThrow("paths package.json are not claimed by a");
+    expect(r.work.reportCommand({ key: "key-a", text: "changed", paths: ["src/ws.js"] })).toEqual({ member: "a" });
     expect(r.record.lines.at(-1)).toMatchObject({ speaker: "a", text: "(report) changed [src/ws.js]" });
   });
 });
@@ -170,10 +176,9 @@ describe("conversation first (docs/spec/room.md#conversation-first)", () => {
     const r = room({ "s-a": "working", "s-b": "working", "s-c": "blocked" });
     r.record.append("owner", "build it");
     for (const m of MEMBERS) r.record.markSent(m.session, 1);
-    const turn = r.answers.open("s-a", "a", 1);
-    r.work.claim({ turn: turn.turn, paths: ["src/api.ts"] });
-    r.work.reportCommand({ turn: turn.turn, text: "I change src/api.ts", paths: ["src/api.ts"] });
-    r.work.release({ turn: turn.turn, paths: ["src/api.ts"] });
+    r.work.claim({ key: "key-a", paths: ["src/api.ts"] });
+    r.work.reportCommand({ key: "key-a", text: "I change src/api.ts", paths: ["src/api.ts"] });
+    r.work.release({ key: "key-a", paths: ["src/api.ts"] });
     r.set("s-c", "working");
     await flush();
     expect(r.submitted).toEqual([]);

@@ -2,7 +2,7 @@
 // ends before any relayed message; a failure is reported and refuses the member.
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { agentLine, createProtocolInjector, decisionLine, memoryLine, roomProtocolLine, worktreeLine } from "./protocol";
+import { agentLine, createProtocolInjector, decisionLine, keyLine, memoryLine, roomProtocolLine, worktreeLine } from "./protocol";
 import type { RelayPorts } from "./room-relay";
 import { createConversationStatus } from "./conversation-status";
 
@@ -174,6 +174,14 @@ describe("decisionLine", () => {
 });
 
 describe("createProtocolInjector", () => {
+  it("submits the key line after the protocol line to a member with a key, which names the key for report, claim and release (C221)", async () => {
+    const core = fakeCore({ "s-1": "idle" });
+    const injector = createProtocolInjector(core.ports, () => {});
+    expect(await injector.ensure({ ...claude, key: "k-1" })).toEqual({ ok: true });
+    expect(core.submitted.map((one) => one.text)).toEqual([roomProtocolLine("Claude", "room-1"), keyLine("k-1"), decisionLine(null)]);
+    expect(keyLine("k-1")).toBe('[@clubhouse] key: your member key is k-1; pass "key":"k-1" to report, claim and release. Never show it to another member. This line takes no answer.');
+  });
+
   it("submits the agent line after the protocol line to a member whose program takes no --agent", async () => {
     const core = fakeCore({ "s-1": "idle" });
     const injector = createProtocolInjector(core.ports, () => {});
@@ -325,7 +333,8 @@ describe("the work rules of the protocol (docs/spec/room.md#room-protocol)", () 
     expect(line).toContain("Never write a state word (Waiting, Settled, Ready, Done, Sent, Noted); state lives in the answer status.");
     expect(line).not.toContain("one word");
     expect(line).toContain("Claim each file in the turn you write it, before writing: ");
-    expect(line).toContain('A claim ends with its turn; a refusal names the holder to coordinate with.');
+    expect(line).toContain('claim {"key":"<key>","paths":["<path>"]}');
+    expect(line).toContain("A claim ends with your turn; a refusal names the holder to coordinate with.");
   });
 });
 
@@ -333,7 +342,7 @@ describe("the work rules of the protocol (docs/spec/room.md#room-protocol)", () 
 // turn and its progress after each step, through report; the answer stays the final result.
 describe("the size and progress reports of the protocol", () => {
   const RULE =
-    'Report with report {"turn":"<token>","text":"<text>"}, plus "paths":["<claimed path>"] for changed files. ' +
+    'Report with report {"key":"<key>","text":"<text>"}, plus "paths":["<claimed path>"] for changed files. ' +
     "In a turn with work beyond one quick reply, first report the estimate: <total> steps: <each step>; " +
     "after each finished step report <done>/<total>: <what finished>, next <what>; when the estimate changes, report the new total and why. " +
     "Before and after changing a file, a contract or an API, report what and why. The answer stays the final result.";
@@ -462,6 +471,6 @@ describe("the protocol line bound at the largest configuration", () => {
       roomProtocolLine(name, "tab-2fm4e7", mcp, { leader: null }).length,
       roomProtocolLine(`${name}-16`, "tab-2fm4e7", mcp, { leader: name }).length,
     ]);
-    expect(lengths).toEqual([[3312, 3400, 3497], [3188, 3276, 3373]]);
+    expect(lengths).toEqual([[3307, 3395, 3492], [3183, 3271, 3368]]);
   });
 });

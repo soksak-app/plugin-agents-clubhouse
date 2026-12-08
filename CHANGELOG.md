@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C221: `report`, `claim` and `release` take the member key that the key line after the protocol line gives each session, `{key, …}`, in place of the token of a turn, as a measure until core F1999; claims end when a turn of their member closes.
 - C206: A line for a member is typed at once, also while its session holds a turn token kept from before a restart; a line counts as received when an item `user` or the queue of the session in the agents plugin holds it; the plugin requires `@soksak/plugin-agents` 0.0.22.
 - C216: The decision line asks approval only of an act that cannot be undone or that the owner reserved, such as a release or a deletion, and allows a choice between real plans whose pick depends on what only the owner can weigh, such as time against completeness, with the cost of each and one recommendation.
 - C215: After the protocol, agent, worktree and memory lines, every member receives the decision line: the room decides by discussion, the leader decides when it does not converge, and the owner is asked only their intent, a missing fact or approval of an act that cannot be undone or reaches outside the project, as one plain question with a recommendation, never a list of options.

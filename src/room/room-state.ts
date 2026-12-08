@@ -34,6 +34,9 @@ export interface RoomState {
   // The reading state of each member session: the lines that the room typed and follows in its items (docs/spec/room.md#delivery). A
   // state written before 0.0.37 has none and reads as {}.
   harvest: Record<string, SessionCursor>;
+  // The member key of each session that received the key line (C221, docs/spec/room.md#work-reports). A state written before 0.0.37 has
+  // none and reads as {}.
+  keys: Record<string, string>;
 }
 
 // The largest tab state that surface.unload of plugin.json declares.
@@ -50,7 +53,7 @@ export function serializedRoomState(state: RoomState): string {
 // The modes of the tab state of 0.0.36 and earlier. The room has one conversation and ignores a stored mode, because refusing it would leave
 // every room tab of those versions unreadable (docs/spec/room.md#restart).
 const EARLIER_MODES: readonly string[] = ["turn", "simul"];
-const FIELDS: readonly string[] = ["group", "mode", "folded", "conversation", "sessions", "protocolSessions", "addressed", "delivered", "sent", "turns", "worktrees", "conversations", "harvest"];
+const FIELDS: readonly string[] = ["group", "mode", "folded", "conversation", "sessions", "protocolSessions", "addressed", "delivered", "sent", "turns", "worktrees", "conversations", "harvest", "keys"];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -171,6 +174,10 @@ export function parseRoomState(value: unknown): RoomState | null {
       throw new Error(`room tab state: harvest ${session} must be {generation, from, lines: [{hash, count, state}]}, got ${JSON.stringify(entry)}`);
     }
   }
+  const keys = state.keys ?? {};
+  if (typeof keys !== "object" || keys === null || Array.isArray(keys) || !Object.entries(keys).every(([session, key]) => session !== "" && isText(key))) {
+    throw new Error(`room tab state: keys must be an object of session to member key, got ${JSON.stringify(keys)}`);
+  }
   return {
     group,
     folded: state.folded,
@@ -183,6 +190,7 @@ export function parseRoomState(value: unknown): RoomState | null {
     turns: turns.map((token) => ({ turn: token.turn, session: token.session, member: token.member, count: token.count })),
     worktrees: Object.fromEntries(Object.entries(worktrees as Record<string, MemberWorktree>).map(([member, tree]) => [member, { ...tree }])),
     conversations: Object.fromEntries(Object.entries(conversations as Record<string, ConversationRecord>).map(([member, entry]) => [member, { ...entry }])),
+    keys: { ...(keys as Record<string, string>) },
     harvest: Object.fromEntries(
       Object.entries(harvest as Record<string, SessionCursor>).map(([session, cursor]) => [session, { ...cursor, lines: cursor.lines.map((line) => ({ ...line })) }]),
     ),
