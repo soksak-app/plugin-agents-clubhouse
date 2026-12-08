@@ -78,6 +78,8 @@ export interface RoomRecord {
   addressedOf(session: string): readonly number[];
   // Forgets the addressed list, the sent and the delivered position of a session that ended (C251, docs/spec/room.md#restart).
   forget(session: string): void;
+  // Forgets every session for which keep is false, with one change for all of them, and returns them in the order of the record.
+  forgetUnless(keep: (session: string) => boolean): string[];
   // What the record keeps (C248, docs/spec/room.md#memory-status): its lines, their characters, the addressed lists and their indexes.
   memory(): RecordMemory;
 }
@@ -237,6 +239,16 @@ export function createRoomRecord(
       const had = lists.delete(session);
       const counted = counts.delete(session);
       if (sentCounts.delete(session) || had || counted) changed();
+    },
+    forgetUnless(keep) {
+      const gone = [...new Set([...lists.keys(), ...counts.keys(), ...sentCounts.keys()])].filter((session) => !keep(session));
+      for (const session of gone) {
+        lists.delete(session);
+        counts.delete(session);
+        sentCounts.delete(session);
+      }
+      if (gone.length > 0) changed();
+      return gone;
     },
     memory: () => ({ lines: lines.length, chars, sessions: lists.size, indexes: [...lists.values()].reduce((sum, list) => sum + list.length, 0) }),
   };

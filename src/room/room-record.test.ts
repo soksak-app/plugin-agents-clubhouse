@@ -197,3 +197,17 @@ describe("the kept amount of the record (C248)", () => {
     expect(record.memory().sessions).toBe(1);
   });
 });
+
+// C251 (docs/spec/room.md#restart): the record forgets the addressed list and the positions of each session that ended, so the lists of
+// ended sessions do not pile up across the sessions of a long room.
+describe("the sessions that ended (C251)", () => {
+  it("forgets every session that keep refuses and keeps the others whole", () => {
+    let changes = 0;
+    const record = createRoomRecord([{ speaker: "owner", text: "abc", at: null, elapsedMs: null, index: null }], { "s-old": 1 }, nameOf, () => void (changes += 1), { "s-old": 1, "s-gone": 0 }, () => 0, { "s-old": [0], "s-open": [0] });
+    expect(record.forgetUnless((session) => session === "s-open")).toEqual(["s-old", "s-gone"]);
+    expect({ addressed: record.addressed(), sent: record.sent(), delivered: record.delivered(), changes }).toEqual({ addressed: { "s-open": [0] }, sent: {}, delivered: {}, changes: 1 });
+    expect(record.forgetUnless(() => false)).toEqual(["s-open"]);
+    expect(record.forgetUnless(() => false)).toEqual([]);
+    expect(changes).toBe(2);
+  });
+});

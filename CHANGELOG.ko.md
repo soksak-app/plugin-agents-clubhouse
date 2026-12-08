@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C251: record는 끝난 session의 addressed list와 위치를 메모리와 tab state에서 잊는다.
 - C250: conversation view는 바뀌지 않은 row의 element를 두고 새 row나 바뀐 row만 만든다. status memory는 그것을 `built`로 센다.
 - C249: 변화 하나는 view, member row, 다시 시작 button, 질문을 위해 conversation status를 한 번 만들고, 어떤 읽기도 addressed list를 복사하지 않는다.
 - C248: status `soksak-plugin-agents-clubhouse.memory`가 보관한 record 줄과 글자 수, addressed list, 대화를 만들고 그린 횟수를 보인다.

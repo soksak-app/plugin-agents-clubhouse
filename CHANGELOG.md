@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C251: The record forgets the addressed lists and positions of the sessions that ended, in memory and in the tab state.
 - C250: The conversation view keeps the elements of the rows that did not change and builds only new or changed rows; the status memory counts them as `built`.
 - C249: A change builds the conversation status once for the view, the member rows, the resume button and the questions, and no read copies the addressed lists.
 - C248: The status `soksak-plugin-agents-clubhouse.memory` shows the kept record lines and characters, the addressed lists, and the builds and draws of the conversation.

@@ -606,6 +606,13 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   };
   // Whether a session is a member session of this room that core.sessions no longer lists (docs/spec/room.md#restart, C146).
   const ended = (session: string): boolean => endedRoomSession(session, roomSessions, taughtSessions, openSessionIds);
+  // The record forgets the addressed list and the positions of each session that core.sessions no longer lists and that no summon opened
+  // before core listed it, after the room closed the tabs of the ended sessions; a session ends for good, and a member that comes back
+  // opens a new one (C251, docs/spec/room.md#restart).
+  const forgetEndedSessions = (): void => {
+    const unlisted = new Set(openedSessions.unlisted());
+    if (record.forgetUnless((session) => openSessionIds.has(session) || unlisted.has(session)).length > 0) publishMemory();
+  };
   // The first value of core.grid, whose cards list every tab with its params; the watch ends with that value.
   const readGrid = (): Promise<unknown> => new Promise((resolve, reject) => {
     let stop: (() => void) | null = null;
@@ -783,6 +790,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       // no member tab of the room stays without its session (docs/spec/room.md#restart, C145).
       await closeEndedTabs(room.commands, await readGrid(), ended);
       for (const session of [...roomSessions]) if (!openSessionIds.has(session)) roomSessions.delete(session);
+      forgetEndedSessions();
     })
       .then(refreshMembers)
       .then(() => {
@@ -803,6 +811,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     await sessionsReady;
     await closeEndedTabs(room.commands, await readGrid(), ended);
     for (const session of [...roomSessions]) if (!openSessionIds.has(session)) roomSessions.delete(session);
+    forgetEndedSessions();
     persist();
   }).catch((error: unknown) => report("room restart", String((error as Error)?.message ?? error)));
 
