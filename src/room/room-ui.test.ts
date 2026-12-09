@@ -17,6 +17,7 @@ function view(entries: StatusEntry[], unseen = 0): RoomUiView {
       composer: { hint: "say", disabled: false, busy: false, stopEnabled: false, mood: "", moods: [{ value: "", label: "-" }], sendLabel: "send", stopLabel: "stop" },
       follow: { unseen, label: `${unseen} new` },
       mention: { open: false },
+      lang: "en",
     },
     lists: roomUiLists({
       members: memberCards([{ id: "a", name: "Alpha", leader: true }], () => true, new Set(), () => null, "en"),
@@ -103,11 +104,34 @@ describe("ui/room.json", () => {
     expect(json).not.toContain('{"text":"item:/text","wrap":"pre"}');
   });
 
-  it("draws the time of a line as an ElapsedText from its start, and the waiting counter from the start of the wait (C267)", () => {
+  it("draws the time of a line as an ElapsedText of the form time in the language of the room, and the waiting counter from the start of the wait (C199)", () => {
     const json = JSON.stringify(ROOM_SPEC);
-    expect(json).toContain('{"kind":"ElapsedText","props":{"start":"item:/at","tone":"muted"},"when":{"not":{"empty":"item:/at"}}}');
-    expect(json).not.toContain('{"text":"item:/at"');
+    // The first hour counts as 5s, 1m 5s; then HH:mm on the day of the start, the date on another day (core spec-renderer.md#generic-kinds).
+    const lineTime = '{"kind":"ElapsedText","props":{"start":"item:/at","form":"time","lang":"/lang","tone":"muted"},"when":{"not":{"empty":"item:/at"}}}';
+    expect(json.split(lineTime).length - 1).toBe(2);
+    expect(json).not.toContain('{"start":"item:/at","tone":"muted"}');
     expect(json).toContain('{"kind":"ElapsedText","props":{"start":"item:/start","prefix":{"format":"{text} · ","values":{"text":"item:/text"}},"tone":"muted"}}');
+  });
+
+  it("names on each of its four lists only the members that the List of core reads: id, item, stick, when and the prop layout", () => {
+    const lists: Record<string, Record<string, unknown>> = {};
+    const walk = (value: unknown): void => {
+      if (Array.isArray(value)) value.forEach(walk);
+      else if (value !== null && typeof value === "object") {
+        const record = value as Record<string, unknown>;
+        if (record.kind === "List") lists[record.id as string] = record;
+        Object.values(record).forEach(walk);
+      }
+    };
+    walk(ROOM_SPEC);
+    expect(Object.keys(lists).sort()).toEqual(["conversation", "members", "questions", "waiting"]);
+    for (const [id, list] of Object.entries(lists)) {
+      expect(Object.keys(list).filter((key) => !["kind", "id", "item", "stick", "when", "props"].includes(key)), id).toEqual([]);
+      expect(Object.keys((list.props as object | undefined) ?? {}).filter((key) => key !== "layout"), id).toEqual([]);
+    }
+    // Every List of an id is windowed in core; the conversation keeps its end while its view is at the end (follow mode).
+    expect(lists.conversation.stick).toBe("end");
+    expect(lists.members.props).toEqual({ layout: "grid" });
   });
 
   it("is the tree of src/room/room-spec.ts", async () => {

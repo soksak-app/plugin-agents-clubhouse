@@ -24,6 +24,7 @@ const viewWith = (texts: string[]): RoomUiView => ({
     composer: { hint: "", disabled: false, busy: false, stopEnabled: false, mood: "", moods: [], sendLabel: "", stopLabel: "" },
     follow: { unseen: 0, label: "" },
     mention: { open: false },
+    lang: "en",
   },
   lists: {
     members: [],
@@ -229,6 +230,8 @@ describe("the commands of the room (C264)", () => {
     expect(Object.keys(room.statuses).sort()).toEqual([...declared.statuses].sort());
     await expect(room.commands[`${P}.mood.set`]({ value: "glad" })).resolves.toEqual({ mood: "glad" });
     expect(room.view().state.composer.mood).toBe("glad");
+    // The line times draw in the language of the room (ElapsedText form time, C199).
+    expect(room.view().state.lang).toBe("en");
     await expect(room.commands[`${P}.mention.insert`]({ name: "Ann", text: "hi @a", caret: 5 })).resolves.toEqual({ text: "hi @Ann ", caret: 8 });
     // The follow mode comes from the view of the conversation that core reports (core plugin-ui.md#messages, ui.scrolled).
     room.scrolled({ list: "conversation", first: 0, visible: 5, length: 9, atEnd: false });
