@@ -57,8 +57,13 @@ export const PAGE_ENTRIES = 300;
 export const CHECKPOINT_ENTRIES = 150;
 // The bound of one read of a data file (core docs/spec/native-surfaces.md#data-files).
 export const READ_BYTES = 1048576;
-// A checkpoint also stands at each line that starts this many bytes or more after the previous checkpoint, half the bound of a read.
-export const CHECKPOINT_BYTES = 524288;
+// The Unicode scalar values that the text of an entry holds at most, counted by the unit of core docs/spec/text-limits.md (F2048).
+export const ENTRY_SCALARS = 100000;
+// The bytes that bound a line of the file apart from its text: a speaker of at most 64 characters, two integers of at most 16 digits,
+// an index of null, the names of the fields and the line break.
+export const ENVELOPE_BYTES = 1024;
+// The bytes that a line of the file holds at most: a scalar value takes at most 6 bytes in JSON, a control character as `\u00XX`.
+export const LINE_BYTES = 6 * ENTRY_SCALARS + ENVELOPE_BYTES;
 
 const red = (name: string): never => {
   throw new Error(`record file: ${name} is not implemented`);
@@ -75,9 +80,31 @@ export function readLines(text: string, first: number, lineNumber: number): Read
   return red(`readLines ${text.length} ${first} ${lineNumber}`);
 }
 
-// The checkpoints after the room appended the entry at record index `index` whose line starts at byte `offset`.
-export function nextCheckpoints(checkpoints: readonly Checkpoint[], index: number, offset: number): Checkpoint[] {
-  return red(`nextCheckpoints ${checkpoints.length} ${index} ${offset}`);
+// The checkpoints after the room appended the entry at record index `index` whose line starts at byte `offset` and ends at byte `end`:
+// a checkpoint stands at a multiple of CHECKPOINT_ENTRIES and at a line that would end more than READ_BYTES after the previous one.
+export function nextCheckpoints(checkpoints: readonly Checkpoint[], index: number, offset: number, end: number): Checkpoint[] {
+  return red(`nextCheckpoints ${checkpoints.length} ${index} ${offset} ${end}`);
+}
+
+// The Unicode scalar values of a text.
+export function scalarCount(text: string): number {
+  return red(`scalarCount ${text.length}`);
+}
+
+// Refuses the text of a command (message.send, report, claim, release) over ENTRY_SCALARS with
+// `<command>: the text holds <n> Unicode scalar values, over the limit of 100000`.
+export function checkEntryText(command: string, text: string): void {
+  red(`checkEntryText ${command} ${text.length}`);
+}
+
+// A reply of a member over ENTRY_SCALARS: its first ENTRY_SCALARS scalar values, and the room line that says so; null for a reply within.
+export function cutReply(name: string, text: string): { text: string; note: string } | null {
+  return red(`cutReply ${name} ${text.length}`);
+}
+
+// The text that the view draws for the text of an entry in a language: the room line of a cut reply in that language, else the text.
+export function drawnText(text: string, lang: string): string {
+  return red(`drawnText ${text.length} ${lang}`);
 }
 
 // The byte ranges that read the entries from record index `from` below `to` of a file of `size` bytes, each at most READ_BYTES and each
