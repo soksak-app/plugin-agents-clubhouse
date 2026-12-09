@@ -69,3 +69,36 @@ export async function arrangeRoom(port: RoomArrangePort, options: RoomArrangeOpt
     return failed(error instanceof Error ? error.message : String(error));
   }
 }
+
+// The members of the room with an open session, in the order of the group, as arrangement.set arranges them: a member whose session
+// core.sessions does not list, or whose definition is gone, stays out.
+export function openedMembers(
+  members: readonly { id: string }[],
+  sessions: ReadonlyMap<string, string>,
+  definitions: readonly { id: string; plugin: string; name: string }[],
+  open: ReadonlySet<string>,
+): GroupMember[] {
+  void members;
+  void sessions;
+  void definitions;
+  void open;
+  return [];
+}
+
+export interface ArrangementCommandDeps {
+  // The chosen mode, and its change, which the room keeps in the tab state.
+  mode(): ArrangementMode;
+  setMode(mode: ArrangementMode): void;
+  // The members with an open session at the moment of the arrangement.
+  opened(): GroupMember[];
+  // Runs the arrangement after the summon or arrangement that runs, as the summon trigger does.
+  run<T>(task: () => Promise<T>): Promise<T>;
+  arrange(mode: ArrangementMode, members: GroupMember[]): Promise<ArrangementState>;
+  status: { read(): ArrangementState; set(value: ArrangementState): void };
+}
+
+// The handler of arrangement.set (docs/spec/room.md#arrangement-choice).
+export function arrangementCommand(deps: ArrangementCommandDeps): (params: unknown) => Promise<{ mode: ArrangementMode; state: ArrangementState["state"] }> {
+  void deps;
+  return async () => ({ mode: "tabs", state: "idle" });
+}
