@@ -2,9 +2,13 @@
 // stable color by the order of the group, room lines as centered system lines, reports, claims and releases as notes under the bubble of their
 // member, and sections as blocks of the bubble. No divider separates the turns (C227).
 import { describe, expect, it } from "vitest";
-import { conversationView, elapsedLabel, lineTime, nextLabelChange } from "./bubbles";
+import { conversationView as viewOfRecords, elapsedLabel, lineTime, nextLabelChange } from "./bubbles";
 import { drawsItem, type ViewItem } from "./bubbles";
 import type { StatusEntry } from "./conversation-status";
+
+// The entries of a test stand at the record indexes of their places.
+const conversationView = (entries: StatusEntry[], order: readonly string[]) =>
+  viewOfRecords(entries.map((one, record) => ({ ...one, record })), order);
 
 const entry = (speaker: string, text: string, elapsedMs: number | null = null, sections: StatusEntry["sections"] = [], receivedBy: string[] = []): StatusEntry => ({
   record: 0,
@@ -176,5 +180,14 @@ describe("conversationView awaitsOwner (C241)", () => {
     expect(open.map((item) => (item.kind === "bubble" ? item.awaitsOwner === true : null))).toEqual([false, true, false]);
     const answered = conversationView([entry("owner", "go"), entry("a", "@owner?: 범위를 정해 주세요", 10, asks), entry("owner", "전투만")], ["a"]);
     expect(answered.map((item) => (item.kind === "bubble" ? item.awaitsOwner === true : null))).toEqual([false, false, false]);
+  });
+});
+
+// C252 (docs/spec/room.md#record-file): the view keys each item by the record index of its entry, so an item keeps its index when the
+// kept page drops its oldest entry and when a withdrawn entry leaves a gap.
+describe("the record indexes of the view (C252)", () => {
+  it("gives each item the record index of its entry", () => {
+    const items = viewOfRecords([{ ...entry("owner", "go"), record: 7 }, { ...entry("clubhouse", "the conversation settled"), record: 9 }], ["a"]);
+    expect(items.map((item) => item.index)).toEqual([7, 9]);
   });
 });

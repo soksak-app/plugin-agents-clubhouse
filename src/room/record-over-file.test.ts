@@ -131,3 +131,25 @@ describe("the record over its file", () => {
     expect(file.text()).toBe("");
   });
 });
+
+// C252 (docs/spec/room.md#record-file): the view reads the page before the shown entries when the person scrolls to the top, and drops
+// the earlier pages when it returns to the newest entries.
+describe("the earlier pages of the view", () => {
+  it("reads the page before the first shown entry, keeps the shown entries one range, and drops them at the bottom", async () => {
+    const { record } = await opening(spokenFile(700));
+    expect(record.shown().map((line) => line.record)).toEqual(Array.from({ length: 300 }, (_, at) => 400 + at));
+    expect(await record.earlier()).toBe(300);
+    expect(record.shown()[0]).toMatchObject({ record: 100, text: "line 100" });
+    expect(await record.earlier()).toBe(100);
+    expect(await record.earlier()).toBe(0);
+    expect(record.shown().map((line) => line.record)).toEqual(Array.from({ length: 700 }, (_, at) => at));
+    expect(record.memory()).toMatchObject({ lines: 700 });
+    // An entry that leaves the kept page stays shown while earlier pages are shown.
+    record.append("owner", "new");
+    expect(record.lines[0].record).toBe(401);
+    expect(record.shown().map((line) => line.record)).toEqual(Array.from({ length: 701 }, (_, at) => at));
+    record.dropEarlier();
+    expect(record.shown()).toBe(record.lines);
+    expect(record.memory()).toMatchObject({ lines: 300 });
+  });
+});
