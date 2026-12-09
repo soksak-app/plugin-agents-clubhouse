@@ -70,6 +70,14 @@ const strings = {
     en: "answering",
     ko: "응답 중",
   },
+  summaryWorking: {
+    en: "{count} working",
+    ko: "{count}명 작업",
+  },
+  summaryAsks: {
+    en: "{count} need you",
+    ko: "{count}명 확인 필요",
+  },
   stateIdle: {
     en: "idle",
     ko: "대기",

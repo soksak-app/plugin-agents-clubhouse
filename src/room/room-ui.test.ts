@@ -41,8 +41,11 @@ function slots(node: unknown, list: string | null, found: { list: string | null;
   else if (node !== null && typeof node === "object") {
     const record = node as Record<string, unknown>;
     for (const [name, member] of Object.entries(record)) {
-      const each = record.kind === "Each" ? ((record.props as Record<string, string>).items.slice(5)) : null;
+      const items = record.kind === "Each" ? (record.props as Record<string, string>).items : null;
+      const each = items === null ? null : items.startsWith("item:/") ? items.slice(5) : items;
       const inner = name === "item" && record.kind === "List" ? (record.id as string)
+        // An Each over an array of the state reads its elements.
+        : name === "item" && each !== null && !items!.startsWith("item:/") ? `state:${each}`
         : name === "item" && each !== null ? `${list}:${each}`
         : name === "item" && record.list !== undefined ? (record.list as string) : list;
       slots(member, inner, found);
@@ -59,6 +62,11 @@ describe("the room tree", () => {
     for (const { list, pointer } of found) {
       if (list === null) {
         expect(read(shown.state, pointer), pointer).not.toBeUndefined();
+        continue;
+      }
+      if (list.startsWith("state:")) {
+        const elements = read(shown.state, list.slice(6)) as unknown[];
+        expect(elements.some((value) => read(value, pointer) !== undefined), `${list} ${pointer}`).toBe(true);
         continue;
       }
       const [name, array] = list.split(":");
@@ -135,7 +143,7 @@ describe("ui/room.json", () => {
   });
 
   it("draws the transport status between the messages and the composer, only while the room cannot take a message or a member is not isolated (#F2119)", () => {
-    const children = (ROOM_SPEC as { children: Record<string, unknown>[] }).children;
+    const children = (ROOM_SPEC as unknown as { children: Record<string, unknown>[] }).children;
     expect(children.map((child) => child.kind)).toEqual(["Column", "Column", "Text", "Row"]);
     expect(children[2]).toEqual({ kind: "Text", props: { text: "/header/transport", size: "caption", tone: "muted" }, when: { eq: ["/header/transportShown", true] } });
     expect(JSON.stringify(children[0])).not.toContain('"/header/transport"');

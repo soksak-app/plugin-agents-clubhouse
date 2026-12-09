@@ -24,6 +24,9 @@ export interface MemberCard {
   // The state line: the problem of the last check, else the label of the state (docs/spec/room.md#check).
   stateText: string;
   problem: boolean;
+  // The state Dot of the row: work while it answers, wait while it has a problem, idle else; and the tone of its state Badge.
+  dot: "work" | "wait" | "idle";
+  tone: "acc" | "warn" | "neutral";
 }
 
 /** The member cards in group order: `open` tells whether a member has an open session and `waited` the members that the room waits for. */
@@ -45,6 +48,8 @@ export function memberCards(
       state,
       stateText: problem ?? label,
       problem: problem !== null,
+      dot: problem !== null ? "wait" : state === "answering" ? "work" : "idle",
+      tone: problem !== null ? "warn" : state === "answering" ? "acc" : "neutral",
     };
   });
 }
@@ -53,6 +58,20 @@ export function memberCards(
 export interface NoteRow {
   kind: string;
   text: string;
+  // The progress `<done>/<total>` that a report starts with (src/room/protocol.ts) and its fraction for the bar; null without one.
+  progress: string | null;
+  fraction: number | null;
+}
+
+const PROGRESS = /^(\d+)\/(\d+)\b/;
+
+/** The note row of a note: a report that starts with `<done>/<total>` and a total above 0 carries its progress. */
+export function noteRow(note: { kind: string; text: string }): NoteRow {
+  const found = note.kind === "report" ? PROGRESS.exec(note.text) : null;
+  const done = found === null ? 0 : Number(found[1]), total = found === null ? 0 : Number(found[2]);
+  return total > 0
+    ? { kind: note.kind, text: note.text, progress: `${done}/${total}`, fraction: Math.min(done, total) / total }
+    : { kind: note.kind, text: note.text, progress: null, fraction: null };
 }
 
 /** A row of the conversation, in drawing order. `index` is the record entry of the row, null for a round divider. */
@@ -103,7 +122,7 @@ export function conversationRows(
   const at = (index: number): number | null => value.entries[index]?.at ?? null;
   const color = (place: number | null): number | null => (place === null ? null : place % MEMBER_COLORS);
   const names = [...order, ...order.map(memberName), "all", "owner"];
-  const notes = (list: readonly { kind: string; text: string }[]): NoteRow[] => list.map((note) => ({ kind: note.kind, text: note.text }));
+  const notes = (list: readonly { kind: string; text: string }[]): NoteRow[] => list.map(noteRow);
   return conversationView(value.entries, order).map((item): ConversationRow => {
     if (item.kind === "divider") return { kind: "divider", key: `round-${item.round}`, index: null, text: tp("round", lang, { round: String(item.round) }) };
     if (item.kind === "system") return { kind: "system", key: `entry-${item.index}`, index: item.index, text: item.text, at: at(item.index), received: received(item.index) };

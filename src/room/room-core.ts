@@ -773,10 +773,19 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
     const keys = new Set(waits.map((wait) => wait.key));
     for (const key of [...waitStarts.keys()]) if (!keys.has(key)) waitStarts.delete(key);
     const follow_ = follow.state();
+    const cards = memberCards(members, (id) => memberSessions.has(id), waitedMembers(), (id) => roomCheck.problemOf(id), lang);
+    // The summary Badges of the head: the members that work, and the members whose question waits for the owner.
+    const working = cards.filter((card) => card.state === "answering").length;
+    const asking = new Set(shown.questions.map((question) => question.member)).size;
+    const summary = [
+      ...(working > 0 ? [{ text: tp("summaryWorking", lang, { count: String(working) }), tone: "acc" as const }] : []),
+      ...(asking > 0 ? [{ text: tp("summaryAsks", lang, { count: String(asking) }), tone: "warn" as const }] : []),
+    ];
     return {
       state: {
         header: {
           title: titleText(),
+          summary,
           transport: transport.reason,
           // The status line shows only while the room cannot take a message or a member is not isolated.
           transportShown: transport.state !== "ready" || transport.notIsolated.length > 0,
@@ -801,7 +810,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
         lang,
       },
       lists: roomUiLists({
-        members: memberCards(members, (id) => memberSessions.has(id), waitedMembers(), (id) => roomCheck.problemOf(id), lang),
+        members: cards,
         conversation: conversationRows(shown, members.map((entry) => entry.id), memberName, lang),
         waiting: waits,
         questions: questionRows(shown, memberName, lang),
