@@ -2,6 +2,7 @@
 // without the DOM. The page draws these rows today; they are also the state and the list rows that the service of a spec surface
 // sends to core, so the same functions serve both ways of drawing the room.
 
+import { richBlocks, type RichBlock } from "./rich-text";
 import { t, tp } from "../i18n";
 import { conversationView, elapsedLabel, lineTime } from "./bubbles";
 import { waitLabel, type ConversationValue, type WaitingMember } from "./conversation-status";
@@ -74,7 +75,10 @@ export type ConversationRow =
       elapsed: string | null;
       // The text of a bubble without sections; an answer with sections shows one block per addressee instead.
       text: string;
-      sections: { to: string; text: string }[];
+      // The RichText blocks of the text (src/room/rich-text.ts).
+      blocks: RichBlock[];
+      // Each section carries the owner flag of its bubble, as its RichText draws on the accent of the owner.
+      sections: { to: string; text: string; blocks: RichBlock[]; owner: boolean }[];
       notes: NoteRow[];
       received: string | null;
     };
@@ -97,6 +101,7 @@ export function conversationRows(
   };
   const at = (index: number): string | null => lineTime(value.entries[index]?.at ?? null, now, lang);
   const color = (place: number | null): number | null => (place === null ? null : place % MEMBER_COLORS);
+  const names = [...order, ...order.map(memberName), "all", "owner"];
   const notes = (list: readonly { kind: string; text: string }[]): NoteRow[] => list.map((note) => ({ kind: note.kind, text: note.text }));
   return conversationView(value.entries, order).map((item): ConversationRow => {
     if (item.kind === "divider") return { kind: "divider", key: `round-${item.round}`, index: null, text: tp("round", lang, { round: String(item.round) }) };
@@ -117,9 +122,12 @@ export function conversationRows(
       at: at(item.index),
       elapsed: item.elapsedMs === null ? null : elapsedLabel(item.elapsedMs, lang),
       text: item.text,
+      blocks: richBlocks(item.text, names),
       sections: item.sections.map((section) => ({
         to: section.to === "all" ? "@all" : section.to === "owner" ? "@owner" : `@${memberName(section.to)}`,
         text: section.text,
+        blocks: richBlocks(section.text, names),
+        owner,
       })),
       notes: notes(item.notes),
       received: received(item.index),

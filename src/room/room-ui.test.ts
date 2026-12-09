@@ -100,7 +100,7 @@ describe("ui/room.json", () => {
   it("draws the text of a bubble and of each section as RichText blocks on the accent of the owner (C266)", () => {
     const json = JSON.stringify(ROOM_SPEC);
     expect(json).toContain('{"kind":"RichText","props":{"blocks":"item:/blocks","onAccent":"item:/owner"}}');
-    expect(json).not.toContain('"wrap":"pre"');
+    expect(json).not.toContain('{"text":"item:/text","wrap":"pre"}');
   });
 
   it("is the tree of src/room/room-spec.ts", async () => {

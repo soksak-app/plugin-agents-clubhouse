@@ -288,10 +288,10 @@
                                   }
                                 },
                                 {
-                                  "kind": "Text",
+                                  "kind": "RichText",
                                   "props": {
-                                    "text": "item:/text",
-                                    "wrap": "pre"
+                                    "blocks": "item:/blocks",
+                                    "onAccent": "item:/owner"
                                   }
                                 }
                               ]
@@ -299,10 +299,10 @@
                           }
                         },
                         "default": {
-                          "kind": "Text",
+                          "kind": "RichText",
                           "props": {
-                            "text": "item:/text",
-                            "wrap": "pre"
+                            "blocks": "item:/blocks",
+                            "onAccent": "item:/owner"
                           }
                         }
                       }

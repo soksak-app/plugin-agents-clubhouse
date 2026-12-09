@@ -40,7 +40,9 @@ const who = node("Row", {}, [
   maybe("item:/elapsed", text("item:/elapsed", { size: "caption", tone: "muted" })),
 ]);
 // The sections of an answer (Each draws its item for each element of an array of the row): one block per addressee under its @name.
-const sections = node("Each", { props: { items: "item:/sections" }, item: node("Column", {}, [text("item:/to", { weight: "strong", size: "caption" }), text("item:/text", { wrap: "pre" })]) });
+// The text of a bubble or a section as RichText blocks; the owner bubble draws them on its accent card.
+const body = node("RichText", { props: { blocks: "item:/blocks", onAccent: "item:/owner" } });
+const sections = node("Each", { props: { items: "item:/sections" }, item: node("Column", {}, [text("item:/to", { weight: "strong", size: "caption" }), body]) });
 
 // A row of the conversation: a labeled round divider, a centered room line, the notes of an open turn, or a bubble, a card with
 // the tone of its side and the color of its member.
@@ -53,7 +55,7 @@ const conversationRow = node("Switch", {
     bubble: node("Column", { props: { align: "item:/side" } }, [
       who,
       node("Card", { props: { tone: "item:/side", color: "item:/color" } }, [
-        node("Switch", { on: "item:/sectioned", cases: { true: sections }, default: text("item:/text", { wrap: "pre" }) }),
+        node("Switch", { on: "item:/sectioned", cases: { true: sections }, default: body }),
       ]),
       notes,
       received,

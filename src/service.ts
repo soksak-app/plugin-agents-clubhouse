@@ -30,7 +30,7 @@ const expose = createExpose(
     reply: bridge.exposure.reply,
     changed: bridge.exposure.changed,
     report: async (text: string) => report("exposure", text),
-    onRequest: (listener: (request: unknown) => void) => bridge.runtime.native.on("exposure-request", listener),
+    onRequest: (listener) => bridge.runtime.native.on("exposure-request", listener as (request: unknown) => void),
   },
   () => window.sokSurface?.declarations,
 );

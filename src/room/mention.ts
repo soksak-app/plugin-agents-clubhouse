@@ -47,3 +47,18 @@ export function mentionedMembers<T extends { id: string; name: string }>(text: s
   }
   return found;
 }
+
+/**
+ * The ranges of the mentions in `line`, a line of plain text without code or quotes, whose word is one of `names` (lower case) or
+ * a name with a Hangul remainder: each from its `@` to the end of the word without a trailing `.`.
+ */
+export function mentionRanges(line: string, names: string[]): { start: number; end: number }[] {
+  const ranges: { start: number; end: number }[] = [];
+  for (const match of line.matchAll(MENTION)) {
+    const word = match[1].replace(/\.+$/, "");
+    if (named(word.toLowerCase(), names) === undefined) continue;
+    const start = (match.index ?? 0) + match[0].indexOf("@");
+    ranges.push({ start, end: start + 1 + word.length });
+  }
+  return ranges;
+}
