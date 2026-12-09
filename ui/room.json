@@ -11,7 +11,7 @@
           "kind": "Row",
           "children": [
             {
-              "kind": "controlsSelect",
+              "kind": "Select",
               "expose": "soksak-plugin-agents-clubhouse.group",
               "props": {
                 "options": "/header/groups",
@@ -23,7 +23,7 @@
               }
             },
             {
-              "kind": "statusButton",
+              "kind": "Button",
               "expose": "soksak-plugin-agents-clubhouse.fold",
               "props": {
                 "label": "/header/foldLabel"
@@ -31,7 +31,7 @@
               "press": {
                 "command": "soksak-plugin-agents-clubhouse.members.fold",
                 "params": {
-                  "folded": "/header/folded"
+                  "folded": "/header/unfolded"
                 }
               }
             }
@@ -44,15 +44,58 @@
             "layout": "grid"
           },
           "item": {
-            "kind": "roomMemberCard",
+            "kind": "Card",
             "expose": "soksak-plugin-agents-clubhouse.tab",
             "props": {
-              "initials": "item:/initials",
-              "name": "item:/name",
-              "state": "item:/state",
-              "stateText": "item:/stateText",
-              "problem": "item:/problem"
-            }
+              "tone": "item:/state"
+            },
+            "children": [
+              {
+                "kind": "Row",
+                "children": [
+                  {
+                    "kind": "Avatar",
+                    "props": {
+                      "text": "item:/initials"
+                    }
+                  },
+                  {
+                    "kind": "Column",
+                    "children": [
+                      {
+                        "kind": "Text",
+                        "props": {
+                          "text": "item:/name",
+                          "weight": "strong"
+                        }
+                      },
+                      {
+                        "kind": "Switch",
+                        "on": "item:/problem",
+                        "cases": {
+                          "true": {
+                            "kind": "Text",
+                            "props": {
+                              "text": "item:/stateText",
+                              "tone": "warn",
+                              "size": "caption"
+                            }
+                          }
+                        },
+                        "default": {
+                          "kind": "Text",
+                          "props": {
+                            "text": "item:/stateText",
+                            "tone": "muted",
+                            "size": "caption"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
           },
           "when": {
             "eq": [
@@ -62,25 +105,20 @@
           }
         },
         {
-          "kind": "statusBar",
+          "kind": "Text",
           "props": {
-            "topLine": true
-          },
-          "children": [
-            {
-              "kind": "statusText",
-              "props": {
-                "text": "/header/transport"
-              }
-            }
-          ]
+            "text": "/header/transport",
+            "tone": "muted",
+            "size": "caption"
+          }
         }
       ]
     },
     {
       "kind": "Column",
       "props": {
-        "scroll": "end"
+        "scroll": "y",
+        "fill": true
       },
       "children": [
         {
@@ -93,41 +131,216 @@
             "on": "item:/kind",
             "cases": {
               "divider": {
-                "kind": "roomRound",
+                "kind": "Divider",
                 "props": {
-                  "text": "item:/text"
+                  "label": "item:/text"
                 }
               },
               "system": {
-                "kind": "roomSystemLine",
+                "kind": "Column",
                 "props": {
-                  "text": "item:/text",
-                  "at": "item:/at",
-                  "received": "item:/received"
-                }
+                  "align": "center"
+                },
+                "children": [
+                  {
+                    "kind": "Text",
+                    "props": {
+                      "text": "item:/text",
+                      "tone": "muted",
+                      "size": "caption"
+                    }
+                  },
+                  {
+                    "kind": "Text",
+                    "props": {
+                      "text": "item:/at",
+                      "size": "caption",
+                      "tone": "muted"
+                    },
+                    "when": {
+                      "not": {
+                        "empty": "item:/at"
+                      }
+                    }
+                  },
+                  {
+                    "kind": "Text",
+                    "props": {
+                      "text": "item:/received",
+                      "size": "caption",
+                      "tone": "muted"
+                    },
+                    "when": {
+                      "not": {
+                        "empty": "item:/received"
+                      }
+                    }
+                  }
+                ]
               },
               "notes": {
-                "kind": "roomBubble",
+                "kind": "Column",
                 "props": {
-                  "owner": false,
-                  "color": "item:/color",
-                  "who": "item:/who",
-                  "notes": "item:/notes"
-                }
+                  "align": "start"
+                },
+                "children": [
+                  {
+                    "kind": "Text",
+                    "props": {
+                      "text": "item:/who",
+                      "weight": "strong",
+                      "size": "caption"
+                    }
+                  },
+                  {
+                    "kind": "Each",
+                    "props": {
+                      "items": "item:/notes"
+                    },
+                    "item": {
+                      "kind": "Text",
+                      "props": {
+                        "text": {
+                          "format": "{kind} · {text}",
+                          "values": {
+                            "kind": "item:/kind",
+                            "text": "item:/text"
+                          }
+                        },
+                        "size": "caption",
+                        "tone": "muted"
+                      }
+                    }
+                  }
+                ]
               },
               "bubble": {
-                "kind": "roomBubble",
+                "kind": "Column",
                 "props": {
-                  "owner": "item:/owner",
-                  "color": "item:/color",
-                  "who": "item:/who",
-                  "at": "item:/at",
-                  "elapsed": "item:/elapsed",
-                  "text": "item:/text",
-                  "sections": "item:/sections",
-                  "notes": "item:/notes",
-                  "received": "item:/received"
-                }
+                  "align": "item:/side"
+                },
+                "children": [
+                  {
+                    "kind": "Row",
+                    "children": [
+                      {
+                        "kind": "Text",
+                        "props": {
+                          "text": "item:/who",
+                          "weight": "strong",
+                          "size": "caption"
+                        }
+                      },
+                      {
+                        "kind": "Text",
+                        "props": {
+                          "text": "item:/at",
+                          "size": "caption",
+                          "tone": "muted"
+                        },
+                        "when": {
+                          "not": {
+                            "empty": "item:/at"
+                          }
+                        }
+                      },
+                      {
+                        "kind": "Text",
+                        "props": {
+                          "text": "item:/elapsed",
+                          "size": "caption",
+                          "tone": "muted"
+                        },
+                        "when": {
+                          "not": {
+                            "empty": "item:/elapsed"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "Card",
+                    "props": {
+                      "tone": "item:/side",
+                      "color": "item:/color"
+                    },
+                    "children": [
+                      {
+                        "kind": "Switch",
+                        "on": "item:/sectioned",
+                        "cases": {
+                          "true": {
+                            "kind": "Each",
+                            "props": {
+                              "items": "item:/sections"
+                            },
+                            "item": {
+                              "kind": "Column",
+                              "children": [
+                                {
+                                  "kind": "Text",
+                                  "props": {
+                                    "text": "item:/to",
+                                    "weight": "strong",
+                                    "size": "caption"
+                                  }
+                                },
+                                {
+                                  "kind": "Text",
+                                  "props": {
+                                    "text": "item:/text",
+                                    "wrap": "pre"
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        "default": {
+                          "kind": "Text",
+                          "props": {
+                            "text": "item:/text",
+                            "wrap": "pre"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "Each",
+                    "props": {
+                      "items": "item:/notes"
+                    },
+                    "item": {
+                      "kind": "Text",
+                      "props": {
+                        "text": {
+                          "format": "{kind} · {text}",
+                          "values": {
+                            "kind": "item:/kind",
+                            "text": "item:/text"
+                          }
+                        },
+                        "size": "caption",
+                        "tone": "muted"
+                      }
+                    }
+                  },
+                  {
+                    "kind": "Text",
+                    "props": {
+                      "text": "item:/received",
+                      "size": "caption",
+                      "tone": "muted"
+                    },
+                    "when": {
+                      "not": {
+                        "empty": "item:/received"
+                      }
+                    }
+                  }
+                ]
               }
             }
           }
@@ -136,10 +349,16 @@
           "kind": "List",
           "id": "waiting",
           "item": {
-            "kind": "roomWaitLine",
+            "kind": "ElapsedText",
             "props": {
-              "text": "item:/text",
-              "key": "item:/key"
+              "start": "item:/start",
+              "prefix": {
+                "format": "{text} · ",
+                "values": {
+                  "text": "item:/text"
+                }
+              },
+              "tone": "muted"
             }
           }
         },
@@ -147,33 +366,62 @@
           "kind": "List",
           "id": "questions",
           "item": {
-            "kind": "roomQuestion",
+            "kind": "Card",
             "expose": "soksak-plugin-agents-clubhouse.question",
             "props": {
-              "title": "item:/title",
-              "screen": "item:/screen",
-              "choices": "item:/choices",
-              "answer": "item:/answer"
+              "tone": "warn"
             },
-            "press": {
-              "command": "soksak-plugin-agents-clubhouse.member.show",
-              "params": {
-                "member": "item:/member"
+            "children": [
+              {
+                "kind": "Text",
+                "props": {
+                  "text": "item:/title",
+                  "weight": "strong"
+                }
+              },
+              {
+                "kind": "Text",
+                "props": {
+                  "text": "item:/screen",
+                  "mono": true,
+                  "wrap": "pre"
+                }
+              },
+              {
+                "kind": "ChoiceGroup",
+                "expose": "soksak-plugin-agents-clubhouse.question.choice",
+                "props": {
+                  "options": "item:/choices"
+                },
+                "select": {
+                  "command": "soksak-plugin-agents-clubhouse.question.answer",
+                  "params": {
+                    "member": "item:/member"
+                  },
+                  "valueName": "choice"
+                }
+              },
+              {
+                "kind": "Button",
+                "props": {
+                  "label": "item:/answer"
+                },
+                "press": {
+                  "command": "soksak-plugin-agents-clubhouse.member.show",
+                  "params": {
+                    "member": "item:/member"
+                  }
+                }
               }
-            },
-            "select": {
-              "command": "soksak-plugin-agents-clubhouse.question.answer",
-              "params": {
-                "member": "item:/member"
-              }
-            }
+            ]
           }
         },
         {
-          "kind": "roomPill",
+          "kind": "Button",
           "expose": "soksak-plugin-agents-clubhouse.unseen",
           "props": {
-            "label": "/follow/label"
+            "label": "/follow/label",
+            "tone": "accent"
           },
           "press": {
             "command": "soksak-plugin-agents-clubhouse.view.follow",
@@ -204,9 +452,9 @@
           "suggest": {
             "list": "mentions",
             "item": {
-              "kind": "menuItem",
+              "kind": "Text",
               "props": {
-                "label": "item:/name"
+                "text": "item:/name"
               }
             },
             "command": "soksak-plugin-agents-clubhouse.mention.insert"
@@ -223,7 +471,7 @@
           }
         },
         {
-          "kind": "controlsSelect",
+          "kind": "Select",
           "expose": "soksak-plugin-agents-clubhouse.mood",
           "props": {
             "options": "/composer/moods",
@@ -236,7 +484,7 @@
           }
         },
         {
-          "kind": "statusButton",
+          "kind": "Button",
           "expose": "soksak-plugin-agents-clubhouse.stop",
           "props": {
             "label": "/composer/stopLabel"
@@ -253,10 +501,11 @@
           }
         },
         {
-          "kind": "statusButton",
+          "kind": "Button",
           "expose": "soksak-plugin-agents-clubhouse.send",
           "props": {
-            "label": "/composer/sendLabel"
+            "label": "/composer/sendLabel",
+            "tone": "accent"
           },
           "press": {
             "command": "soksak-plugin-agents-clubhouse.message.send",

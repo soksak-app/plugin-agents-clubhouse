@@ -58,12 +58,16 @@ export interface NoteRow {
 export type ConversationRow =
   | { kind: "divider"; key: string; index: null; text: string }
   | { kind: "system"; key: string; index: number; text: string; at: string | null; received: string | null }
-  | { kind: "notes"; key: string; index: number; color: number | null; who: string; notes: NoteRow[] }
+  | { kind: "notes"; key: string; index: number; side: "start"; color: number | null; who: string; notes: NoteRow[] }
   | {
       kind: "bubble";
       key: string;
       index: number;
       owner: boolean;
+      // The side of the bubble: end for the owner, start for a member.
+      side: "start" | "end";
+      // Whether the bubble shows its sections instead of its text.
+      sectioned: boolean;
       color: number | null;
       who: string;
       at: string | null;
@@ -98,7 +102,7 @@ export function conversationRows(
     if (item.kind === "divider") return { kind: "divider", key: `round-${item.round}`, index: null, text: tp("round", lang, { round: String(item.round) }) };
     if (item.kind === "system") return { kind: "system", key: `entry-${item.index}`, index: item.index, text: item.text, at: at(item.index), received: received(item.index) };
     if (item.kind === "notes") {
-      return { kind: "notes", key: `notes-${item.index}`, index: item.index, color: color(item.color), who: memberName(item.speaker), notes: notes(item.notes) };
+      return { kind: "notes", key: `notes-${item.index}`, index: item.index, side: "start", color: color(item.color), who: memberName(item.speaker), notes: notes(item.notes) };
     }
     const owner = item.side === "right";
     return {
@@ -106,6 +110,8 @@ export function conversationRows(
       key: `entry-${item.index}`,
       index: item.index,
       owner,
+      side: owner ? "end" : "start",
+      sectioned: item.sections.length > 0,
       color: color(item.color),
       who: owner ? (lang === "ko" ? "나" : "You") : memberName(item.speaker),
       at: at(item.index),
@@ -125,15 +131,18 @@ export function conversationRows(
 export interface WaitRow {
   key: string;
   text: string;
+  // The time when the room began to wait, from which the counter of the line counts; null while the drawer keeps it.
+  start: number | null;
 }
 
 /** The key of a wait: the member, its session and the step. */
 export const waitKey = (wait: WaitingMember): string => `${wait.member}/${wait.session}/${wait.step}`;
 
 /** The lines of the waiting members of `value`. */
-export function waitRows(value: ConversationValue, memberName: (id: string) => string, lang: Lang): WaitRow[] {
+export function waitRows(value: ConversationValue, memberName: (id: string) => string, lang: Lang, startOf: (key: string) => number | null = () => null): WaitRow[] {
   return value.waiting.map((wait) => ({
     key: waitKey(wait),
+    start: startOf(waitKey(wait)),
     text: tp("waitingFor", lang, { name: memberName(wait.member), step: waitLabel(wait), program: String(wait.program) }),
   }));
 }

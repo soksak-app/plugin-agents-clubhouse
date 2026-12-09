@@ -69,7 +69,8 @@ describe("conversationRows", () => {
 describe("waitRows and questionRows", () => {
   it("keys a wait by member, session and step and writes its label, and the counter after a middle dot", () => {
     const rows = waitRows(value({ waiting: [{ member: "a", session: "s1", step: "answer", program: "idle" }] }), memberName, "en");
-    expect(rows).toEqual([{ key: "a/s1/answer", text: "waiting for Alpha: idle without answer, program idle" }]);
+    expect(rows).toEqual([{ key: "a/s1/answer", start: null, text: "waiting for Alpha: idle without answer, program idle" }]);
+    expect(waitRows(value({ waiting: [{ member: "a", session: "s1", step: "turn", program: null }] }), memberName, "en", () => 5)[0].start).toBe(5);
     expect(waitText("waiting", 0, "en")).toMatch(/^waiting · /);
   });
 
