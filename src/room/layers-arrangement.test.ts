@@ -11,72 +11,88 @@ const members = (count: number): GroupMember[] =>
 
 function host(options: { refuse?: string[] } = {}) {
   const calls: { name: string; params: any }[] = [];
-  // The tabs of each content card and the layers with their home card, as core.grid of the one model of core F1980 holds them.
-  const cards = new Map<string, string[]>();
-  const layers: { tab: string; shown: boolean; home: string }[] = [];
+  // The tabs of each content card and the layers with their home card, or null for a layer without a home, as core.grid of the one model
+  // of core F1980 holds them (core F1980-10: a layer outlives the close of its home card and joins the layers without a home).
+  const cards = new Map<string, string[]>([["room-card", ["tab-room"]]]);
+  const layers: { tab: string; shown: boolean; home: string | null }[] = [];
   const holder = (tab: string) => [...cards.entries()].find(([, tabs]) => tabs.includes(tab))?.[0];
+  let opened = 0;
   const execute = async (name: string, params: any) => {
     calls.push({ name, params });
-    if (name === "core.layout.plan") return { feasible: true, reason: null, plane: { width: 1400, height: 640 }, minimum: { width: 127, height: 96 }, cards: [{ frame: { x: 0, y: 0, width: 694, height: 640 } }, { frame: { x: 706, y: 0, width: 694, height: 640 } }] };
-    if (name === "core.layout.apply") {
-      const tree = params.tree;
-      const work = tree.children[1].tabs.map((entry: any) => ({ tab: `tab-${entry.params.session}`, params: entry.params }));
-      cards.set("room-card", ["tab-room"]);
-      cards.set("work-card", work.map((entry: { tab: string }) => entry.tab));
-      return { tree, cards: [{ card: "room-card", tabs: [{ tab: "tab-room" }] }, { card: "work-card", tabs: work }], kept: [], closed: [], group: "group-1" };
-    }
-    if (name === "core.layout.move") {
-      // A move joins the target as its last tab, and a card that the move leaves without tabs closes (core docs/spec/cli.md).
-      if (!cards.has(params.card)) throw new Error(`card ${params.card} is not a card of the active space`);
-      const from = holder(params.tab)!;
-      cards.set(from, cards.get(from)!.filter((tab) => tab !== params.tab));
-      if (cards.get(from)!.length === 0) cards.delete(from);
-      cards.get(params.card)!.push(params.tab);
-      return { card: params.card, tab: params.tab };
+    if (name === "core.layout.open") {
+      if (params.presentation !== "layer" || "card" in params) throw new Error(`unexpected open ${JSON.stringify(params)}`);
+      if (options.refuse?.includes(params.params.session)) throw new Error("plugin terminal does not declare the presentation layer");
+      opened += 1;
+      const tab = `tab-${params.params.session}`;
+      layers.push({ tab, shown: params.shown !== false, home: null });
+      return { card: null, tab };
     }
     if (name === "core.layer.place") {
       if (options.refuse?.includes(params.tab)) throw new Error("plugin terminal does not declare the presentation layer");
       layers.push({ tab: params.tab, shown: params.shown !== false, home: holder(params.tab)! });
       return { tab: params.tab, frame: { x: 80, y: 80, width: 640, height: 420 } };
     }
+    if (name === "core.layout.apply") {
+      // The apply keeps the cards of the tree and closes the others; each layer of a closed card stays, without a home (F1980-10).
+      const tree = params.tree;
+      const work: { tab: string; params: unknown }[] = tree.children?.[1]?.tabs.map((entry: any) => ({ tab: `tab-${entry.params.session}`, params: entry.params })) ?? [];
+      for (const card of [...cards.keys()]) if (card !== "room-card") cards.delete(card);
+      for (const layer of layers) if (layer.home !== null && layer.home !== "room-card") layer.home = null;
+      if (work.length > 0) cards.set("work-card", work.map((entry) => entry.tab));
+      return { tree, cards: [{ card: "room-card", tabs: [{ tab: "tab-room" }] }, ...(work.length > 0 ? [{ card: "work-card", tabs: work }] : [])], kept: [], closed: [], group: "group-1" };
+    }
     throw new Error(`unknown command ${name}`);
   };
-  return { commands: { execute }, calls, layers, cards };
+  return { commands: { execute }, calls, layers, cards, opened: () => opened };
 }
 
-// The decision of the coordinator (2026-12-09): 레이어로 moves each member tab into the room card and makes it a layer there, so its home is
-// the room card, the work card closes with its last tab, and the group shows the room card alone (note 1); the layers belong to the room.
+const emptyGrid = { cards: [{ id: "room-card", tabs: [{ tab: "tab-room" }] }], groups: [], layers: [] };
+
+// Core F1980-10 (feat/layers-F1979, plugins.md#layers): core.layout.open {plugin, params, presentation: "layer", shown: false} opens a
+// member directly as a closed layer without a home, so no member tab passes through the room card and the room view is never covered;
+// the group then holds the room card alone (note 1), an owned group of one card.
 describe("arrangeLayers (C211)", () => {
-  it("moves each member tab into the room card and places it there as a closed layer in the order of the group, so the work card closes", async () => {
+  it("opens each member as a closed layer without a home in the order of the group, then applies the room card alone", async () => {
     const h = host();
-    const result = await arrangeLayers(h, { roomTab: "tab-room", roomCard: "card-1", group: "group-1", members: members(3) });
+    const result = await arrangeLayers(h, { roomTab: "tab-room", roomCard: "room-card", group: "group-1", members: members(3), grid: emptyGrid });
     expect(result).toEqual({ state: "layers", group: "group-1", layers: ["tab-s1", "tab-s2", "tab-s3"], kept: [] });
-    expect(h.calls.filter((call) => call.name !== "core.layout.plan").map((call) => `${call.name} ${JSON.stringify(call.params.tab ?? call.params.group)}`)).toEqual([
-      'core.layout.apply "group-1"',
-      'core.layout.move "tab-s1"', 'core.layer.place "tab-s1"',
-      'core.layout.move "tab-s2"', 'core.layer.place "tab-s2"',
-      'core.layout.move "tab-s3"', 'core.layer.place "tab-s3"',
-    ]);
-    expect(h.calls.filter((call) => call.name === "core.layout.move").every((call) => call.params.card === "room-card")).toBe(true);
-    expect(h.layers).toEqual(["tab-s1", "tab-s2", "tab-s3"].map((tab) => ({ tab, shown: false, home: "room-card" })));
+    expect(h.calls.map((call) => call.name)).toEqual(["core.layout.open", "core.layout.open", "core.layout.open", "core.layout.apply"]);
+    expect(h.calls[0]!.params).toEqual({ plugin: "terminal", params: { session: "s1", title: "m1" }, presentation: "layer", shown: false });
+    expect(h.calls[3]!.params).toEqual({ group: "group-1", tree: { tabs: [{ tab: "tab-room" }] }, owner: true });
+    expect(h.layers).toEqual(["tab-s1", "tab-s2", "tab-s3"].map((tab) => ({ tab, shown: false, home: null })));
+    expect(h.calls.some((call) => call.name === "core.layout.move")).toBe(false);
     expect([...h.cards.keys()]).toEqual(["room-card"]);
   });
 
-  it("moves a member whose plugin declares no layer back to the work card, reports it, and keeps the work card", async () => {
-    const h = host({ refuse: ["tab-s2"] });
-    const reports: string[] = [];
-    const result = await arrangeLayers(h, { roomTab: "tab-room", roomCard: "card-1", group: "group-1", members: members(3), report: (text) => reports.push(text) });
-    expect(result).toEqual({ state: "layers", group: "group-1", layers: ["tab-s1", "tab-s3"], kept: ["tab-s2"] });
-    expect(reports).toEqual(["member m2: plugin terminal does not declare the presentation layer"]);
-    expect(h.cards.get("work-card")).toEqual(["tab-s2"]);
-    expect(h.calls.filter((call) => call.name === "core.layout.apply")).toHaveLength(1);
+  it("turns a member tab that a card already shows into a closed layer in place, keeps a layer, and the apply leaves both layers", async () => {
+    const h = host();
+    h.cards.set("work-card", ["tab-s1"]);
+    const grid = {
+      cards: [{ id: "room-card", tabs: [{ tab: "tab-room" }] }, { id: "work-card", tabs: [{ tab: "tab-s1", params: { session: "s1", title: "m1" } }] }],
+      groups: [],
+      layers: [{ tab: "tab-s2", layer: true, params: { session: "s2", title: "m2" } }],
+    };
+    const result = await arrangeLayers(h, { roomTab: "tab-room", roomCard: "room-card", group: "group-1", members: members(3), grid });
+    expect(result).toEqual({ state: "layers", group: "group-1", layers: ["tab-s1", "tab-s2", "tab-s3"], kept: [] });
+    expect(h.calls.map((call) => `${call.name} ${call.params.tab ?? call.params.params?.session ?? ""}`)).toEqual([
+      "core.layer.place tab-s1", "core.layout.open s3", "core.layout.apply ",
+    ]);
+    expect(h.calls[0]!.params).toEqual({ tab: "tab-s1", shown: false });
+    expect(h.layers.find((layer) => layer.tab === "tab-s1")).toEqual({ tab: "tab-s1", shown: false, home: null });
   });
 
-  it("moves a refused last member beside the room card, because the work card closed with its last tab", async () => {
-    const h = host({ refuse: ["tab-s2"] });
-    await arrangeLayers(h, { roomTab: "tab-room", roomCard: "card-1", group: "group-1", members: members(2), report: () => {} });
-    const moves = h.calls.filter((call) => call.name === "core.layout.move").map((call) => call.params);
-    expect(moves.slice(-2)).toEqual([{ tab: "tab-s2", card: "work-card" }, { tab: "tab-s2", card: "room-card", side: "right" }]);
+  it("keeps a member whose plugin declares no layer as a tab of the work card beside the room card, and reports it", async () => {
+    const h = host({ refuse: ["s2"] });
+    const reports: string[] = [];
+    const result = await arrangeLayers(h, { roomTab: "tab-room", roomCard: "room-card", group: null, name: "moai", members: members(3), grid: emptyGrid, report: (text) => reports.push(text) });
+    expect(result).toEqual({ state: "layers", group: "group-1", layers: ["tab-s1", "tab-s3"], kept: ["tab-s2"] });
+    expect(reports).toEqual(["member m2: plugin terminal does not declare the presentation layer"]);
+    expect(h.calls.at(-1)!.params).toEqual({
+      group: { name: "moai", card: "room-card" },
+      tree: { direction: "row", children: [{ tabs: [{ tab: "tab-room" }], weight: 1 }, { tabs: [{ plugin: "terminal", params: { session: "s2", title: "m2" } }] }] },
+      owner: true,
+    });
+    expect(h.cards.get("work-card")).toEqual(["tab-s2"]);
   });
 });
 
@@ -89,10 +105,13 @@ describe("showMemberTab (C211)", () => {
     await showMemberTab(port, grid, "tab-s1");
     await showMemberTab(port, grid, "tab-s2");
     await showMemberTab(port, grid, "tab-s3");
+    // A layer without a home stands in the member `layers` of core.grid (F1980-10).
+    await showMemberTab(port, { ...grid, layers: [{ tab: "tab-s4", active: false, layer: true }] }, "tab-s4");
     expect(calls).toEqual([
       { name: "core.layer.show", params: { tab: "tab-s1" } },
       { name: "core.layout.select", params: { tab: "tab-s2" } },
       { name: "core.layout.select", params: { tab: "tab-s3" } },
+      { name: "core.layer.show", params: { tab: "tab-s4" } },
     ]);
   });
 });

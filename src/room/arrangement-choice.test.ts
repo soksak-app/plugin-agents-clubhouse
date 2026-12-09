@@ -57,14 +57,20 @@ describe("the arrangement in the chosen mode", () => {
     expect(h.calls.at(-1)).toEqual(["core.card.sidebar.show", { card: "room-card", side: "right", shown: true }]);
   });
 
-  it("arranges 레이어로 as closed layers of the room card in the group that the room owns", async () => {
+  it("arranges 레이어로 as closed layers without a home and the room card alone in the group that the room owns", async () => {
     const h = host(roomGrid);
+    h.answers["core.layout.open"] = (params) => ({ card: null, tab: `tab-${(params.params as { session: string }).session}` });
     expect(await arrange(h.port, "layers")).toEqual({ state: "group" });
-    expect(h.calls.find(([name]) => name === "core.layout.apply")?.[1]).toMatchObject({ owner: true });
-    expect(h.calls.filter(([name]) => name === "core.layout.move" || name === "core.layer.place")).toEqual([
-      ["core.layout.move", { tab: "tab-a", card: "room-card" }],
-      ["core.layer.place", { tab: "tab-a", shown: false }],
+    expect(h.calls).toEqual([
+      ["core.layout.open", { plugin: "terminal", params: { session: "s-a", title: "Alpha" }, presentation: "layer", shown: false }],
+      ["core.layout.apply", { group: { name: "moai", card: "room-card" }, tree: { tabs: [{ tab: "tab-room" }] }, owner: true }],
     ]);
+  });
+
+  it("moves a layer without a home of a member into the room card before the apply when it leaves 레이어로", async () => {
+    const h = host({ ...roomGrid, layers: [{ tab: "tab-a", layer: true, params: { session: "s-a" } }] });
+    await arrange(h.port, "tabs");
+    expect(h.calls[0]).toEqual(["core.layout.move", { tab: "tab-a", card: "room-card" }]);
   });
 
   it("moves the layers of the members into the room card before the apply when it leaves 레이어로, in the group of the room", async () => {
