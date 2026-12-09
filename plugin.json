@@ -6,10 +6,17 @@
   "requires": ["terminal"],
   "mark": "방",
   "icon": "<path d=\"M2 3h12v8H7l-3 2v-2H2z\"/>",
+  "ui": {
+    "vocabulary": "1.0",
+    "surfaces": {
+      "room": { "spec": "ui/room.json", "state": { "maxBytes": 1048576 } }
+    }
+  },
+  "service": { "page": "ui/service.html" },
   "surface": {
     "composition": {
-      "kind": "view",
-      "page": "ui/clubhouse.html"
+      "kind": "spec",
+      "ui": "room"
     },
     "unload": { "format": 4, "maxBytes": 1048576 }
   },

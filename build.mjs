@@ -13,9 +13,15 @@ const tool = {
   outfile: "bin/first-start.mjs", banner: { js: "#!/usr/bin/env node\nimport { createRequire } from \"node:module\"; const require = createRequire(import.meta.url);" },
   legalComments: "none", logLevel: "info",
 };
+// The service of the room spec surfaces (ui/service.html), whose tree is ui/room.json (src/room/room-spec.ts).
+const service = { ...opts, entryPoints: ["src/service.ts"], outfile: "ui/service.js" };
 if (process.argv.includes("--watch")) { const c = await context(opts); await c.watch(); console.log("[agents-clubhouse] watching …"); }
 else {
   await build(opts);
+  await build(service);
+  const { writeFileSync } = await import("node:fs");
+  const { ROOM_SPEC } = await import("./src/room/room-spec.ts");
+  writeFileSync("ui/room.json", `${JSON.stringify(ROOM_SPEC, null, 2)}\n`);
   await build(tool);
   const { chmodSync } = await import("node:fs");
   chmodSync("bin/first-start.mjs", 0o755);
