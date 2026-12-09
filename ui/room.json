@@ -125,7 +125,6 @@
         {
           "kind": "List",
           "id": "conversation",
-          "virtual": {},
           "stick": "end",
           "item": {
             "kind": "Switch",
@@ -155,6 +154,8 @@
                     "kind": "ElapsedText",
                     "props": {
                       "start": "item:/at",
+                      "form": "time",
+                      "lang": "/lang",
                       "tone": "muted"
                     },
                     "when": {
@@ -235,6 +236,8 @@
                         "kind": "ElapsedText",
                         "props": {
                           "start": "item:/at",
+                          "form": "time",
+                          "lang": "/lang",
                           "tone": "muted"
                         },
                         "when": {

@@ -10,6 +10,8 @@ export interface RoomUiState {
   composer: { hint: string; disabled: boolean; busy: boolean; stopEnabled: boolean; mood: string; moods: { value: string; label: string }[]; sendLabel: string; stopLabel: string };
   follow: { unseen: number; label: string };
   mention: { open: boolean };
+  // The language of the room, in which the line times draw their clock time and date (C199).
+  lang: string;
 }
 
 /** A row of a list window: its key and its value. */

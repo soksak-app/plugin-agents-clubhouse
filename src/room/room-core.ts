@@ -796,6 +796,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
         },
         follow: { unseen: follow_.unseen, label: tp("unseen", lang, { count: String(follow_.unseen) }) },
         mention: { open: false },
+        lang,
       },
       lists: roomUiLists({
         members: memberCards(members, (id) => memberSessions.has(id), waitedMembers(), (id) => roomCheck.problemOf(id), lang),
