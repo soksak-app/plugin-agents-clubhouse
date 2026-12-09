@@ -6,14 +6,14 @@ import { LIST_NAMES, roomUiLists, uiOps, uiPatch, uiState, type RoomUiView } fro
 import { conversationRows, memberCards, questionRows, waitRows } from "./room-view";
 import type { StatusEntry } from "./conversation-status";
 
-const entry = (speaker: string, text: string): StatusEntry => ({ speaker, text, at: null, elapsedMs: null, index: null, sections: [], receivedBy: [] });
+const entry = (speaker: string, text: string, sections: StatusEntry["sections"] = []): StatusEntry => ({ speaker, text, at: null, elapsedMs: null, index: null, sections, receivedBy: [] });
 const names = (id: string): string => ({ a: "Alpha" })[id] ?? id;
 
 function view(entries: StatusEntry[], unseen = 0): RoomUiView {
   const value = { entries, waiting: [{ member: "a", session: "s", step: "turn" as const, program: "working" as const }], delivery: [], questions: [{ member: "a", session: "s", rows: ["?"], choices: ["yes"] }] };
   return {
     state: {
-      header: { title: "room", transport: "ready", folded: false, foldLabel: "fold", group: "g", groups: [{ value: "g", label: "G" }] },
+      header: { title: "room", transport: "ready", folded: false, unfolded: true, foldLabel: "fold", group: "g", groups: [{ value: "g", label: "G" }] },
       composer: { hint: "say", disabled: false, busy: false, stopEnabled: false, mood: "", moods: [{ value: "", label: "-" }], sendLabel: "send", stopLabel: "stop" },
       follow: { unseen, label: `${unseen} new` },
       mention: { open: false },
@@ -40,7 +40,10 @@ function slots(node: unknown, list: string | null, found: { list: string | null;
   else if (node !== null && typeof node === "object") {
     const record = node as Record<string, unknown>;
     for (const [name, member] of Object.entries(record)) {
-      const inner = name === "item" && record.kind === "List" ? (record.id as string) : name === "item" && record.list !== undefined ? (record.list as string) : list;
+      const each = record.kind === "Each" ? ((record.props as Record<string, string>).items.slice(5)) : null;
+      const inner = name === "item" && record.kind === "List" ? (record.id as string)
+        : name === "item" && each !== null ? `${list}:${each}`
+        : name === "item" && record.list !== undefined ? (record.list as string) : list;
       slots(member, inner, found);
     }
   }
@@ -49,7 +52,7 @@ function slots(node: unknown, list: string | null, found: { list: string | null;
 
 describe("the room tree", () => {
   it("reads only members that the state or the rows of its list hold", () => {
-    const shown = view([entry("owner", "go"), entry("a", "done"), entry("clubhouse", "settled")]);
+    const shown = view([entry("owner", "go"), entry("a", "(claim) src/x.ts"), entry("a", "done", [{ to: "owner", text: "yes" }]), entry("clubhouse", "settled")]);
     const found = slots(ROOM_SPEC, null);
     expect(found.length).toBeGreaterThan(20);
     for (const { list, pointer } of found) {
@@ -57,8 +60,11 @@ describe("the room tree", () => {
         expect(read(shown.state, pointer), pointer).not.toBeUndefined();
         continue;
       }
-      expect(LIST_NAMES as readonly string[], list).toContain(list);
-      const rows = shown.lists[list as (typeof LIST_NAMES)[number]];
+      const [name, array] = list.split(":");
+      expect(LIST_NAMES as readonly string[], list).toContain(name);
+      const listed = shown.lists[name as (typeof LIST_NAMES)[number]];
+      // An Each reads the elements of an array of a row.
+      const rows = array === undefined ? listed : listed.flatMap((row) => ((read(row.value, array) as unknown[] | undefined) ?? []).map((value) => ({ value })));
       // A slot of a case of a Switch reads only the rows of that case, so one row of the list that holds the member is enough.
       expect(rows.some((row) => read(row.value, pointer) !== undefined), `${list} ${pointer}`).toBe(true);
     }
@@ -94,5 +100,23 @@ describe("ui/room.json", () => {
   it("is the tree of src/room/room-spec.ts", async () => {
     const { readFileSync } = await import("node:fs");
     expect(JSON.parse(readFileSync(new URL("../../ui/room.json", import.meta.url), "utf8"))).toEqual(ROOM_SPEC);
+  });
+});
+
+describe("the kinds of the room tree", () => {
+  it("are generic kinds of core only, which the room composes (C262)", () => {
+    const kinds = new Set<string>();
+    const walk = (value: unknown): void => {
+      if (Array.isArray(value)) value.forEach(walk);
+      else if (value !== null && typeof value === "object") {
+        const record = value as Record<string, unknown>;
+        if (typeof record.kind === "string" && record.kind.length > 0 && /^[A-Z]/.test(record.kind)) kinds.add(record.kind);
+        else if (typeof record.kind === "string" && !["divider", "system", "notes", "bubble"].includes(record.kind)) kinds.add(record.kind);
+        Object.values(record).forEach(walk);
+      }
+    };
+    walk(ROOM_SPEC);
+    const generic = ["Avatar", "Button", "Card", "ChoiceGroup", "Column", "Divider", "Each", "ElapsedText", "List", "Row", "Select", "Switch", "Text", "TextArea"];
+    expect([...kinds].sort().filter((kind) => !generic.includes(kind))).toEqual([]);
   });
 });
