@@ -3,7 +3,7 @@
 // of its caller, sends a change as ui.patch, or as ui.state when core does not take the patch, and serves a watch of a surface status.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { Room } from "./room-core";
+import type { Room, StatusSource } from "./room-core";
 import { createRoom } from "./room-core";
 import { createRoomService, type CommandContext, type ServicePorts } from "./room-service";
 import { ROOM_SPEC } from "./room-spec";
@@ -68,6 +68,7 @@ function ports(patchOutcome = "applied") {
   const commands = new Map<string, (params: unknown, context: CommandContext) => Promise<unknown>>();
   const listeners = new Map<string, (data: Record<string, unknown>) => void>();
   const statuses: [string, string, unknown][] = [];
+  const sources = new Map<string, StatusSource>();
   const port: ServicePorts = {
     request: async (name, params) => {
       calls.push([name, params]);
@@ -79,14 +80,17 @@ function ports(patchOutcome = "applied") {
       throw new Error(`${where}: ${text}`);
     },
     command: async (name, run) => void commands.set(name, run),
-    status: async (name, surface, source) => void statuses.push([name, surface, source.read()]),
+    status: async (name, surface, source) => {
+      statuses.push([name, surface, source.read()]);
+      sources.set(`${surface} ${name}`, source);
+    },
     room: async (surface, _start, changed) => {
       const made = fakeRoom(surface, ran);
       made.setChanged(changed);
       return made.room;
     },
   };
-  return { port, calls, ran, commands, listeners, statuses };
+  return { port, calls, ran, commands, listeners, statuses, sources };
 }
 
 async function started(patchOutcome?: string) {
@@ -149,6 +153,30 @@ describe("the room service", () => {
     listeners.get("ui.scrolled")!(view);
     listeners.get("ui.scrolled")!({ ...view, surface: "tab-9" });
     expect(ran).toEqual([["tab-2", "scrolled", { list: "conversation", first: 2, visible: 10, length: 15, atEnd: false }]]);
+  });
+});
+
+describe("the status watches of a surface (C265)", () => {
+  // A room built again for a mounted surface takes over the watches of the room it replaces: each watch follows the new room and
+  // gets its value at once; an unmount ends them, so no watch stays on a disposed room.
+  it("moves the watches of a surface to the room built again for it, and ends them at the unmount", async () => {
+    const { commands, listeners, sources, service, mount } = await started();
+    await mount("tab-1");
+    const name = declared.statuses[0];
+    const seen: unknown[] = [];
+    sources.get(`tab-1 ${name}`)!.subscribe((value) => seen.push(value));
+    const send = (text: string) => commands.get(`${P}.message.send`)!({ text }, { caller: { kind: "surface", surface: "tab-1" } });
+    await send("one");
+    expect(seen).toEqual([{ entries: 1 }]);
+    await mount("tab-1");
+    expect(seen).toEqual([{ entries: 1 }, { entries: 0 }]);
+    await send("two");
+    expect(seen).toEqual([{ entries: 1 }, { entries: 0 }, { entries: 1 }]);
+    listeners.get("ui.unmounted")!({ surface: "tab-1" });
+    await service.settled();
+    await mount("tab-1");
+    await send("three");
+    expect(seen).toEqual([{ entries: 1 }, { entries: 0 }, { entries: 1 }]);
   });
 });
 
