@@ -27,10 +27,12 @@ const memberSection = when({ eq: ["/header/folded", false] }, node("List", { id:
 
 // name: the name of the assigned group, which is also the group select.
 const name = node("Select", { expose: `${EXPOSE}.group`, props: { options: "/header/groups", now: "/header/group" }, select: { command: `${EXPOSE}.group.set`, params: {}, valueName: "group" } });
-// head: the group name, the summary Badges and the fold button.
+// head: the group name, the summary Badges, 다시 시작 while the last conversation ended with the stop of the owner (C235) and the fold
+// button.
 const head = node("Row", {}, [
   name,
   node("Each", { props: { items: "/header/summary" }, item: node("Badge", { props: { text: "item:/text", tone: "item:/tone" } }) }),
+  when({ eq: ["/header/resumable", true] }, node("Button", { expose: `${EXPOSE}.resume`, props: { label: "/header/resumeLabel" }, press: { command: `${EXPOSE}.conversation.resume`, params: {} } })),
   node("Button", { expose: `${EXPOSE}.fold`, props: { label: "/header/foldLabel" }, press: { command: `${EXPOSE}.members.fold`, params: { folded: "/header/unfolded" } } }),
 ]);
 

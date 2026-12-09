@@ -38,6 +38,23 @@
             },
             {
               "kind": "Button",
+              "expose": "soksak-plugin-agents-clubhouse.resume",
+              "props": {
+                "label": "/header/resumeLabel"
+              },
+              "press": {
+                "command": "soksak-plugin-agents-clubhouse.conversation.resume",
+                "params": {}
+              },
+              "when": {
+                "eq": [
+                  "/header/resumable",
+                  true
+                ]
+              }
+            },
+            {
+              "kind": "Button",
               "expose": "soksak-plugin-agents-clubhouse.fold",
               "props": {
                 "label": "/header/foldLabel"
