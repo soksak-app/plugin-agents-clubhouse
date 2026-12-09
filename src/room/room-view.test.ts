@@ -2,7 +2,7 @@
 // boxes that the room shows, computed without the DOM, so the page and the service of a spec surface draw the same rows.
 import { describe, expect, it } from "vitest";
 import type { ConversationValue, StatusEntry } from "./conversation-status";
-import { conversationRows, memberCards, questionRows, waitRows, waitText } from "./room-view";
+import { conversationRows, memberCards, questionRows, waitRows } from "./room-view";
 
 const entry = (speaker: string, text: string, more: Partial<StatusEntry> = {}): StatusEntry => ({
   speaker,
@@ -52,6 +52,18 @@ describe("conversationRows", () => {
     expect(conversationRows(value({ entries: [entry("owner", "go")] }), [], memberName, 0, "ko")[0]).toMatchObject({ who: "나" });
   });
 
+  it("gives each line its start time for the host clock, and a bubble the finished time of its turn as text (C267)", () => {
+    const rows = conversationRows(
+      value({ entries: [entry("b", "plan", { at: 1000, elapsedMs: 12400 }), entry("clubhouse", "settled", { at: 2000 }), entry("owner", "go")] }),
+      ["b"],
+      memberName,
+      5000,
+      "en",
+    );
+    expect(rows.filter((row) => row.kind !== "divider").map((row) => ("at" in row ? row.at : undefined))).toEqual([1000, 2000, null]);
+    expect(rows.find((row) => row.kind === "bubble")).toMatchObject({ at: 1000, elapsed: "12.4 s" });
+  });
+
   it("names the addressee of each section of an answer, and wraps the color of a member at six", () => {
     const order = ["m0", "m1", "m2", "m3", "m4", "m5", "a"];
     const rows = conversationRows(
@@ -79,7 +91,6 @@ describe("waitRows and questionRows", () => {
     const rows = waitRows(value({ waiting: [{ member: "a", session: "s1", step: "answer", program: "idle" }] }), memberName, "en");
     expect(rows).toEqual([{ key: "a/s1/answer", start: null, text: "waiting for Alpha: idle without answer, program idle" }]);
     expect(waitRows(value({ waiting: [{ member: "a", session: "s1", step: "turn", program: null }] }), memberName, "en", () => 5)[0].start).toBe(5);
-    expect(waitText("waiting", 0, "en")).toMatch(/^waiting · /);
   });
 
   it("gives a blocked member its question, its screen, its choices and the answer button", () => {

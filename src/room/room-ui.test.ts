@@ -103,6 +103,13 @@ describe("ui/room.json", () => {
     expect(json).not.toContain('{"text":"item:/text","wrap":"pre"}');
   });
 
+  it("draws the time of a line as an ElapsedText from its start, and the waiting counter from the start of the wait (C267)", () => {
+    const json = JSON.stringify(ROOM_SPEC);
+    expect(json).toContain('{"kind":"ElapsedText","props":{"start":"item:/at","tone":"muted"},"when":{"not":{"empty":"item:/at"}}}');
+    expect(json).not.toContain('{"text":"item:/at"');
+    expect(json).toContain('{"kind":"ElapsedText","props":{"start":"item:/start","prefix":{"format":"{text} · ","values":{"text":"item:/text"}},"tone":"muted"}}');
+  });
+
   it("is the tree of src/room/room-spec.ts", async () => {
     const { readFileSync } = await import("node:fs");
     expect(JSON.parse(readFileSync(new URL("../../ui/room.json", import.meta.url), "utf8"))).toEqual(ROOM_SPEC);
