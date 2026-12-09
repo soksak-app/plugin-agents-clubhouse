@@ -27,6 +27,13 @@ export interface ServicePorts {
   room(surface: string, start: Record<string, unknown>, changed: () => void): Promise<Room>;
 }
 
+// A watch of a status of a surface: its listener and the end of its subscription to the room that serves the surface now.
+interface Watch {
+  name: string;
+  listener: (value: unknown) => void;
+  off: () => void;
+}
+
 /** The names that plugin.json declares. */
 export interface ServiceDeclarations {
   commands: string[];
@@ -53,6 +60,9 @@ export function createRoomService(ports: ServicePorts, declared: ServiceDeclarat
   // The mounts whose room is being built, so a second mount of the same surface waits for none.
   const building = new Map<string, Promise<void>>();
   const failed = (where: string) => (error: unknown) => ports.report(where, text(error));
+  // The watches of the statuses of each surface: each follows the room that serves the surface now and holds the end of its
+  // subscription to that room.
+  const watches = new Map<string, Set<Watch>>();
 
   /** Sends the change of `served` as ui.patch; a patch that core does not take is answered with the whole ui.state. */
   async function publish(served: Served): Promise<void> {
@@ -88,15 +98,32 @@ export function createRoomService(ports: ServicePorts, declared: ServiceDeclarat
     });
     const view = room.view();
     const served: Served = { surface, room, view, revision: Number(data.revision ?? 0) + 1, running: Promise.resolve(), dirty: false };
-    rooms.get(surface)?.room.dispose();
+    const replaced = rooms.get(surface);
     rooms.set(surface, served);
+    // The watches of the replaced room follow the new one and get its value; then the replaced room is disposed.
+    for (const watch of watches.get(surface) ?? []) {
+      watch.off();
+      bind(surface, watch);
+      watch.listener(room.statuses[watch.name].read());
+    }
+    replaced?.room.dispose();
     ready = true;
     await ports.request("ui.state", uiState(surface, served.revision, view));
     for (const name of declared.statuses) {
       // A status of a surface is read from the room that serves it now, so a room built again for the surface keeps its registration.
       const source: StatusSource = {
         read: () => statusOf(surface, name).read(),
-        subscribe: (listener) => statusOf(surface, name).subscribe(listener),
+        subscribe: (listener) => {
+          const watch: Watch = { name, listener, off: () => {} };
+          bind(surface, watch);
+          const held = watches.get(surface) ?? new Set<Watch>();
+          held.add(watch);
+          watches.set(surface, held);
+          return () => {
+            watch.off();
+            held.delete(watch);
+          };
+        },
       };
       await ports.status(name, surface, source);
     }
@@ -106,7 +133,15 @@ export function createRoomService(ports: ServicePorts, declared: ServiceDeclarat
     const served = rooms.get(surface);
     if (served === undefined) return;
     rooms.delete(surface);
+    // The watches of the surface end with its room.
+    for (const watch of watches.get(surface) ?? []) watch.off();
+    watches.delete(surface);
     served.room.dispose();
+  }
+
+  // Subscribes watch to its status in the room that serves surface now.
+  function bind(surface: string, watch: Watch): void {
+    watch.off = statusOf(surface, watch.name).subscribe(watch.listener);
   }
 
   // ui.rows asks for a range of a list at the current revision; the service holds every row, so it answers from its view.
