@@ -78,11 +78,11 @@ export function openedMembers(
   definitions: readonly { id: string; plugin: string; name: string }[],
   open: ReadonlySet<string>,
 ): GroupMember[] {
-  void members;
-  void sessions;
-  void definitions;
-  void open;
-  return [];
+  return members.flatMap((member) => {
+    const session = sessions.get(member.id);
+    const definition = definitions.find((entry) => entry.id === member.id);
+    return session !== undefined && open.has(session) && definition !== undefined ? [{ plugin: definition.plugin, session, title: definition.name }] : [];
+  });
 }
 
 export interface ArrangementCommandDeps {
@@ -99,6 +99,16 @@ export interface ArrangementCommandDeps {
 
 // The handler of arrangement.set (docs/spec/room.md#arrangement-choice).
 export function arrangementCommand(deps: ArrangementCommandDeps): (params: unknown) => Promise<{ mode: ArrangementMode; state: ArrangementState["state"] }> {
-  void deps;
-  return async () => ({ mode: "tabs", state: "idle" });
+  return async (params) => {
+    const mode = arrangementModeOf(params);
+    deps.setMode(mode);
+    const value = await deps.run(async () => {
+      const members = deps.opened();
+      if (members.length === 0) return deps.status.read();
+      const next = await deps.arrange(mode, members);
+      deps.status.set(next);
+      return next;
+    });
+    return { mode, state: value.state };
+  };
 }

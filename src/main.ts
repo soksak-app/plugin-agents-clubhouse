@@ -15,7 +15,7 @@ import { startRoomPage, type RoomContext } from "./room/page";
 import type { RoomPort } from "./room/port";
 import { createRoomReport } from "./room/report";
 import { closeEndedTabs, createArrangementStatus, endedRoomSession, roomGroupOf } from "./room/arrangement";
-import { arrangeRoom, arrangementModeOf, type ArrangementMode } from "./room/arrangement-choice";
+import { arrangeRoom, arrangementCommand, openedMembers, type ArrangementMode } from "./room/arrangement-choice";
 import { createGroupSelect, fillGroupSelect } from "./room/group-select";
 import { ROOM_CSS, createRoomComponents, type MemberRowProps } from "./room/components";
 import { isolatedProgram } from "./room/isolation";
@@ -611,11 +611,11 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       }),
   };
   // The arrangement of the members in the chosen mode (C202, C211, C244, docs/spec/room.md#arrangement-choice).
-  const arrangeInMode = (opened: { plugin: string; session: string; title: string }[]) =>
+  const arrangeInMode = (opened: { plugin: string; session: string; title: string }[], mode: ArrangementMode = arrangementMode) =>
     typeof surface === "string"
       ? arrangeRoom(
           { commands: room.commands, grid: readGrid, report },
-          { mode: arrangementMode, roomTab: surface, members: opened, name: groupCardName(group === null ? null : (groups[group]?.name ?? null)) },
+          { mode, roomTab: surface, members: opened, name: groupCardName(group === null ? null : (groups[group]?.name ?? null)) },
         )
       : Promise.resolve({ state: "error" as const, reason: "the start values of the room name no surface" });
   // Whether a session is a member session of this room that core.sessions no longer lists (docs/spec/room.md#restart, C146).
@@ -1515,23 +1515,17 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       ...operations,
       // arrangement.set keeps the chosen arrangement and arranges the members with an open session in it, after the summon that runs
       // (C211, docs/spec/room.md#arrangement-choice).
-      [`${EXPOSE}.arrangement.set`]: async (params: unknown) => {
-        const mode = arrangementModeOf(params);
-        arrangementMode = mode;
-        persist();
-        const value = await runTrigger(async () => {
-          const opened = members.flatMap((member) => {
-            const session = memberSessions.get(member.id);
-            const definition = definitions.find((entry) => entry.id === member.id);
-            return session !== undefined && openSessionIds.has(session) && definition !== undefined ? [{ plugin: definition.plugin, session, title: definition.name }] : [];
-          });
-          if (opened.length === 0) return arrangement.read();
-          const next = await arrangeInMode(opened);
-          arrangement.set(next);
-          return next;
-        });
-        return { mode, state: value.state };
-      },
+      [`${EXPOSE}.arrangement.set`]: arrangementCommand({
+        mode: () => arrangementMode,
+        setMode: (mode) => {
+          arrangementMode = mode;
+          persist();
+        },
+        opened: () => openedMembers(members, memberSessions, definitions, openSessionIds),
+        run: runTrigger,
+        arrange: (mode, opened) => arrangeInMode(opened, mode),
+        status: arrangement,
+      }),
       [`${EXPOSE}.login.check`]: async () => checkLogins(),
       [`${EXPOSE}.mention.insert`]: async (params: unknown) => insertMentionName(params),
       [`${EXPOSE}.question.answer`]: async (params: unknown) => {
