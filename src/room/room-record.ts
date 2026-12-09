@@ -7,7 +7,7 @@
 // that runs (C220, docs/spec/room.md#relay-rules). The page keeps the newest page of entries; the older entries are read from the file.
 
 import { mentionedMembers, mentionsAll } from "./mention";
-import { movedRecord, nextCheckpoints, PAGE_ENTRIES, recordLine, type FileEntry } from "./record-file";
+import { cutReply, ENTRY_SCALARS, movedRecord, nextCheckpoints, PAGE_ENTRIES, recordLine, scalarCount, type FileEntry } from "./record-file";
 import { memoryTabFile, readEntries, type FileState, type IndexedEntry, type OpenedRecord, type SpeakerCounts, type TabFile } from "./record-store";
 
 export interface RecordLine {
@@ -68,7 +68,8 @@ export interface RoomRecord {
   // Raises the sent index of the session to count after core accepted a submit of the entries below count.
   markSent(session: string, count: number): void;
   // Appends a line at the time of the clock of the record, as a line of the record file, and returns its record index; `answer` holds
-  // the time of the turn of an answer of a member.
+  // the time of the turn of an answer of a member. A reply over ENTRY_SCALARS keeps its first ones and is followed by the line of the room
+  // that says so, and a line of the room over it keeps its first ones (C252, docs/spec/room.md#record-file).
   append(speaker: string, text: string, answer?: AnswerLine): number;
   // Calls the listener after each appended line; the returned function ends the watch. The relay sends the lines that arrive during an
   // open turn into that turn (docs/spec/room.md#relay-rules).
@@ -293,7 +294,7 @@ export function recordOverFile(
   const unsentLines = async (session: string, self: string): Promise<KeptLine[]> =>
     (await entriesOf(sentCounts.get(session) ?? 0, total)).filter((line) => line.speaker !== self);
   const label = (line: KeptLine): string => `[@${nameOf(line.speaker)}] ${oneLine(line.text)}`;
-  return {
+  const room: RoomRecord = {
     lines: kept,
     delivered: () => Object.fromEntries(deliveredCounts),
     sent: () => Object.fromEntries(sentCounts),
@@ -305,7 +306,9 @@ export function recordOverFile(
       changed();
     },
     now,
-    append(speaker, text, answer) {
+    append(speaker, given, answer) {
+      const cut = answer === undefined ? null : cutReply(nameOf(speaker), given);
+      const text = cut?.text ?? (speaker === "clubhouse" && scalarCount(given) > ENTRY_SCALARS ? Array.from(given).slice(0, ENTRY_SCALARS).join("") : given);
       const record = total;
       const line: KeptLine = { speaker, text, at: now(), elapsedMs: answer?.elapsedMs ?? null, index: answer?.index ?? null, record };
       total += 1;
@@ -316,6 +319,7 @@ export function recordOverFile(
       write(recordLine({ speaker, text, at: line.at, elapsedMs: line.elapsedMs, index: line.index }), record);
       changed();
       for (const listener of [...appended]) listener();
+      if (cut !== null) room.append("clubhouse", cut.note);
       return record;
     },
     watch(listener) {
@@ -435,6 +439,7 @@ export function recordOverFile(
       return { total, from, next: to < total ? to : null, entries: (await entriesOf(from, to)).map((line) => ({ ...line })) };
     },
   };
+  return room;
 }
 
 // Runs the relay of the last line of the owner; the relay calls `accepted` after each submit that core accepted. A relay that fails before

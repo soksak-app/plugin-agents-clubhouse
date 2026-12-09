@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { conversationStart, minutesLabel, nextMinuteChange, stoppedLast } from "./summary";
 import type { StatusEntry } from "./conversation-status";
 
-const line = (speaker: string, text: string, at: number | null): StatusEntry => ({ speaker, text, at, elapsedMs: null, index: null, sections: [], receivedBy: [] });
+const line = (speaker: string, text: string, at: number | null): StatusEntry => ({ record: 0, speaker, text, at, elapsedMs: null, index: null, sections: [], receivedBy: [] });
 
 describe("conversationStart", () => {
   it("is the time of the first owner line after the end of the last conversation", () => {

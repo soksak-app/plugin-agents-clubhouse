@@ -7,6 +7,7 @@ import { drawsItem, type ViewItem } from "./bubbles";
 import type { StatusEntry } from "./conversation-status";
 
 const entry = (speaker: string, text: string, elapsedMs: number | null = null, sections: StatusEntry["sections"] = [], receivedBy: string[] = []): StatusEntry => ({
+  record: 0,
   speaker,
   text,
   at: 1000,

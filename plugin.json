@@ -125,7 +125,7 @@
       },
       {
         "name": "soksak-plugin-agents-clubhouse.conversation",
-        "description": "The conversation that the room shows: the entries of the room record in record order, speaker being owner, the identifier of a member, or clubhouse for a line of the room, and each member whose turn the room waits for, with its step (protocol until the protocol turn ends, turn while a line waits for a blocked session, answer from the first line of a turn until that turn ends) and the program state of its session in core.sessions (null while core reports none, ended when core.sessions no longer lists it), and the session of each member with its sent and delivered numbers, the record lines that it has not received and noReply, what ended its last turn without a reply, or null; each entry carries the sections of its answer, one per addressee, or [] without them, and receivedBy, the identifiers of the members that received it, in group order, the record length and the number of record lines that its next turn line carries. questions lists, for each waiting member whose program is blocked, the rows of the screen of its session that the room read when the program reported blocked, so the page shows the question and its answer button.",
+        "description": "The conversation that the room shows: the entries of the newest page of the room record file in record order without the withdrawn entries, each with record, its record index, and total, the number of record entries, speaker being owner, the identifier of a member, or clubhouse for a line of the room, and each member whose turn the room waits for, with its step (protocol until the protocol turn ends, turn while a line waits for a blocked session, answer from the first line of a turn until that turn ends) and the program state of its session in core.sessions (null while core reports none, ended when core.sessions no longer lists it), and the session of each member with its sent and delivered numbers, the record lines that it has not received and noReply, what ended its last turn without a reply, or null; each entry carries the sections of its answer, one per addressee, or [] without them, and receivedBy, the identifiers of the members that received it, in group order, the record length and the number of record lines that its next turn line carries. questions lists, for each waiting member whose program is blocked, the rows of the screen of its session that the room read when the program reported blocked, so the page shows the question and its answer button.",
         "schema": {
           "type": "object",
           "properties": {
@@ -134,6 +134,7 @@
               "items": {
                 "type": "object",
                 "properties": {
+                  "record": { "type": "integer" },
                   "speaker": { "type": "string" },
                   "text": { "type": "string" },
                   "at": { "type": ["number", "null"] },
@@ -149,9 +150,10 @@
                   },
                   "receivedBy": { "type": "array", "items": { "type": "string" } }
                 },
-                "required": ["speaker", "text", "at", "elapsedMs", "index", "sections", "receivedBy"]
+                "required": ["record", "speaker", "text", "at", "elapsedMs", "index", "sections", "receivedBy"]
               }
             },
+            "total": { "type": "integer" },
             "waiting": {
               "type": "array",
               "items": {
@@ -197,7 +199,7 @@
               }
             }
           },
-          "required": ["entries", "waiting", "delivery", "questions"]
+          "required": ["entries", "total", "waiting", "delivery", "questions"]
         }
       },
       {
@@ -406,6 +408,39 @@
           "type": "object",
           "properties": { "entry": { "type": "integer" } },
           "required": ["entry"]
+        }
+      },
+      {
+        "name": "soksak-plugin-agents-clubhouse.conversation.read",
+        "description": "Read a page of the room record, as agents.session.read reads a page of a session: from is a record index, default 0, count 1 to 1000, default 300. Answers {surface, total, from, next, entries}: the surface of the room, the number of record entries, the entries of the indexes from from below from + count without the withdrawn ones, each with record, its record index, and next, the index after the page, or null when the page reaches the end. A from past total is refused with from <from> is past the record of <total> entries.",
+        "params": {
+          "type": "object",
+          "properties": { "from": { "type": "integer" }, "count": { "type": "integer" } }
+        },
+        "result": {
+          "type": "object",
+          "properties": {
+            "surface": { "type": "string" },
+            "total": { "type": "integer" },
+            "from": { "type": "integer" },
+            "next": { "type": ["integer", "null"] },
+            "entries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "record": { "type": "integer" },
+                  "speaker": { "type": "string" },
+                  "text": { "type": "string" },
+                  "at": { "type": ["number", "null"] },
+                  "elapsedMs": { "type": ["number", "null"] },
+                  "index": { "type": ["string", "null"] }
+                },
+                "required": ["record", "speaker", "text", "at", "elapsedMs", "index"]
+              }
+            }
+          },
+          "required": ["surface", "total", "from", "next", "entries"]
         }
       },
       {

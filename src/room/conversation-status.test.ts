@@ -13,32 +13,33 @@ describe("conversation status", () => {
     expect(status?.schema).toMatchObject({
       type: "object",
       properties: {
-        entries: { type: "array", items: { required: ["speaker", "text", "at", "elapsedMs", "index", "sections", "receivedBy"], properties: { receivedBy: { type: "array", items: { type: "string" } } } } },
+        entries: { type: "array", items: { required: ["record", "speaker", "text", "at", "elapsedMs", "index", "sections", "receivedBy"], properties: { record: { type: "integer" }, receivedBy: { type: "array", items: { type: "string" } } } } },
+        total: { type: "integer" },
         waiting: { type: "array", items: { required: ["member", "session", "step", "program"], properties: { step: { enum: ["protocol", "turn", "answer"] } } } },
         delivery: { type: "array", items: { required: ["member", "name", "role", "session", "sent", "delivered", "length", "unreceived", "noReply"] } },
         questions: { type: "array", items: { required: ["member", "session", "rows", "choices"] } },
       },
-      required: ["entries", "waiting", "delivery", "questions"],
+      required: ["entries", "total", "waiting", "delivery", "questions"],
     });
   });
 
   it("carries the record entries with their times (docs/spec/room.md#timing) and publishes each change, also a withdrawn line", () => {
     const lines: RecordLine[] = [];
-    const status = createConversationStatus(() => record.lines, () => [], () => []);
+    const status = createConversationStatus(() => record.lines, () => [], () => [], () => [], () => [], () => [], () => record.total());
     const record = createRoomRecord(lines, {}, (speaker) => speaker, () => status.changed(), {}, () => 1000);
     const values: unknown[] = [];
     const stop = status.subscribe((value) => values.push(value));
-    expect(status.read()).toEqual({ entries: [], waiting: [], delivery: [], questions: [] });
+    expect(status.read()).toEqual({ entries: [], total: 0, waiting: [], delivery: [], questions: [] });
     record.append("owner", "hello");
     record.append("reviewer", "hi");
-    expect(status.read()).toEqual({ entries: [{ speaker: "owner", text: "hello", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }, { speaker: "reviewer", text: "hi", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }], waiting: [], delivery: [], questions: [] });
+    expect(status.read()).toEqual({ entries: [{ record: 0, speaker: "owner", text: "hello", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }, { record: 1, speaker: "reviewer", text: "hi", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }], total: 2, waiting: [], delivery: [], questions: [] });
     record.append("owner", "again");
     record.withdrawLast(2);
     expect(values).toEqual([
-      { entries: [{ speaker: "owner", text: "hello", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }], waiting: [], delivery: [], questions: [] },
-      { entries: [{ speaker: "owner", text: "hello", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }, { speaker: "reviewer", text: "hi", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }], waiting: [], delivery: [], questions: [] },
-      { entries: [{ speaker: "owner", text: "hello", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }, { speaker: "reviewer", text: "hi", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }, { speaker: "owner", text: "again", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }], waiting: [], delivery: [], questions: [] },
-      { entries: [{ speaker: "owner", text: "hello", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }, { speaker: "reviewer", text: "hi", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }], waiting: [], delivery: [], questions: [] },
+      { entries: [{ record: 0, speaker: "owner", text: "hello", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }], total: 1, waiting: [], delivery: [], questions: [] },
+      { entries: [{ record: 0, speaker: "owner", text: "hello", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }, { record: 1, speaker: "reviewer", text: "hi", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }], total: 2, waiting: [], delivery: [], questions: [] },
+      { entries: [{ record: 0, speaker: "owner", text: "hello", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }, { record: 1, speaker: "reviewer", text: "hi", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }, { record: 2, speaker: "owner", text: "again", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }], total: 3, waiting: [], delivery: [], questions: [] },
+      { entries: [{ record: 0, speaker: "owner", text: "hello", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }, { record: 1, speaker: "reviewer", text: "hi", at: 1000, elapsedMs: null, index: null, sections: [], receivedBy: [] }], total: 3, waiting: [], delivery: [], questions: [] },
     ]);
     stop();
     record.append("owner", "after");

@@ -1,5 +1,6 @@
 // The operations of the room as declared commands (C35, docs/spec/room.md#commands). The elements of the page are bound to these
 // commands, so a click and a command call run the same path. Each command refuses an invalid parameter with an explicit error.
+import { checkEntryText } from "./record-file";
 import { moodText } from "./mood";
 
 const P = "soksak-plugin-agents-clubhouse";
@@ -104,7 +105,10 @@ export function createRoomOperations(deps: OperationDeps): Record<string, (param
     if (text === "") throw new Error(`text must be a non-empty string, got ${JSON.stringify(raw)}`);
     // A mood of the params wins over the setting, so a caller can send one message with its own mood or none.
     const mood = params !== null && typeof params === "object" && Object.hasOwn(params, "mood") ? params.mood : deps.mood();
-    return relayText(moodText(mood, text));
+    const line = moodText(mood, text);
+    // The entry holds at most ENTRY_SCALARS Unicode scalar values, refused before the room appends anything (C252).
+    checkEntryText("message.send", line);
+    return relayText(line);
   }
   // message.send answers with the entry of the owner line once core accepted a submit of the relay, or when the relay ends without one,
   // and the conversation goes on: the host records a command without a result 10 seconds after it was sent as an error (core

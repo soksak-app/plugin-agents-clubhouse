@@ -20,6 +20,8 @@ export interface ConversationEntry {
 
 // An entry of the status: the record entry and the sections of its answer (docs/spec/room.md#sections), [] for an entry without them.
 export interface StatusEntry extends ConversationEntry {
+  // The record index of the entry (C252, docs/spec/room.md#record-file).
+  record: number;
   sections: AnswerSection[];
   // The identifiers of the members that received the entry (C198, docs/spec/room.md#conversation-view).
   receivedBy: string[];
@@ -65,7 +67,9 @@ export interface QuestionEntry {
 }
 
 export interface ConversationValue {
+  // The entries of the newest page of the record without the withdrawn ones, and the number of record entries (C252).
   entries: StatusEntry[];
+  total: number;
   waiting: WaitingMember[];
   delivery: DeliveryEntry[];
   // The questions of the blocked members, [] while no member is blocked.
@@ -109,6 +113,8 @@ export function createConversationStatus(
   questions: () => QuestionEntry[] = () => [],
   // The members that received each line, by line index.
   received: () => string[][] = () => [],
+  // The number of record entries, the withdrawn ones too (C252); without it the number of the given lines.
+  total?: () => number,
 ): ConversationStatus {
   const listeners = new Set<(value: ConversationValue) => void>();
   const waits = new Set<{ member: string; session: string; step: WaitingStep }>();
@@ -119,10 +125,13 @@ export function createConversationStatus(
     const value = sessions();
     if (!Array.isArray(value)) throw new Error("core.sessions is not a list");
     const receivers = received();
+    const kept = typeof lines === "function" ? lines() : lines;
     return last = {
-      entries: (typeof lines === "function" ? lines() : lines).map((line, index) => ({
+      entries: kept.map((line, index) => ({
+        record: (line as { record?: number }).record ?? index,
         speaker: line.speaker, text: line.text, at: line.at, elapsedMs: line.elapsedMs, index: line.index, sections: sections(line), receivedBy: [...(receivers[index] ?? [])],
       })),
+      total: total?.() ?? kept.length,
       waiting: [...waits].map((wait) => ({ ...wait, program: programOf(value as { session?: unknown }[], wait.session) })),
       delivery: delivery().map((entry) => ({ ...entry })),
       questions: questions().map((entry) => ({ ...entry, rows: [...entry.rows] })),

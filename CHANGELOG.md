@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- C252: The record file `room.jsonl` has its lines, checkpoints, read ranges, entry size and the move of an earlier state, and the tab state reads `record` in place of `conversation` and `addressed`; the room does not use the file yet.
+- C252: The room keeps its record in the tab file `room.jsonl`: each entry is appended as a line, a failed send appends a withdrawal, the page keeps the newest page of 300 entries and reads older turn lines from the file, `sent` and `delivered` are record indexes, the tab state keeps `record` and a stored record is moved at start. The conversation status carries `record` and `total`, `conversation.read` reads a page, the memory status counts `total` and `checkpoints`, and a text over 100000 Unicode scalar values is refused by `message.send`, `report`, `claim` and `release` and cut in a reply.
 - C251: The record forgets the addressed lists and positions of the sessions that ended, in memory and in the tab state.
 - C250: The conversation view keeps the elements of the rows that did not change and builds only new or changed rows; the status memory counts them as `built`.
 - C249: A change builds the conversation status once for the view, the member rows, the resume button and the questions, and no read copies the addressed lists.

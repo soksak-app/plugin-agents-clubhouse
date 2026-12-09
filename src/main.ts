@@ -34,6 +34,8 @@ import { CLAIM_COMMAND, RELEASE_COMMAND, REPORT_COMMAND, createWorkReports, type
 import { answerSections } from "./room/sections";
 import { leaderRoute, receivedBy, recordOverFile, settledRelay } from "./room/room-record";
 import { openRecord, viewTabFile } from "./room/record-store";
+import { conversationPage } from "./room/conversation-read";
+import { drawnText } from "./room/record-file";
 import { agentFileText, agentNameOf, roleFileOf } from "./room/agent-file";
 import { createConversationStatus, type ConversationValue } from "./room/conversation-status";
 import { createKeyedRows, type KeyedRow } from "./room/keyed-rows";
@@ -983,7 +985,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
           key: keyOf("system", [item, time, names]),
           build: () => {
             // The record keeps the English text; the view draws it in the language of the page (C233).
-            const line = elText("div", systemText(item.text, lang), "st-system");
+            // A cut reply is drawn in the language of the page (C252).
+            const line = elText("div", systemText(drawnText(item.text, lang), lang), "st-system");
             if (time !== null) line.append(elText("span", time, "st-at"));
             const received = receivedMark(item.index);
             if (received !== null) line.append(received);
@@ -1199,8 +1202,10 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
         rows: entry.question.rows,
         choices: entry.question.choices.map((one) => one.text),
       })),
-    // The members of the group that received each line, by the delivered position of their session (docs/spec/room.md#conversation-view).
+    // The members of the group that received each line, by the delivered index of their session (docs/spec/room.md#conversation-view).
     () => receivedBy(record, members.flatMap((entry) => (memberSessions.has(entry.id) ? [{ id: entry.id, session: memberSessions.get(entry.id)! }] : []))),
+    // The number of record entries, the withdrawn ones too (C252).
+    () => record.total(),
   );
   // Every subscriber takes the value of the change, so a change builds the conversation once (C249).
   conversationStatus.subscribe((value) => showConversation(value));
@@ -1530,6 +1535,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       [CLAIM_COMMAND]: async (params: unknown) => work!.claim(params),
       [RELEASE_COMMAND]: async (params: unknown) => work!.release(params),
       [`${EXPOSE}.conversation.scroll.bottom`]: async () => follow.bottom(),
+      // A page of the record by record index (C252, docs/spec/room.md#record-file).
+      [`${EXPOSE}.conversation.read`]: async (params: unknown) => conversationPage(surface, params, record.read),
       [`${EXPOSE}.room.check`]: async () => checkAll(),
     },
     elements,

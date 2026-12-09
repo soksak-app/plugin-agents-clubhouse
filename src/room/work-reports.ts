@@ -6,6 +6,7 @@
 // (docs/spec/room.md#conversation-first). The room decides each claim at once in the handler, which runs to its end before another
 // handler, so two overlapping claims never both succeed. The claims of a member are released when its turn ends, when no typed line of it
 // waits any more (docs/spec/room.md#replies).
+import { checkEntryText } from "./record-file";
 import type { RoomRecord } from "./room-record";
 
 export const REPORT_COMMAND = "soksak-plugin-agents-clubhouse.report";
@@ -48,9 +49,16 @@ function pathsOf(params: unknown): string[] {
 
 export function createWorkReports(ports: WorkPorts, record: RoomRecord): WorkReports {
   const claimed = new Map<string, { member: string }>();
+  // An entry of a work command holds at most ENTRY_SCALARS Unicode scalar values, refused before the room appends it (C252).
+  const appendChecked = (command: string, member: string, line: string): void => {
+    checkEntryText(command, line);
+    record.append(member, line);
+  };
   const releaseOf = (member: string, paths: string[]): void => {
+    const line = `(release) ${paths.join(", ")}`;
+    checkEntryText("release", line);
     for (const path of paths) claimed.delete(path);
-    record.append(member, `(release) ${paths.join(", ")}`);
+    record.append(member, line);
   };
   const memberOf = (params: unknown): string => ports.memberOf((params as { key?: unknown } | null)?.key);
   return {
@@ -73,7 +81,7 @@ export function createWorkReports(ports: WorkPorts, record: RoomRecord): WorkRep
         }
         progress = ` ${done}/${total}`;
       }
-      record.append(member, `(report${progress}) ${text}${named.length > 0 ? ` [${named.join(", ")}]` : ""}`);
+      appendChecked("report", member, `(report${progress}) ${text}${named.length > 0 ? ` [${named.join(", ")}]` : ""}`);
       return { member };
     },
     claim(params) {
@@ -84,8 +92,10 @@ export function createWorkReports(ports: WorkPorts, record: RoomRecord): WorkRep
           if (owner.member !== member && overlaps(path, held)) throw new Error(`paths ${path} are claimed by ${owner.member}`);
         }
       }
+      const line = `(claim) ${paths.join(", ")}`;
+      checkEntryText("claim", line);
       for (const path of paths) claimed.set(path, { member });
-      record.append(member, `(claim) ${paths.join(", ")}`);
+      record.append(member, line);
       return { member, paths };
     },
     release(params) {
