@@ -110,8 +110,8 @@ describe("the kinds of the room tree", () => {
       if (Array.isArray(value)) value.forEach(walk);
       else if (value !== null && typeof value === "object") {
         const record = value as Record<string, unknown>;
-        if (typeof record.kind === "string" && record.kind.length > 0 && /^[A-Z]/.test(record.kind)) kinds.add(record.kind);
-        else if (typeof record.kind === "string" && !["divider", "system", "notes", "bubble"].includes(record.kind)) kinds.add(record.kind);
+        // A node is an object with a kind; a kind slot of a format value or a case name is no node.
+        if (typeof record.kind === "string" && !record.kind.startsWith("item:") && !record.kind.startsWith("/")) kinds.add(record.kind);
         Object.values(record).forEach(walk);
       }
     };
