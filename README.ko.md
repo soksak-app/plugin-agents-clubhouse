@@ -13,7 +13,7 @@ make install
 make test && make check && make build
 ```
 
-`make pack OUT=<folder>`는 `plugin.json`, `ui/clubhouse.html`, `ui/clubhouse.js`를 담은 release를 쓴다.
+`make pack OUT=<folder>`는 `plugin.json`, `ui/room.json`, `ui/service.html`, `ui/service.js`, `bin/first-start.mjs`를 담은 release를 쓴다.
 
 ## 문서
 

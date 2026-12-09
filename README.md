@@ -13,7 +13,7 @@ make install
 make test && make check && make build
 ```
 
-`make pack OUT=<folder>` writes the release with `plugin.json`, `ui/clubhouse.html` and `ui/clubhouse.js`.
+`make pack OUT=<folder>` writes the release with `plugin.json`, `ui/room.json`, `ui/service.html`, `ui/service.js` and `bin/first-start.mjs`.
 
 ## Documents
 

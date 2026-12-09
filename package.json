@@ -18,8 +18,6 @@
   },
   "files": [
     "plugin.json",
-    "ui/clubhouse.html",
-    "ui/clubhouse.js",
     "ui/room.json",
     "ui/service.html",
     "ui/service.js",

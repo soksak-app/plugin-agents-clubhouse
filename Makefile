@@ -15,7 +15,7 @@ check:
 	pnpm exec sok-check docs
 	pnpm exec sok-check commands
 
-# build writes ui/clubhouse.js from src/main.ts; package.json ships it with the page.
+# build writes ui/service.js from src/service.ts and ui/room.json from src/room/room-spec.ts; package.json ships them.
 build:
 	pnpm run build
 

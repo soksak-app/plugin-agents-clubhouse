@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
 // The stop button is enabled only while a relay runs or a kept token is open, and a disabled button is drawn as disabled
 // (docs/spec/room.md#commands).
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createStopState } from "./stop-state";
+import { ROOM_SPEC } from "./room-spec";
 
 describe("createStopState", () => {
   it("disables the button when no relay runs and no kept token is open, and enables it while one is", () => {
@@ -24,8 +22,9 @@ describe("createStopState", () => {
     expect(changes).toBe(3);
   });
 
-  it("draws a disabled composer button differently from an enabled one", () => {
-    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "main.ts"), "utf8");
-    expect(css).toMatch(/\.st-in button:disabled\{[^}]*opacity:/);
+  it("draws the stop button of the tree only while the stop is enabled", () => {
+    const text = JSON.stringify(ROOM_SPEC);
+    expect(text).toContain('"when":{"eq":["/composer/stopEnabled",true]}');
+    expect(text).toMatch(/"command":"soksak-plugin-agents-clubhouse\.conversation\.stop"/);
   });
 });

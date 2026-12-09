@@ -57,9 +57,11 @@ describe("release files", () => {
     expect(read("ui/service.html")).toContain('src="./service.js"');
   });
 
-  it("builds the bundle from src/main.ts into ui/clubhouse.js", () => {
-    expect(read("build.mjs")).toContain('outfile: "ui/clubhouse.js"');
-    expect(read("build.mjs")).toContain('entryPoints: ["src/main.ts"]');
+  it("builds only the service bundle from src/service.ts into ui/service.js, with no room page (C264)", () => {
+    expect(read("build.mjs")).toContain('outfile: "ui/service.js"');
+    expect(read("build.mjs")).toContain('entryPoints: ["src/service.ts"]');
+    expect(read("build.mjs")).not.toContain("src/main.ts");
+    expect(read("package.json")).not.toContain("ui/clubhouse");
   });
 });
 
