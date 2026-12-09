@@ -164,3 +164,12 @@ describe("parseRoomState", () => {
     expect(manifest.surface.unload).toEqual({ format: 4, maxBytes: 1048576 });
   });
 });
+
+// C211 (docs/spec/room.md#arrangement-choice): the tab state keeps the chosen arrangement; a state without it reads as tabs.
+describe("the arrangement of the tab state (C211)", () => {
+  it("reads the chosen arrangement, tabs without one, and refuses another value", () => {
+    expect(parseRoomState({ ...state, arrangement: "layers" })?.arrangement).toBe("layers");
+    expect(parseRoomState(state)?.arrangement).toBe("tabs");
+    expect(() => parseRoomState({ ...state, arrangement: "grid" })).toThrow('room tab state: arrangement must be tabs, spread or layers, got "grid"');
+  });
+});
