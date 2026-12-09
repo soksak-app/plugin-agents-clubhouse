@@ -28,7 +28,6 @@ const header = node("Column", {}, [
     node("Button", { expose: `${EXPOSE}.fold`, props: { label: "/header/foldLabel" }, press: { command: `${EXPOSE}.members.fold`, params: { folded: "/header/unfolded" } } }),
   ]),
   when({ eq: ["/header/folded", false] }, node("List", { id: "members", props: { layout: "grid" }, item: memberCard })),
-  text("/header/transport", { tone: "muted", size: "caption" }),
 ]);
 
 // The claims, reports and releases of a turn, each a caption line `<kind> · <text>`.
@@ -95,4 +94,4 @@ const composer = node("Row", {}, [
 ]);
 
 /** The tree of ui/room.json. */
-export const ROOM_SPEC: Node = node("Column", { props: { fill: true } }, [header, messages, composer]);
+export const ROOM_SPEC: Node = node("Column", { props: { fill: true } }, [header, messages, when({ eq: ["/header/transportShown", true] }, text("/header/transport", { size: "caption", tone: "muted" })), composer]);

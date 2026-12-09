@@ -778,6 +778,8 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
         header: {
           title: titleText(),
           transport: transport.reason,
+          // The status line shows only while the room cannot take a message or a member is not isolated.
+          transportShown: transport.state !== "ready" || transport.notIsolated.length > 0,
           folded,
           unfolded: !folded,
           foldLabel: t(folded ? "unfoldButton" : "foldButton", lang),

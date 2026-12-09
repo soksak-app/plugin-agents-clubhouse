@@ -20,7 +20,7 @@ const P = "soksak-plugin-agents-clubhouse";
 
 const viewWith = (texts: string[]): RoomUiView => ({
   state: {
-    header: { title: "", transport: "", folded: false, unfolded: true, foldLabel: "", group: "", groups: [] },
+    header: { title: "", transport: "", transportShown: false, folded: false, unfolded: true, foldLabel: "", group: "", groups: [] },
     composer: { hint: "", disabled: false, busy: false, stopEnabled: false, mood: "", moods: [], sendLabel: "", stopLabel: "" },
     follow: { unseen: 0, label: "" },
     mention: { open: false },

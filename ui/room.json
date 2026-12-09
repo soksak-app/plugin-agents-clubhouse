@@ -104,14 +104,6 @@
               false
             ]
           }
-        },
-        {
-          "kind": "Text",
-          "props": {
-            "text": "/header/transport",
-            "tone": "muted",
-            "size": "caption"
-          }
         }
       ]
     },
@@ -437,6 +429,20 @@
           }
         }
       ]
+    },
+    {
+      "kind": "Text",
+      "props": {
+        "text": "/header/transport",
+        "size": "caption",
+        "tone": "muted"
+      },
+      "when": {
+        "eq": [
+          "/header/transportShown",
+          true
+        ]
+      }
     },
     {
       "kind": "Row",
