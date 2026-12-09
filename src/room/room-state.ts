@@ -44,6 +44,10 @@ export interface RecordState {
   length: number;
   size: number;
   checkpoints: { index: number; offset: number }[];
+  // The entries that are not withdrawn, all of them and those of each speaker, and the same counts of the part before the sent index of
+  // each session, so the open reads no part of the file in proportion to its size (decision of 2026-12-09).
+  counts: { size: number; by: Record<string, number> };
+  sentCounts: Record<string, { size: number; by: Record<string, number> }>;
 }
 
 // The state that the room writes since C252: the record in place of the conversation and the addressed lists (docs/spec/room.md#restart).
@@ -67,22 +71,43 @@ const FIELDS: readonly string[] = ["group", "mode", "folded", "conversation", "s
 
 const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
 
-// The record of a state of C252: {name, length, size, checkpoints} with the file name room.jsonl, counts, and increasing checkpoints
-// below the length and the size, the first {index: 0, offset: 0} when the record holds an entry (docs/spec/room.md#restart).
+// Counts {size, by} of at most `length` entries: by holds a positive count for each speaker, and they add up to size.
+function parseCounts(value: unknown, length: number): RecordState["counts"] | null {
+  const one = value as Record<string, unknown> | null;
+  if (typeof one !== "object" || one === null || Array.isArray(one) || Object.keys(one).sort().join() !== "by,size") return null;
+  const { size, by } = one;
+  if (!isCount(size) || size > length || typeof by !== "object" || by === null || Array.isArray(by)) return null;
+  const counts = Object.values(by as Record<string, unknown>);
+  if (!counts.every((count) => isCount(count) && count > 0) || counts.reduce((sum: number, count) => sum + (count as number), 0) !== size) return null;
+  return { size, by: { ...(by as Record<string, number>) } };
+}
+
+// The record of a state of C252: {name, length, size, checkpoints, counts, sentCounts} with the file name room.jsonl, counts, and
+// increasing checkpoints below the length and the size, the first {index: 0, offset: 0} when the record holds an entry
+// (docs/spec/room.md#restart).
 function parseRecord(value: unknown): RecordState {
   const one = value as Record<string, unknown> | null;
   const fail = (): never => {
-    throw new Error(`room tab state: record must be {name: room.jsonl, length, size, checkpoints} with increasing checkpoints, got ${JSON.stringify(value)}`);
+    throw new Error(`room tab state: record must be {name: room.jsonl, length, size, checkpoints, counts, sentCounts} with increasing checkpoints, got ${JSON.stringify(value)}`);
   };
-  if (typeof one !== "object" || one === null || Array.isArray(one) || Object.keys(one).sort().join() !== "checkpoints,length,name,size") fail();
+  if (typeof one !== "object" || one === null || Array.isArray(one) || Object.keys(one).sort().join() !== "checkpoints,counts,length,name,sentCounts,size") fail();
   const { name, length, size, checkpoints } = one as Record<string, unknown>;
   if (name !== "room.jsonl" || !isCount(length) || !isCount(size) || !Array.isArray(checkpoints)) return fail();
+  const counts = parseCounts((one as Record<string, unknown>).counts, length);
+  const given = (one as Record<string, unknown>).sentCounts;
+  if (counts === null || typeof given !== "object" || given === null || Array.isArray(given)) return fail();
+  const sentCounts: RecordState["sentCounts"] = {};
+  for (const [session, part] of Object.entries(given as Record<string, unknown>)) {
+    const parsed = parseCounts(part, counts.size);
+    if (session === "" || parsed === null) return fail();
+    sentCounts[session] = parsed;
+  }
   const valid = checkpoints.every((point: Record<string, unknown> | null, at) =>
     typeof point === "object" && point !== null && Object.keys(point).sort().join() === "index,offset" && isCount(point.index) && isCount(point.offset) &&
     (point.index as number) < length && (point.offset as number) < size &&
     (at === 0 ? point.index === 0 && point.offset === 0 : (point.index as number) > checkpoints[at - 1].index && (point.offset as number) > checkpoints[at - 1].offset));
   if (!valid || (length > 0 && checkpoints.length === 0)) fail();
-  return { name, length, size, checkpoints: checkpoints.map((point: { index: number; offset: number }) => ({ index: point.index, offset: point.offset })) };
+  return { name, length, size, checkpoints: checkpoints.map((point: { index: number; offset: number }) => ({ index: point.index, offset: point.offset })), counts, sentCounts };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -151,6 +176,13 @@ export function parseRoomState(value: unknown): RoomState | null {
   }
   for (const session of Object.keys(delivered as object)) {
     if (!(session in sent)) throw new Error(`room tab state: sent has no count for the delivered session ${session}`);
+  }
+  if (record !== undefined) {
+    const named = Object.keys(sent).sort();
+    const counted = Object.keys(record.sentCounts).sort();
+    if (named.join() !== counted.join()) {
+      throw new Error(`room tab state: record sentCounts must name the sessions of sent, ${named.join(", ") || "none"}, got ${counted.join(", ") || "none"}`);
+    }
   }
   // The open turn tokens of 0.0.36 or earlier: the answer command that took them is gone, so the reader checks their form and drops them.
   if ("turns" in state && !Array.isArray(state.turns)) throw new Error(`room tab state: turns must be an array, got ${JSON.stringify(state.turns)}`);

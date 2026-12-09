@@ -19,6 +19,10 @@ export interface FileState {
   length: number;
   size: number;
   checkpoints: Checkpoint[];
+  // The entries that are not withdrawn, and those below the sent index of each session (decision of 2026-12-09): the open takes them
+  // from the state and reads no part of the file in proportion to its size.
+  counts: SpeakerCounts;
+  sentCounts: Record<string, SpeakerCounts>;
 }
 
 // An entry of the record with its record index.
@@ -33,15 +37,13 @@ export interface SpeakerCounts {
   by: Record<string, number>;
 }
 
-// The record as the room opens it: the file state after the move and the catch-up, the newest page, the withdrawn record indexes that the
-// reads named, the counts of the whole record and of the part before the sent position of each session, the positions as record indexes,
-// and whether the state needs a write because the open moved or caught up the record.
+// The record as the room opens it: the file state after the move and the catch-up with its counts, the newest page, the withdrawn record
+// indexes of that page, the positions as record indexes, and whether the state needs a write because the open moved or caught up the
+// record.
 export interface OpenedRecord {
   state: FileState;
   page: IndexedEntry[];
   withdrawn: number[];
-  counts: SpeakerCounts;
-  before: Record<string, SpeakerCounts>;
   sent: Record<string, number>;
   delivered: Record<string, number>;
   write: boolean;
@@ -159,13 +161,20 @@ const add = (counts: SpeakerCounts, speaker: string, step: number): void => {
   counts.by[speaker] = (counts.by[speaker] ?? 0) + step;
   if (counts.by[speaker] === 0) delete counts.by[speaker];
 };
+const copyState = (state: FileState): FileState => ({
+  ...state,
+  checkpoints: state.checkpoints.map((point) => ({ ...point })),
+  counts: copyCounts(state.counts),
+  sentCounts: Object.fromEntries(Object.entries(state.sentCounts).map(([session, counts]) => [session, copyCounts(counts)])),
+});
 
 // Opens the record of the room tab (docs/spec/room.md#record-file): moves a state written before C252 (remove, one append, the positions
 // turned into record indexes), refuses a file smaller than the stored size, takes the whole lines after the stored size, whose state write
-// did not happen, and reads the whole file once for the newest page, the withdrawn entries of that page and the counts of the conversation
-// status. A tab without a state opens the lines that its file holds, which are appends before the first state write.
+// did not happen, without writing any of them again, and reads the newest page. The counts come from the state and from the lines after
+// it, so the open reads no part of the file in proportion to its size (decision of 2026-12-09). A tab without a state opens the lines that
+// its file holds, which are appends before the first state write.
 export async function openRecord(file: TabFile, stored: StoredPositions | null): Promise<OpenedRecord> {
-  let state: FileState = { name: RECORD_FILE, length: 0, size: 0, checkpoints: [] };
+  let state: FileState = { name: RECORD_FILE, length: 0, size: 0, checkpoints: [], counts: emptyCounts(), sentCounts: {} };
   let sent: Record<string, number> = {};
   let delivered: Record<string, number> = {};
   let write = false;
@@ -178,67 +187,60 @@ export async function openRecord(file: TabFile, stored: StoredPositions | null):
         throw new Error(`room record: the move of the stored record answered ${answer.offset} to ${answer.size}, not 0 to ${moved.record.size}`);
       }
     }
-    state = { ...moved.record, checkpoints: moved.record.checkpoints.map((point) => ({ ...point })) };
     ({ sent, delivered } = moved);
+    // The counts of the moved entries, from the stored conversation.
+    const counts = emptyCounts();
+    const sentCounts: Record<string, SpeakerCounts> = {};
+    const snapshot = (index: number): void => {
+      for (const [session, position] of Object.entries(sent)) if (position === index) sentCounts[session] = copyCounts(counts);
+    };
+    stored.conversation.forEach((entry, index) => {
+      snapshot(index);
+      add(counts, entry.speaker, 1);
+    });
+    snapshot(stored.conversation.length);
+    state = { ...moved.record, checkpoints: moved.record.checkpoints.map((point) => ({ ...point })), counts, sentCounts };
     write = true;
   } else if (stored !== null && stored.record !== undefined) {
-    state = { ...stored.record, checkpoints: stored.record.checkpoints.map((point) => ({ ...point })) };
+    state = copyState(stored.record);
     sent = { ...stored.sent };
     delivered = { ...stored.delivered };
   }
   const { size } = await file.read(0, 0);
   if (size < state.size) throw new Error(`room record: ${state.name} has ${size} bytes, the state counts ${state.size}`);
-  // The scan: the speaker of each entry while the open runs, the counts, and the counts before each sent position.
-  const speakers: string[] = [];
-  const counts = emptyCounts();
-  const before: Record<string, SpeakerCounts> = {};
-  const withdrawn: number[] = [];
-  const page: IndexedEntry[] = [];
-  const positions = Object.entries(sent);
-  const snapshot = (index: number): void => {
-    for (const [session, position] of positions) if (position === index) before[session] = copyCounts(counts);
-  };
-  let line = 1;
-  const take = (text: string): ReadLines => {
-    const lines = readLines(text, speakers.length, line);
-    line += text.split("\n").length - 1;
-    for (const one of lines.entries) {
-      snapshot(one.record);
-      speakers.push(one.entry.speaker);
-      add(counts, one.entry.speaker, 1);
-      page.push(one);
-      if (page.length > PAGE_ENTRIES) page.shift();
-    }
-    for (const index of lines.withdrawn) {
-      withdrawn.push(index);
-      add(counts, speakers[index], -1);
-      // A withdrawal follows the line of its entry, so a position above it took its count already.
-      for (const [session, position] of positions) if (position > index && before[session] !== undefined) add(before[session], speakers[index], -1);
-    }
-    return lines;
-  };
-  for (const range of readRanges(state.checkpoints, state.size, 0, state.length)) take((await file.read(range.from, range.to)).text);
-  if (speakers.length !== state.length) {
-    throw new Error(`room record: ${state.name} holds ${speakers.length} entries in its ${state.size} bytes, the state counts ${state.length}`);
-  }
-  // The lines after the stored size: each whole line, with the checkpoints of its entries.
+  // The lines after the stored size: each whole line, counted, with the checkpoints of its entries. The speaker of an entry that a
+  // withdrawal of these lines names is read from the line of that entry.
+  const speakers = new Map<number, string>();
   let at = state.size;
+  let line = 1;
   while (at < size) {
     const text = await wholeLines(file, at, size);
     let offset = at;
-    for (const one of text.split("\n").slice(0, -1)) {
+    const pieces = text.split("\n").slice(0, -1);
+    if (pieces.length === 0) readLines(text, state.length, line);
+    for (const one of pieces) {
       const bytes = byteLength(`${one}\n`);
-      const index = speakers.length;
-      take(`${one}\n`);
-      if (speakers.length > index) state.checkpoints = nextCheckpoints(state.checkpoints, index, offset, offset + bytes);
+      const lines = readLines(`${one}\n`, state.length, line);
+      line += 1;
+      for (const taken of lines.entries) {
+        speakers.set(taken.record, taken.entry.speaker);
+        add(state.counts, taken.entry.speaker, 1);
+        state.checkpoints = nextCheckpoints(state.checkpoints, taken.record, offset, offset + bytes);
+        state.length = lines.next;
+      }
+      for (const index of lines.withdrawn) {
+        const speaker = speakers.get(index) ?? (await readEntries(file, state.checkpoints, offset, index, index + 1)).entries[0]?.entry.speaker;
+        if (speaker === undefined) throw new Error(`room record: line ${line - 1}: the withdrawal of ${index} names no entry`);
+        add(state.counts, speaker, -1);
+      }
       offset += bytes;
     }
-    if (offset === at) take(text);
     at = offset;
     write = true;
   }
-  state = { ...state, length: speakers.length, size };
-  snapshot(speakers.length);
-  const first = page[0]?.record ?? 0;
-  return { state, page, withdrawn: withdrawn.filter((index) => index >= first), counts, before, sent, delivered, write };
+  state.size = size;
+  // The newest page, from the checkpoint at or before its first entry.
+  const first = Math.max(0, state.length - PAGE_ENTRIES);
+  const read = await readEntries(file, state.checkpoints, state.size, first, state.length);
+  return { state, page: read.entries, withdrawn: read.withdrawn.filter((index) => index >= first), sent, delivered, write };
 }

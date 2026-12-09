@@ -2,7 +2,7 @@
 // appended in place of a removal, the newest page in memory, the turn lines read from the file, the positions as record indexes, the
 // counts of the conversation status, the page of conversation.read and the record of the tab state.
 import { describe, expect, it } from "vitest";
-import { recordLine, type FileEntry } from "./record-file";
+import { readLines, recordLine, type FileEntry } from "./record-file";
 import { memoryTabFile, openRecord, type TabFile } from "./record-store";
 import { recordOverFile } from "./room-record";
 
@@ -16,7 +16,14 @@ const spokenFile = (n: number): string =>
 const opening = async (text = "", sent: Record<string, number> = {}, delivered: Record<string, number> = sent) => {
   const file = memoryTabFile(text);
   const stored = await openRecord(file, null);
-  const opened = await openRecord(file, { conversation: [], addressed: {}, sent, delivered, record: stored.state });
+  // The counts below each sent index, as the state of the room keeps them.
+  const entries = readLines(text, 0, 1).entries;
+  const sentCounts = Object.fromEntries(Object.entries(sent).map(([session, index]) => {
+    const by: Record<string, number> = {};
+    for (const one of entries.slice(0, index)) by[one.entry.speaker] = (by[one.entry.speaker] ?? 0) + 1;
+    return [session, { size: index, by }];
+  }));
+  const opened = await openRecord(file, { conversation: [], addressed: {}, sent, delivered, record: { ...stored.state, sentCounts } });
   let changes = 0;
   const record = recordOverFile(file, opened, nameOf, () => (changes += 1), () => 1700000000000);
   return { file, record, changes: () => changes };
@@ -31,7 +38,7 @@ describe("the record over its file", () => {
     await record.flushed();
     const text = recordLine(entry("owner", "hi")) + recordLine({ ...entry("a", "hello"), elapsedMs: 900 });
     expect(file.text()).toBe(text);
-    expect(record.persisted().record).toEqual({ name: "room.jsonl", length: 2, size: bytes(text), checkpoints: [{ index: 0, offset: 0 }] });
+    expect(record.persisted().record).toEqual({ name: "room.jsonl", length: 2, size: bytes(text), checkpoints: [{ index: 0, offset: 0 }], counts: { size: 2, by: { owner: 1, a: 1 } }, sentCounts: {} });
   });
 
   // Decision of 2026-12-09: a line carries only entries that the file holds, so the state keeps the real positions and a restart sends no

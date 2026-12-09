@@ -180,11 +180,9 @@ export function createRoomRecord(
   });
   for (const [session, position] of Object.entries(sent)) if (position >= entries.length) before[session] = { size: counts.size, by: { ...counts.by } };
   const opened: OpenedRecord = {
-    state: moved.record,
+    state: { ...moved.record, counts, sentCounts: before },
     page: entries.map((entry, record) => ({ record, entry })).slice(-PAGE_ENTRIES),
     withdrawn: [],
-    counts,
-    before,
     sent,
     delivered,
     write: false,
@@ -204,8 +202,13 @@ export function recordOverFile(
   addressedTo: AddressedTo = () => true,
   failed: (error: unknown) => void = () => {},
 ): RoomRecord {
-  // The record of the answered appends, and the number of entries that the room took.
-  let state: FileState = { ...opened.state, checkpoints: opened.state.checkpoints.map((point) => ({ ...point })) };
+  // The record of the answered appends with the counts of their entries, and the number of entries that the room took.
+  let state: FileState = {
+    ...opened.state,
+    checkpoints: opened.state.checkpoints.map((point) => ({ ...point })),
+    counts: { size: opened.state.counts.size, by: { ...opened.state.counts.by } },
+    sentCounts: {},
+  };
   let total = opened.state.length;
   const withdrawn = new Set(opened.withdrawn);
   // The newest page without the withdrawn entries, changed in place so a reader keeps the same array.
@@ -213,10 +216,13 @@ export function recordOverFile(
   const keptStart = (): number => Math.max(0, total - PAGE_ENTRIES);
   let chars = kept.reduce((sum, line) => sum + line.text.length, 0);
   // The counts of the entries that are not withdrawn: of the record, and of the part before the sent index of each session.
-  const counts: SpeakerCounts = { size: opened.counts.size, by: { ...opened.counts.by } };
-  const before = new Map(Object.entries(opened.before).map(([session, one]) => [session, { size: one.size, by: { ...one.by } }]));
+  const counts: SpeakerCounts = { size: opened.state.counts.size, by: { ...opened.state.counts.by } };
+  const before = new Map(Object.entries(opened.state.sentCounts).map(([session, one]) => [session, { size: one.size, by: { ...one.by } }]));
   const deliveredCounts = new Map(Object.entries(opened.delivered));
   const sentCounts = new Map(Object.entries(opened.sent));
+  // The sent index that the counts of `before` stand for, which the state writes with them; it lags the sent index only while the file
+  // gives the counts of a sent index more than a page back.
+  const beforeAt = new Map([...sentCounts].filter(([session]) => before.has(session)));
   for (const [session, count] of deliveredCounts) {
     if ((sentCounts.get(session) ?? 0) < count) throw new Error(`sent ${session} must be at least its delivered index ${count}`);
   }
@@ -228,7 +234,7 @@ export function recordOverFile(
   const appended = new Set<() => void>();
   let tail: Promise<void> = Promise.resolve();
   let refused = false;
-  const write = (line: string, entry: number | null): void => {
+  const write = (line: string, entry: number | null, speaker: string, step: number): void => {
     tail = tail.then(async () => {
       if (refused) return;
       try {
@@ -240,6 +246,7 @@ export function recordOverFile(
           size: answer.size,
           checkpoints: entry === null ? state.checkpoints : nextCheckpoints(state.checkpoints, entry, answer.offset, answer.size),
         };
+        counted(state.counts, speaker, step);
       } catch (error) {
         refused = true;
         failed(error);
@@ -279,11 +286,13 @@ export function recordOverFile(
       const part = zero();
       for (const line of kept) if (line.record >= count) counted(part, line.speaker, 1);
       before.set(session, subtract(part));
+      beforeAt.set(session, count);
       return;
     }
     void countsFrom(count).then((part) => {
       if (sentCounts.get(session) !== count) return;
       before.set(session, subtract(part));
+      beforeAt.set(session, count);
       changed();
     }).catch((error: unknown) => failed(error));
   };
@@ -316,7 +325,7 @@ export function recordOverFile(
       chars += text.length;
       while (kept.length > 0 && kept[0].record < keptStart()) chars -= kept.shift()!.text.length;
       counted(counts, speaker, 1);
-      write(recordLine({ speaker, text, at: line.at, elapsedMs: line.elapsedMs, index: line.index }), record);
+      write(recordLine({ speaker, text, at: line.at, elapsedMs: line.elapsedMs, index: line.index }), record, speaker, 1);
       changed();
       for (const listener of [...appended]) listener();
       if (cut !== null) room.append("clubhouse", cut.note);
@@ -327,6 +336,13 @@ export function recordOverFile(
       return () => void appended.delete(listener);
     },
     async pending(session, self) {
+      // A line holds only entries that the file answered, so the state that follows its submit counts every entry that it sent and a
+      // restart sends none of them again (decision of 2026-12-09).
+      for (let seen = tail; ; seen = tail) {
+        await seen;
+        if (seen === tail) break;
+      }
+      if (refused) return null;
       const from = sentCounts.get(session) ?? 0;
       const count = total;
       // The newest lines that fit the bound, and at least the newest line whole; `out` is the newest line left out.
@@ -393,18 +409,18 @@ export function recordOverFile(
       for (const [session, count] of sentCounts) if (count > index) throw new Error(`record line ${index} was delivered to session ${session}`);
       const at = kept.findIndex((line) => line.record === index);
       withdrawn.add(index);
-      if (at >= 0) {
-        const [line] = kept.splice(at, 1);
-        chars -= line.text.length;
-        counted(counts, line.speaker, -1);
-      }
-      write(recordLine({ withdrawn: index }), null);
+      // The last entry is the newest kept line.
+      const [line] = kept.splice(at, 1);
+      chars -= line.text.length;
+      counted(counts, line.speaker, -1);
+      write(recordLine({ withdrawn: index }), null, line.speaker, -1);
       changed();
       return true;
     },
     forget(session) {
       const had = deliveredCounts.delete(session);
       before.delete(session);
+      beforeAt.delete(session);
       if (sentCounts.delete(session) || had) changed();
     },
     forgetUnless(keep) {
@@ -413,6 +429,7 @@ export function recordOverFile(
         deliveredCounts.delete(session);
         sentCounts.delete(session);
         before.delete(session);
+        beforeAt.delete(session);
       }
       if (gone.length > 0) changed();
       return gone;
@@ -425,10 +442,17 @@ export function recordOverFile(
       sessions: new Set([...deliveredCounts.keys(), ...sentCounts.keys()]).size,
     }),
     total: () => total,
+    // The sent index of each session with the counts that stand for it, and the delivered index within it.
     persisted: () => {
-      const bounded = (positions: Map<string, number>): Record<string, number> =>
-        Object.fromEntries([...positions].map(([session, count]) => [session, Math.min(count, state.length)]));
-      return { record: { ...state, checkpoints: state.checkpoints.map((point) => ({ ...point })) }, sent: bounded(sentCounts), delivered: bounded(deliveredCounts) };
+      const sent = Object.fromEntries(beforeAt);
+      const delivered = Object.fromEntries([...deliveredCounts].filter(([session]) => beforeAt.has(session))
+        .map(([session, count]) => [session, Math.min(count, beforeAt.get(session)!)]));
+      const sentCounts = Object.fromEntries([...beforeAt.keys()].map((session) => [session, { size: before.get(session)!.size, by: { ...before.get(session)!.by } }]));
+      return {
+        record: { ...state, checkpoints: state.checkpoints.map((point) => ({ ...point })), counts: { size: state.counts.size, by: { ...state.counts.by } }, sentCounts },
+        sent,
+        delivered,
+      };
     },
     flushed: () => tail,
     async read(from = 0, count = PAGE_ENTRIES) {
