@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Room } from "./room-core";
 import { createRoom } from "./room-core";
-import { createRoomService, type CommandContext, type ServicePorts, type StatusRequest } from "./room-service";
+import { createRoomService, type CommandContext, type ServicePorts } from "./room-service";
 import { ROOM_SPEC } from "./room-spec";
 import type { RoomUiView } from "./room-ui";
 
@@ -56,6 +56,7 @@ function fakeRoom(surface: string, ran: [string, string, unknown][]) {
       },
     }])),
     view: () => viewWith(texts),
+    scrolled: (scrolled) => void ran.push([surface, "scrolled", scrolled]),
     dispose: () => {},
   };
   return { room, setChanged: (next: () => void) => (changed = next) };
@@ -66,10 +67,7 @@ function ports(patchOutcome = "applied") {
   const ran: [string, string, unknown][] = [];
   const commands = new Map<string, (params: unknown, context: CommandContext) => Promise<unknown>>();
   const listeners = new Map<string, (data: Record<string, unknown>) => void>();
-  const statuses: [string, string][] = [];
-  const changes: [string, string, unknown, number][] = [];
-  const replies: [number, unknown][] = [];
-  let statusRequest: (request: StatusRequest) => void = () => {};
+  const statuses: [string, string, unknown][] = [];
   const port: ServicePorts = {
     request: async (name, params) => {
       calls.push([name, params]);
@@ -81,17 +79,14 @@ function ports(patchOutcome = "applied") {
       throw new Error(`${where}: ${text}`);
     },
     command: async (name, run) => void commands.set(name, run),
-    status: async (name, surface) => void statuses.push([name, surface]),
-    changed: async (name, surface, value, version) => void changes.push([name, surface, value, version]),
-    onStatusRequest: (listener) => void (statusRequest = listener),
-    reply: async (id, payload) => void replies.push([id, payload]),
+    status: async (name, surface, source) => void statuses.push([name, surface, source.read()]),
     room: async (surface, _start, changed) => {
       const made = fakeRoom(surface, ran);
       made.setChanged(changed);
       return made.room;
     },
   };
-  return { port, calls, ran, commands, listeners, statuses, changes, replies, ask: (request: StatusRequest) => statusRequest(request) };
+  return { port, calls, ran, commands, listeners, statuses };
 }
 
 async function started(patchOutcome?: string) {
@@ -112,7 +107,7 @@ describe("the room service", () => {
     expect(calls[0]).toEqual(["ui.on", {}]);
     await mount("tab-1");
     expect(calls[1]).toMatchObject(["ui.state", { surface: "tab-1", revision: 1, lists: { conversation: { length: 0, from: 0 } } }]);
-    expect(statuses).toEqual(declared.statuses.map((name) => [name, "tab-1"]));
+    expect(statuses).toEqual(declared.statuses.map((name) => [name, "tab-1", { entries: 0 }]));
     expect(service.surfaces()).toEqual(["tab-1"]);
   });
 
@@ -146,18 +141,14 @@ describe("the room service", () => {
     expect(calls.at(-1)).toMatchObject(["ui.state", { surface: "tab-1", revision: 2 }]);
   });
 
-  it("serves a watch of a status of a surface with each changed value and its version", async () => {
-    const { commands, changes, replies, ask, service, mount } = await started();
+  it("gives the view of a list that core reports with ui.scrolled to the room of its surface", async () => {
+    const { ran, listeners, mount } = await started();
     await mount("tab-1");
-    ask({ id: 7, served: "tab-1", method: "status.watch", params: { name: `${P}.conversation` } });
-    await service.settled();
-    await commands.get(`${P}.message.send`)!({ text: "x" }, { caller: { kind: "surface", surface: "tab-1" } });
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(replies).toEqual([[7, { result: null }]]);
-    expect(changes).toEqual([
-      [`${P}.conversation`, "tab-1", { entries: 0 }, 1],
-      [`${P}.conversation`, "tab-1", { entries: 1 }, 2],
-    ]);
+    await mount("tab-2");
+    const view = { surface: "tab-2", list: "conversation", first: 2, visible: 10, length: 15, atEnd: false };
+    listeners.get("ui.scrolled")!(view);
+    listeners.get("ui.scrolled")!({ ...view, surface: "tab-9" });
+    expect(ran).toEqual([["tab-2", "scrolled", { list: "conversation", first: 2, visible: 10, length: 15, atEnd: false }]]);
   });
 });
 
@@ -180,6 +171,7 @@ describe("the commands of the room (C264)", () => {
 
   it("gives a room a handler and a status for every declaration", async () => {
     const reports: string[] = [];
+    const scrolls: [string, string][] = [];
     const room = await createRoom(
       {
         surface: "tab-1",
@@ -197,6 +189,7 @@ describe("the commands of the room (C264)", () => {
         writeState: async () => {},
         title: async () => {},
         keep: async () => {},
+        scroll: async (list, to) => void scrolls.push([list, to]),
         report: (where, text) => void reports.push(`${where}: ${text}`),
         changed: () => {},
         now: () => 0,
@@ -209,6 +202,11 @@ describe("the commands of the room (C264)", () => {
     await expect(room.commands[`${P}.mood.set`]({ value: "glad" })).resolves.toEqual({ mood: "glad" });
     expect(room.view().state.composer.mood).toBe("glad");
     await expect(room.commands[`${P}.mention.insert`]({ name: "Ann", text: "hi @a", caret: 5 })).resolves.toEqual({ text: "hi @Ann ", caret: 8 });
+    // The follow mode comes from the view of the conversation that core reports (core plugin-ui.md#messages, ui.scrolled).
+    room.scrolled({ list: "conversation", first: 0, visible: 5, length: 9, atEnd: false });
+    expect(room.view().state.follow.unseen).toBe(4);
+    await room.commands[`${P}.conversation.scroll.bottom`]({});
+    expect(scrolls).toEqual([["conversation", "end"]]);
     room.dispose();
   });
 });
