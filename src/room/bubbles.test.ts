@@ -2,7 +2,7 @@
 // stable color by the order of the group, room lines as centered system lines, reports, claims and releases as notes under the bubble of their
 // member, sections as blocks of the bubble, and a divider with the round number before each round of the members.
 import { describe, expect, it } from "vitest";
-import { conversationView, elapsedLabel, lineTime, nextLabelChange } from "./bubbles";
+import { conversationView, elapsedLabel } from "./bubbles";
 import type { StatusEntry } from "./conversation-status";
 
 const entry = (speaker: string, text: string, elapsedMs: number | null = null, sections: StatusEntry["sections"] = []): StatusEntry => ({
@@ -72,55 +72,5 @@ describe("elapsedLabel", () => {
     expect(elapsedLabel(12400, "ko")).toBe("12.4초");
     expect(elapsedLabel(12400, "en")).toBe("12.4 s");
     expect(elapsedLabel(0, "ko")).toBe("0.0초");
-  });
-});
-
-// The counter of a waiting member (docs/spec/room.md#timing): the view schedules one callback at the next change of the label, so the
-// writes and the callbacks over a wait are as many as the label changes, not as many as the display frames.
-describe("nextLabelChange", () => {
-  it("schedules each callback at a change of the real elapsedLabel, once per change over a ten-minute wait", () => {
-    const span = 10 * 60 * 1000;
-    let changes = 0;
-    for (let ms = 1; ms <= span; ms += 1) if (elapsedLabel(ms, "ko") !== elapsedLabel(ms - 1, "ko")) changes += 1;
-    let callbacks = 0;
-    let writes = 0;
-    let shown = elapsedLabel(0, "ko");
-    for (let ms = 0; ms < span; ) {
-      const delay = nextLabelChange(ms);
-      expect(delay).toBeGreaterThan(0);
-      ms += delay;
-      if (ms > span) break;
-      callbacks += 1;
-      const label = elapsedLabel(ms, "ko");
-      expect(elapsedLabel(ms - 1, "ko")).not.toBe(label);
-      if (label !== shown) {
-        writes += 1;
-        shown = label;
-      }
-    }
-    expect(callbacks).toBe(changes);
-    expect(writes).toBe(changes);
-  });
-});
-
-// C199 (docs/spec/room.md#timing): each bubble and each line of the room shows the time of its line in the local time of the window.
-describe("lineTime", () => {
-  // Local times, so the labels do not depend on the time zone of the run.
-  const now = new Date(2026, 11, 8, 17, 30).getTime();
-
-  it("shows HH:mm for a line of today", () => {
-    expect(lineTime(new Date(2026, 11, 8, 9, 5).getTime(), now, "en")).toBe("09:05");
-    expect(lineTime(new Date(2026, 11, 8, 0, 0).getTime(), now, "ko")).toBe("00:00");
-  });
-
-  it("shows the date in the form of the page language and HH:mm for an older line, with the year only for another year", () => {
-    expect(lineTime(new Date(2026, 11, 7, 23, 59).getTime(), now, "en")).toBe("Dec 7 23:59");
-    expect(lineTime(new Date(2026, 11, 7, 23, 59).getTime(), now, "ko")).toBe("12월 7일 23:59");
-    expect(lineTime(new Date(2025, 0, 2, 8, 0).getTime(), now, "en")).toBe("Jan 2, 2025 08:00");
-    expect(lineTime(new Date(2025, 0, 2, 8, 0).getTime(), now, "ko")).toBe("2025년 1월 2일 08:00");
-  });
-
-  it("shows nothing for a line kept from before the room recorded times", () => {
-    expect(lineTime(null, now, "en")).toBeNull();
   });
 });

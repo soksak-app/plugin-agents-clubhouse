@@ -152,10 +152,9 @@
                     }
                   },
                   {
-                    "kind": "Text",
+                    "kind": "ElapsedText",
                     "props": {
-                      "text": "item:/at",
-                      "size": "caption",
+                      "start": "item:/at",
                       "tone": "muted"
                     },
                     "when": {
@@ -233,10 +232,9 @@
                         }
                       },
                       {
-                        "kind": "Text",
+                        "kind": "ElapsedText",
                         "props": {
-                          "text": "item:/at",
-                          "size": "caption",
+                          "start": "item:/at",
                           "tone": "muted"
                         },
                         "when": {

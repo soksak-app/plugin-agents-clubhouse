@@ -4,7 +4,7 @@
 
 import { richBlocks, type RichBlock } from "./rich-text";
 import { t, tp } from "../i18n";
-import { conversationView, elapsedLabel, lineTime } from "./bubbles";
+import { conversationView, elapsedLabel } from "./bubbles";
 import { waitLabel, type ConversationValue, type WaitingMember } from "./conversation-status";
 import { initialsOf, memberState, type MemberState } from "./member-card";
 import type { RoomMember } from "./members";
@@ -58,7 +58,7 @@ export interface NoteRow {
 /** A row of the conversation, in drawing order. `index` is the record entry of the row, null for a round divider. */
 export type ConversationRow =
   | { kind: "divider"; key: string; index: null; text: string }
-  | { kind: "system"; key: string; index: number; text: string; at: string | null; received: string | null }
+  | { kind: "system"; key: string; index: number; text: string; at: number | null; received: string | null }
   | { kind: "notes"; key: string; index: number; side: "start"; color: number | null; who: string; notes: NoteRow[] }
   | {
       kind: "bubble";
@@ -71,7 +71,9 @@ export type ConversationRow =
       sectioned: boolean;
       color: number | null;
       who: string;
-      at: string | null;
+      // The start time of the record line (ms), which the host clock draws as the time since then; null for a line without a time.
+      at: number | null;
+      // The finished time of the turn of the answer, which does not count on.
       elapsed: string | null;
       // The text of a bubble without sections; an answer with sections shows one block per addressee instead.
       text: string;
@@ -85,13 +87,12 @@ export type ConversationRow =
 
 /**
  * The rows of the conversation of `value`, the conversation status, with the members in group order `order` and their names by
- * `memberName`; the time of each line is read against the clock `now` (C199, docs/spec/room.md#timing).
+ * `memberName`; each line carries its start time, which the host clock draws (C267, docs/spec/room.md#timing).
  */
 export function conversationRows(
   value: ConversationValue,
   order: readonly string[],
   memberName: (id: string) => string,
-  now: number,
   lang: Lang,
 ): ConversationRow[] {
   // The small mark of the members that received a line, null for a line that no member received (C198).
@@ -99,7 +100,7 @@ export function conversationRows(
     const names = (value.entries[index]?.receivedBy ?? []).map(memberName);
     return names.length === 0 ? null : tp("receivedBy", lang, { members: names.join(", ") });
   };
-  const at = (index: number): string | null => lineTime(value.entries[index]?.at ?? null, now, lang);
+  const at = (index: number): number | null => value.entries[index]?.at ?? null;
   const color = (place: number | null): number | null => (place === null ? null : place % MEMBER_COLORS);
   const names = [...order, ...order.map(memberName), "all", "owner"];
   const notes = (list: readonly { kind: string; text: string }[]): NoteRow[] => list.map((note) => ({ kind: note.kind, text: note.text }));
@@ -155,10 +156,6 @@ export function waitRows(value: ConversationValue, memberName: (id: string) => s
   }));
 }
 
-/** The text of a waiting line at `elapsedMs` after its start: the text, a middle dot and the elapsed label. */
-export function waitText(text: string, elapsedMs: number, lang: Lang): string {
-  return `${text} · ${elapsedLabel(elapsedMs, lang)}`;
-}
 
 /** The box of a blocked member: its question, the screen rows, the choices of a cursor list and the answer button (docs/spec/room.md#questions). */
 export interface QuestionRow {

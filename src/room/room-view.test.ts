@@ -41,7 +41,6 @@ describe("conversationRows", () => {
       value({ entries: [entry("owner", "build it"), entry("b", "plan", { elapsedMs: 12400, receivedBy: ["a"] }), entry("clubhouse", "settled")] }),
       ["a", "b"],
       memberName,
-      0,
       "en",
     );
     expect(rows.map((row) => [row.kind, row.key])).toEqual([["bubble", "entry-0"], ["divider", "round-1"], ["bubble", "entry-1"], ["system", "entry-2"]]);
@@ -49,7 +48,7 @@ describe("conversationRows", () => {
     expect(rows[1]).toMatchObject({ text: "round 1", index: null });
     expect(rows[2]).toMatchObject({ owner: false, who: "Beta Two", color: 1, received: "received by Alpha" });
     expect(rows[3]).toMatchObject({ text: "settled", at: null });
-    expect(conversationRows(value({ entries: [entry("owner", "go")] }), [], memberName, 0, "ko")[0]).toMatchObject({ who: "나" });
+    expect(conversationRows(value({ entries: [entry("owner", "go")] }), [], memberName, "ko")[0]).toMatchObject({ who: "나" });
   });
 
   it("gives each line its start time for the host clock, and a bubble the finished time of its turn as text (C267)", () => {
@@ -57,7 +56,6 @@ describe("conversationRows", () => {
       value({ entries: [entry("b", "plan", { at: 1000, elapsedMs: 12400 }), entry("clubhouse", "settled", { at: 2000 }), entry("owner", "go")] }),
       ["b"],
       memberName,
-      5000,
       "en",
     );
     expect(rows.filter((row) => row.kind !== "divider").map((row) => ("at" in row ? row.at : undefined))).toEqual([1000, 2000, null]);
@@ -70,7 +68,6 @@ describe("conversationRows", () => {
       value({ entries: [entry("owner", "go"), entry("a", "x", { sections: [{ to: "all", text: "1" }, { to: "owner", text: "2" }, { to: "b", text: "3" }] })] }),
       order,
       memberName,
-      0,
       "en",
     );
     const bubble = rows.find((row) => row.kind === "bubble" && !row.owner);
@@ -78,7 +75,7 @@ describe("conversationRows", () => {
   });
 
   it("gives each bubble and section the RichText blocks of its text, with mentions of the members (C266)", () => {
-    const rows = conversationRows(value({ entries: [entry("a", "hi @b", { sections: [{ to: "b", text: "- @all" }] })] }), ["a", "b"], memberName, 0, "en");
+    const rows = conversationRows(value({ entries: [entry("a", "hi @b", { sections: [{ to: "b", text: "- @all" }] })] }), ["a", "b"], memberName, "en");
     expect(rows.find((row) => row.kind === "bubble")).toMatchObject({
       blocks: [{ block: "paragraph", runs: [{ text: "hi " }, { text: "@b", mention: true }] }],
       sections: [{ to: "@Beta Two", text: "- @all", blocks: [{ block: "item", runs: [{ text: "@all", mention: true }] }] }],

@@ -799,7 +799,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
       },
       lists: roomUiLists({
         members: memberCards(members, (id) => memberSessions.has(id), waitedMembers(), (id) => roomCheck.problemOf(id), lang),
-        conversation: conversationRows(shown, members.map((entry) => entry.id), memberName, ports.now(), lang),
+        conversation: conversationRows(shown, members.map((entry) => entry.id), memberName, lang),
         waiting: waits,
         questions: questionRows(shown, memberName, lang),
         mentions: members.map((entry) => entry.name),

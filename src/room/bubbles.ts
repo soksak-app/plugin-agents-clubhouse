@@ -4,7 +4,6 @@
 // that turn: it is a compact note at its place in the record until that answer arrives, and then under that answer. A release follows
 // the answer at the close of a turn, so it goes under the last answer of its member. A divider with the round number goes
 // before the first answer after a line of the owner and before each answer of a member that already answered since that line.
-import { format, isSameDay, isSameYear } from "date-fns";
 import type { AnswerSection } from "./sections";
 import type { StatusEntry } from "./conversation-status";
 
@@ -95,34 +94,8 @@ export function conversationView(entries: readonly StatusEntry[], order: readonl
   return items;
 }
 
-// The time of a record line in the local time of the window (C199, docs/spec/room.md#timing): HH:mm for a line of the day of `now`, and the
-// date in the form of the page language before it for an older line, with the year only for a line of another year; null for a line
-// kept from before the room recorded times, which shows no time.
-export function lineTime(at: number | null, now: number, lang: "en" | "ko"): string | null {
-  if (at === null) return null;
-  if (isSameDay(at, now)) return format(at, "HH:mm");
-  const sameYear = isSameYear(at, now);
-  if (lang === "ko") return format(at, sameYear ? "M월 d일 HH:mm" : "yyyy년 M월 d일 HH:mm");
-  return format(at, sameYear ? "MMM d HH:mm" : "MMM d, yyyy HH:mm");
-}
-
 // The time of a turn in seconds with one decimal.
 export function elapsedLabel(ms: number, lang: "en" | "ko"): string {
   const seconds = (ms / 1000).toFixed(1);
   return lang === "ko" ? `${seconds}초` : `${seconds} s`;
-}
-
-// The unit of the label: elapsedLabel shows tenths of a second through toFixed, so the label changes once per 100 ms near each 50 ms
-// mark; the binary value of a mark such as 0.15 can round down, so the change is found from the label itself.
-const LABEL_UNIT_MS = 100;
-
-// The whole milliseconds from `ms` to the next change of elapsedLabel, always positive (docs/spec/room.md#timing).
-export function nextLabelChange(ms: number): number {
-  const label = elapsedLabel(ms, "en");
-  const half = LABEL_UNIT_MS / 2;
-  const phase = (((ms - half) % LABEL_UNIT_MS) + LABEL_UNIT_MS) % LABEL_UNIT_MS;
-  // Two milliseconds before the nominal mark, so a mark that rounds early is not passed.
-  let next = Math.max(ms + 1, ms + LABEL_UNIT_MS - phase - 2);
-  while (elapsedLabel(next, "en") === label) next += 1;
-  return next - ms;
 }

@@ -36,7 +36,7 @@ const notes = node("Each", { props: { items: "item:/notes" }, item: text({ forma
 const received = maybe("item:/received", text("item:/received", { size: "caption", tone: "muted" }));
 const who = node("Row", {}, [
   text("item:/who", { weight: "strong", size: "caption" }),
-  maybe("item:/at", text("item:/at", { size: "caption", tone: "muted" })),
+  maybe("item:/at", node("ElapsedText", { props: { start: "item:/at", tone: "muted" } })),
   maybe("item:/elapsed", text("item:/elapsed", { size: "caption", tone: "muted" })),
 ]);
 // The sections of an answer (Each draws its item for each element of an array of the row): one block per addressee under its @name.
@@ -50,7 +50,7 @@ const conversationRow = node("Switch", {
   on: "item:/kind",
   cases: {
     divider: node("Divider", { props: { label: "item:/text" } }),
-    system: node("Column", { props: { align: "center" } }, [text("item:/text", { tone: "muted", size: "caption" }), maybe("item:/at", text("item:/at", { size: "caption", tone: "muted" })), received]),
+    system: node("Column", { props: { align: "center" } }, [text("item:/text", { tone: "muted", size: "caption" }), maybe("item:/at", node("ElapsedText", { props: { start: "item:/at", tone: "muted" } })), received]),
     notes: node("Column", { props: { align: "start" } }, [text("item:/who", { weight: "strong", size: "caption" }), notes]),
     bubble: node("Column", { props: { align: "item:/side" } }, [
       who,

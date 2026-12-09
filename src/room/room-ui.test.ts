@@ -20,7 +20,7 @@ function view(entries: StatusEntry[], unseen = 0): RoomUiView {
     },
     lists: roomUiLists({
       members: memberCards([{ id: "a", name: "Alpha", leader: true }], () => true, new Set(), () => null, "en"),
-      conversation: conversationRows(value, ["a"], names, 0, "en"),
+      conversation: conversationRows(value, ["a"], names, "en"),
       waiting: waitRows(value, names, "en"),
       questions: questionRows(value, names, "en"),
       mentions: ["Alpha"],
