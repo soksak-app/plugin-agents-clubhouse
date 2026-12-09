@@ -1,10 +1,11 @@
 // The service of the room spec surfaces (core docs/spec/plugin-ui.md#messages): it subscribes with ui.on, builds one room per mounted
 // surface (src/room/room-core.ts), sends its view as ui.state at the mount and as ui.patch after each change, answers ui.rows, and
-// serves the commands and the statuses of the rooms. A command of the tree carries its surface in the caller of its request; each
-// status is registered per surface ({kind: "status", name, surface}, plugin-ui.md#elements-and-statuses-of-a-spec-surface). Nothing
-// here touches the DOM, so a test drives it through its ports.
+// serves the commands and the statuses of the rooms and gives each room the view of its lists (ui.scrolled). A command of the tree
+// carries its surface in the caller of its request; each status is registered per surface with its source, which the exposure of
+// the service answers (createExpose status with {surface}, plugin-ui.md#elements-and-statuses-of-a-spec-surface). Nothing here touches
+// the DOM, so a test drives it through its ports.
 
-import type { Room } from "./room-core";
+import type { Room, StatusSource } from "./room-core";
 import { LIST_NAMES, uiPatch, uiState, type RoomUiView } from "./room-ui";
 
 /** The context that a command handler receives: the caller of the request and, for a press of a spec surface, its ui. */
@@ -13,26 +14,15 @@ export interface CommandContext {
   ui?: { surface?: string; revision?: number } | null;
 }
 
-/** A forwarded status request for a status registered on a served spec surface. */
-export interface StatusRequest {
-  id: number;
-  served: string;
-  method: string;
-  params: { name?: string } | null;
-}
-
 /** The calls and events of the service. */
 export interface ServicePorts {
   request(name: string, params: unknown): Promise<unknown>;
-  on(event: "ui.mounted" | "ui.unmounted" | "ui.rows", listener: (data: Record<string, unknown>) => void): void;
+  on(event: "ui.mounted" | "ui.unmounted" | "ui.rows" | "ui.scrolled", listener: (data: Record<string, unknown>) => void): void;
   report(where: string, text: string): void;
   /** Registers a command of the plugin on the service; each request runs `run` with its params and context. */
   command(name: string, run: (params: unknown, context: CommandContext) => Promise<unknown>): Promise<void>;
-  /** Registers a status on a spec surface, sends a value of its watch, and answers a forwarded status request. */
-  status(name: string, surface: string): Promise<void>;
-  changed(name: string, surface: string, value: unknown, version: number): Promise<void>;
-  onStatusRequest(listener: (request: StatusRequest) => void): void;
-  reply(id: number, payload: { result: unknown } | { error: { code: number; message: string } }): Promise<void>;
+  /** Registers a status on a spec surface with its source, whose reads and watches the exposure of the service answers. */
+  status(name: string, surface: string, source: StatusSource): Promise<void>;
   /** Builds the room of a mounted surface; `changed` runs after each change of what the room shows. */
   room(surface: string, start: Record<string, unknown>, changed: () => void): Promise<Room>;
 }
@@ -51,10 +41,8 @@ interface Served {
   // The publish that runs, which the next one follows, and whether a change waits for the next publish.
   running: Promise<void>;
   dirty: boolean;
-  watches: Map<string, { version: number; stop: () => void }>;
 }
 
-const FAILED = -32000;
 // The commands of a member CLI, each of which names the token of a turn (src/room/answer.ts, src/room/work-reports.ts).
 const TOKEN_COMMANDS = new Set(["answer", "read", "report", "claim", "release"].map((one) => `soksak-plugin-agents-clubhouse.${one}`));
 const text = (error: unknown): string => String((error as Error)?.message ?? error);
@@ -99,19 +87,25 @@ export function createRoomService(ports: ServicePorts, declared: ServiceDeclarat
       if (ready) changed(surface);
     });
     const view = room.view();
-    const served: Served = { surface, room, view, revision: Number(data.revision ?? 0) + 1, running: Promise.resolve(), dirty: false, watches: new Map() };
+    const served: Served = { surface, room, view, revision: Number(data.revision ?? 0) + 1, running: Promise.resolve(), dirty: false };
     rooms.get(surface)?.room.dispose();
     rooms.set(surface, served);
     ready = true;
     await ports.request("ui.state", uiState(surface, served.revision, view));
-    for (const name of declared.statuses) await ports.status(name, surface);
+    for (const name of declared.statuses) {
+      // A status of a surface is read from the room that serves it now, so a room built again for the surface keeps its registration.
+      const source: StatusSource = {
+        read: () => statusOf(surface, name).read(),
+        subscribe: (listener) => statusOf(surface, name).subscribe(listener),
+      };
+      await ports.status(name, surface, source);
+    }
   }
 
   function unmounted(surface: string): void {
     const served = rooms.get(surface);
     if (served === undefined) return;
     rooms.delete(surface);
-    for (const watch of served.watches.values()) watch.stop();
     served.room.dispose();
   }
 
@@ -158,39 +152,11 @@ export function createRoomService(ports: ServicePorts, declared: ServiceDeclarat
     throw refusal;
   }
 
-  function answerStatus(request: StatusRequest): void {
-    const answer = async (): Promise<unknown> => {
-      const name = request.params?.name;
-      const served = rooms.get(request.served);
-      if (served === undefined) throw new Error(`ui ${request.served}: not a mounted room`);
-      const status = typeof name === "string" ? served.room.statuses[name] : undefined;
-      if (status === undefined) throw new Error(`status ${name} is not registered`);
-      if (request.method === "status.get") return status.read();
-      if (request.method === "status.unwatch") {
-        served.watches.get(name!)?.stop();
-        served.watches.delete(name!);
-        return null;
-      }
-      if (request.method !== "status.watch") throw new Error(`unknown method ${request.method}`);
-      served.watches.get(name!)?.stop();
-      let last: string | undefined;
-      const watch = { version: 0, stop: () => {} };
-      const send = (value: unknown): void => {
-        const next = JSON.stringify(value);
-        if (next === last) return;
-        last = next;
-        watch.version += 1;
-        ports.changed(name!, served.surface, value, watch.version).catch(failed(`status ${name}`));
-      };
-      watch.stop = status.subscribe(send);
-      served.watches.set(name!, watch);
-      send(status.read());
-      return null;
-    };
-    answer().then(
-      (result) => ports.reply(request.id, { result: result ?? null }),
-      (error) => ports.reply(request.id, { error: { code: FAILED, message: text(error) } }),
-    ).catch(failed("status reply"));
+  // The status name of the room that serves surface now.
+  function statusOf(surface: string, name: string): StatusSource {
+    const status = rooms.get(surface)?.room.statuses[name];
+    if (status === undefined) throw new Error(`status ${name} of ${surface} is not served`);
+    return status;
   }
 
   return {
@@ -203,7 +169,11 @@ export function createRoomService(ports: ServicePorts, declared: ServiceDeclarat
       });
       ports.on("ui.unmounted", (data) => unmounted(String(data.surface)));
       ports.on("ui.rows", (data) => void rows(data).catch(failed("ui.rows")));
-      ports.onStatusRequest(answerStatus);
+      // The view of a list that core reports goes to the room of its surface (core docs/spec/plugin-ui.md#messages).
+      ports.on("ui.scrolled", (data) => {
+        const { surface, list, first, visible, length, atEnd } = data as Record<string, any>;
+        rooms.get(String(surface))?.room.scrolled({ list: String(list), first: Number(first), visible: Number(visible), length: Number(length), atEnd: atEnd === true });
+      });
       await Promise.all(declared.commands.map((name) => ports.command(name, (params, context) => run(name, params, context))));
       await ports.request("ui.on", {});
     },

@@ -9,6 +9,16 @@ export interface CardView {
   onResize(listener: () => void): () => void;
 }
 
+/**
+ * The applied frame of surface in the value of core.surfaces, an array of entries {surface, applied: {x, y, w, h}} in window points on
+ * every host (core docs/spec/exposure.md), with scale; a surface without an entry or without an applied frame measures zero.
+ */
+export function appliedSize(value: unknown, surface: string, scale: number): SessionSize {
+  const entries = (Array.isArray(value) ? value : []) as { surface?: unknown; applied?: { w?: unknown; h?: unknown } | null }[];
+  const applied = entries.find((entry) => entry?.surface === surface)?.applied;
+  return { width: Number(applied?.w ?? 0), height: Number(applied?.h ?? 0), scale };
+}
+
 const positive = (size: SessionSize): boolean =>
   [size.width, size.height, size.scale].every((value) => Number.isFinite(value) && value > 0);
 

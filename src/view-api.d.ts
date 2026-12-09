@@ -17,10 +17,11 @@ declare module "@soksak/plugin-api/view" {
   export interface ViewBridge {
     calls: { request(command: string, params: unknown): Promise<any> };
     commands: { register(name: string, run: (params: any, context: unknown) => unknown): Promise<void> };
+    // A service registers a status on a spec surface and sends its values with that surface (core docs/spec/plugin-ui.md).
     exposure: {
-      register(kind: string, name: string): Promise<unknown>;
+      register(kind: string, name: string, options?: { surface: string }): Promise<unknown>;
       reply(id: number, payload: unknown): Promise<unknown>;
-      changed(name: string, value: unknown, version: number): Promise<unknown>;
+      changed(name: string, value: unknown, version: number, surface?: string): Promise<unknown>;
     };
     runtime: {
       native: { on(name: string, listener: (event: any) => void): Promise<() => void> };
@@ -29,13 +30,14 @@ declare module "@soksak/plugin-api/view" {
       status: { watch(name: string, listener: (value: unknown) => void, options?: { surface: string }): Promise<() => void> };
       // A program that plugin.json declares in programs (core docs/spec/native-surfaces.md#program-runs).
       program: { run(name: string, args: string[]): Promise<{ code: number; stdout: string; stderr: string; truncated: { stdout: boolean; stderr: boolean } }> };
+      // {surface} of a service names a spec surface of its plugin, whose project the calls read and write (core docs/spec/plugin-ui.md).
       data: {
-        get(key: string): Promise<unknown>;
-        set(key: string, value: unknown): Promise<unknown>;
-        change(key: string, next: (value: unknown) => unknown): Promise<unknown>;
+        get(key: string, options?: { plugin?: string; surface?: string }): Promise<unknown>;
+        set(key: string, value: unknown, options?: { surface?: string }): Promise<unknown>;
+        change(key: string, next: (value: unknown) => unknown, options?: { surface?: string }): Promise<unknown>;
         // A change of the project data of the view's plugin, or with {plugin} of the data of a dependency that the view reads (core
         // docs/spec/plugins.md#project-data); the listener gets the event.
-        on(listener: (event: unknown) => void, options?: { plugin?: string }): Promise<() => void>;
+        on(listener: (event: unknown) => void, options?: { plugin?: string; surface?: string }): Promise<() => void>;
       };
       theme(listener: (theme: unknown) => void): { ready: Promise<void>; dispose: Promise<() => void> };
       error(where: string, text: string): Promise<void>;
@@ -55,7 +57,8 @@ declare module "@soksak/plugin-api" {
   export interface ExposeApi {
     command(name: string, run: (params: any) => unknown): Promise<void>;
     element(name: string, target: object | (() => object[])): Promise<void>;
-    status(name: string, read: () => unknown, subscribe: (listener: (value: unknown) => void) => () => void): Promise<void>;
+    // options.surface names a spec surface of the plugin of a service, which holds the status (core docs/spec/plugin-ui.md).
+    status(name: string, read: () => unknown, subscribe: (listener: (value: unknown) => void) => () => void, options?: { surface: string }): Promise<void>;
     dispose(): Promise<void>;
     // The shared binder of the page (core docs/spec/exposure.md): bind connects an element to a declared command, run runs one.
     bind(
@@ -68,10 +71,10 @@ declare module "@soksak/plugin-api" {
   }
   export function createExpose(
     port: {
-      register(kind: string, name: string): Promise<void>;
-      onRequest(answer: (request: { id: number; method: string; params: any }) => void): Promise<() => void>;
+      register(kind: string, name: string, options?: { surface: string }): Promise<unknown>;
+      onRequest(answer: (request: { id: number; method: string; params: any; served?: string }) => void): Promise<() => void>;
       reply(id: number, payload: unknown): Promise<unknown>;
-      changed(name: string, value: unknown, version: number): Promise<unknown>;
+      changed(name: string, value: unknown, version: number, surface?: string): Promise<unknown>;
       report(text: string): Promise<unknown>;
     },
     load: () => unknown,

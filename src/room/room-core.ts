@@ -9,7 +9,7 @@ import type { RoomState } from "./commands";
 import { createRoomCommands } from "./commands";
 import { closeEndedTabs, createArrangementStatus, endedRoomSession } from "./arrangement";
 import { isolatedProgram } from "./isolation";
-import { createFollow } from "./follow";
+import { createFollow, type ScrolledView } from "./follow";
 import { createStopState } from "./stop-state";
 import { readAgentDefinitions, startFolders, type AgentDataGet, type AgentDefinition } from "./definitions";
 import type { Collections } from "./collections";
@@ -73,6 +73,8 @@ export interface RoomCorePorts {
   writeState(state: unknown): Promise<void>;
   title(text: string): Promise<void>;
   keep(on: boolean): Promise<void>;
+  /** Asks core to show the start or the end of a list of the surface (ui.scroll, core docs/spec/plugin-ui.md#messages). */
+  scroll(list: string, to: "start" | "end"): Promise<void>;
   report(where: string, text: string): void;
   /** Runs after each change of what the room shows. */
   changed(): void;
@@ -89,6 +91,8 @@ export interface Room {
   commands: Record<string, (params: any) => Promise<unknown>>;
   statuses: Record<string, StatusSource>;
   view(): RoomUiView;
+  /** The view of a list of the surface that core reports with ui.scrolled (core docs/spec/plugin-ui.md#messages). */
+  scrolled(view: ScrolledView & { list: string }): void;
   dispose(): void;
 }
 
@@ -226,10 +230,14 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
     members: members.map((member) => ({ id: member.id, leader: member.leader })),
     transport: { ...transport, notIsolated: [...transport.notIsolated] },
   });
-  // The spec surface keeps the conversation at its end itself (List stick end), so the room follows always and counts no unseen entry.
+  // Core keeps the conversation at its end while it shows its end (List stick end) and reports its view with ui.scrolled, from which
+  // the room follows or counts the unseen rows.
   type ViewState = { following: boolean; unseen: number; stopEnabled: boolean };
   const viewListeners = listeners<ViewState>();
-  const follow = createFollow({ atBottom: () => true, scrollToBottom: () => {}, changed: () => publishView() });
+  const follow = createFollow({
+    scrollToEnd: () => void ports.scroll("conversation", "end").catch((error: unknown) => ports.report("conversation", String((error as Error)?.message ?? error))),
+    changed: () => publishView(),
+  });
   const viewState = (): ViewState => ({ ...follow.state(), stopEnabled: stopState.enabled() });
   const publishView = (): void => {
     viewListeners.publish(viewState());
@@ -857,6 +865,9 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
       [`${P}.transport`]: { read: () => ({ ...transport }), subscribe: (listener) => transportListeners.subscribe(listener) },
     },
     view,
+    scrolled: (scrolled) => {
+      if (scrolled.list === "conversation") follow.scrolled(scrolled);
+    },
     dispose: () => {
       for (const end of ends.splice(0)) end();
     },
