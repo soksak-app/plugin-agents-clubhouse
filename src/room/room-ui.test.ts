@@ -97,6 +97,12 @@ describe("ui.state and ui.patch", () => {
 });
 
 describe("ui/room.json", () => {
+  it("draws the text of a bubble and of each section as RichText blocks on the accent of the owner (C266)", () => {
+    const json = JSON.stringify(ROOM_SPEC);
+    expect(json).toContain('{"kind":"RichText","props":{"blocks":"item:/blocks","onAccent":"item:/owner"}}');
+    expect(json).not.toContain('"wrap":"pre"');
+  });
+
   it("is the tree of src/room/room-spec.ts", async () => {
     const { readFileSync } = await import("node:fs");
     expect(JSON.parse(readFileSync(new URL("../../ui/room.json", import.meta.url), "utf8"))).toEqual(ROOM_SPEC);
@@ -116,7 +122,7 @@ describe("the kinds of the room tree", () => {
       }
     };
     walk(ROOM_SPEC);
-    const generic = ["Avatar", "Button", "Card", "ChoiceGroup", "Column", "Divider", "Each", "ElapsedText", "List", "Row", "Select", "Switch", "Text", "TextArea"];
+    const generic = ["Avatar", "Button", "Card", "ChoiceGroup", "Column", "Divider", "Each", "ElapsedText", "List", "RichText", "Row", "Select", "Switch", "Text", "TextArea"];
     expect([...kinds].sort().filter((kind) => !generic.includes(kind))).toEqual([]);
   });
 });

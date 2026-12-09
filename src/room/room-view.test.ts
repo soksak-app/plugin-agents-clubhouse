@@ -64,6 +64,14 @@ describe("conversationRows", () => {
     const bubble = rows.find((row) => row.kind === "bubble" && !row.owner);
     expect(bubble).toMatchObject({ color: 0, sections: [{ to: "@all", text: "1" }, { to: "@owner", text: "2" }, { to: "@Beta Two", text: "3" }] });
   });
+
+  it("gives each bubble and section the RichText blocks of its text, with mentions of the members (C266)", () => {
+    const rows = conversationRows(value({ entries: [entry("a", "hi @b", { sections: [{ to: "b", text: "- @all" }] })] }), ["a", "b"], memberName, 0, "en");
+    expect(rows.find((row) => row.kind === "bubble")).toMatchObject({
+      blocks: [{ block: "paragraph", runs: [{ text: "hi " }, { text: "@b", mention: true }] }],
+      sections: [{ to: "@Beta Two", text: "- @all", blocks: [{ block: "item", runs: [{ text: "@all", mention: true }] }] }],
+    });
+  });
 });
 
 describe("waitRows and questionRows", () => {
