@@ -46,11 +46,14 @@ export interface RecordState {
   checkpoints: { index: number; offset: number }[];
 }
 
+// The state that the room writes since C252: the record in place of the conversation and the addressed lists (docs/spec/room.md#restart).
+export type WrittenRoomState = Omit<RoomState, "conversation" | "addressed" | "record"> & { record: RecordState };
+
 // The largest tab state that surface.unload of plugin.json declares.
 export const ROOM_STATE_MAX_BYTES = 1048576;
 
 // The JSON of the state that the room writes; a state over the declared size is refused with its size.
-export function serializedRoomState(state: RoomState): string {
+export function serializedRoomState(state: RoomState | WrittenRoomState): string {
   const json = JSON.stringify(state);
   const bytes = new TextEncoder().encode(json).length;
   if (bytes > ROOM_STATE_MAX_BYTES) throw new Error(`the state is ${bytes} bytes, over the limit of ${ROOM_STATE_MAX_BYTES} bytes`);

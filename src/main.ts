@@ -32,7 +32,8 @@ import { createSubmitQueue } from "./room/submit-queue";
 import { createHarvester } from "./room/harvest";
 import { CLAIM_COMMAND, RELEASE_COMMAND, REPORT_COMMAND, createWorkReports, type WorkReports } from "./room/work-reports";
 import { answerSections } from "./room/sections";
-import { createRoomRecord, leaderRoute, receivedBy, settledRelay } from "./room/room-record";
+import { leaderRoute, receivedBy, recordOverFile, settledRelay } from "./room/room-record";
+import { openRecord, viewTabFile } from "./room/record-store";
 import { agentFileText, agentNameOf, roleFileOf } from "./room/agent-file";
 import { createConversationStatus, type ConversationValue } from "./room/conversation-status";
 import { createKeyedRows, type KeyedRow } from "./room/keyed-rows";
@@ -41,7 +42,7 @@ import { createRoomCheck, type RoomCheckValue } from "./room/check";
 import { createMemberOpen, relayGroup } from "./room/member-open";
 import { MEMORY_INDEX_LIMIT, createProtocolInjector, type AgentPlace, type MemberWorktree, type ProtocolOutcome } from "./room/protocol";
 import { failedResume, resumeStart, type ConversationRecord } from "./room/resume";
-import { parseRoomState, serializedRoomState, type RoomState as RoomTabState } from "./room/room-state";
+import { parseRoomState, serializedRoomState, type WrittenRoomState } from "./room/room-state";
 import { ownedSessionIds, sessionProgram, shownByOf } from "./room/session-channel";
 import { createQuestionReader, type MemberQuestion, showMember } from "./room/question";
 import { insertMention, mentionCandidates, mentionQuery } from "./room/mention-hint";
@@ -153,6 +154,10 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     .catch((error: unknown) => report("room settings", String((error as Error)?.message ?? error)));
   // The state of this room tab, which core keeps per tab across a restart (docs/spec/room.md#restart).
   const saved = parseRoomState(await bridge!.calls.request("tab.state.read", null));
+  // The record file room.jsonl of the room tab (C252, docs/spec/room.md#record-file): the open moves a state written before C252, takes
+  // the appends whose state write did not happen and refuses a file smaller than the stored size, so the room writes nothing to it then.
+  const recordFile = viewTabFile((method, params) => bridge!.calls.request(method, params));
+  const openedRecord = await openRecord(recordFile, saved === null ? null : saved);
   // The worktree of each member that has one (docs/spec/room.md#worktrees).
   const worktrees = new Map<string, MemberWorktree>(Object.entries(saved?.worktrees ?? {}));
   // The conversation of each member whose session opened, and the conversation that each opening member resumes, which the report of a
@@ -165,7 +170,6 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   let group: string | null = saved?.group ?? null;
   // The groups of the agents plugin, read with the definitions.
   let groups: Record<string, AgentGroup> = {};
-  const conversation: RoomTabState["conversation"] = [...(saved?.conversation ?? [])];
   // The member sessions that this room opened, and the sessions that received the room protocol.
   const roomSessions = new Set<string>(saved?.sessions ?? []);
   const taughtSessions = new Set<string>(saved?.protocolSessions ?? []);
@@ -185,14 +189,15 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   };
   const persist = (): void => {
     showTitle();
-    const value: RoomTabState = {
+    // The record and the positions as of the appends that the file answered (docs/spec/room.md#restart).
+    const kept = record.persisted();
+    const value: WrittenRoomState = {
       group,
-      conversation,
+      record: kept.record,
       sessions: [...roomSessions],
       protocolSessions: [...taughtSessions],
-      addressed: record.addressed(),
-      delivered: record.delivered(),
-      sent: record.sent(),
+      delivered: kept.delivered,
+      sent: kept.sent,
       worktrees: Object.fromEntries(worktrees),
       conversations: Object.fromEntries(conversations),
       harvest: harvester.cursors(),
@@ -1164,7 +1169,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   // The members of the room whose session received the protocol, and the record lines that each has not received, which its next turn
   // line carries (docs/spec/room.md#conversation-status).
   const roomMembers = () => openMembers().filter((member) => taughtSessions.has(member.session));
-  // One copy of the positions per value, and the length of each addressed list without a copy of the lists (C249).
+  // One copy of the positions per value, and the unreceived lines from the counts of the record (C249, C252).
   const deliveryEntries = () => {
     const sent = record.sent();
     const delivered = record.delivered();
@@ -1175,8 +1180,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
         session: member.session,
         sent: sent[member.session] ?? 0,
         delivered: delivered[member.session] ?? 0,
-        length: record.addressedOf(member.session).length,
-        unreceived: record.unsent(member.session, member.id).length,
+        length: record.total(),
+        unreceived: record.unreceived(member.session, member.id),
         noReply: harvester.noReply(member.session),
       };
     });
@@ -1185,7 +1190,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   const questions = new Map<string, { member: string; question: MemberQuestion }>();
   const questionReads = new Set<string>();
   const questionReader = createQuestionReader(room);
-  const conversationStatus = createConversationStatus(conversation, () => sessionsValue, () => deliveryEntries(), (entry) =>
+  const conversationStatus = createConversationStatus(() => record.lines, () => sessionsValue, () => deliveryEntries(), (entry) =>
     entry.speaker === "owner" || entry.speaker === "clubhouse" ? [] : answerSections(entry.text, members),
     () =>
       [...questions.entries()].map(([session, entry]) => ({
@@ -1237,10 +1242,12 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     },
     () => openMembers(),
   );
-  const record = createRoomRecord(conversation, saved?.delivered ?? {}, speakerName, () => {
+  const record = recordOverFile(recordFile, openedRecord, speakerName, () => {
     conversationStatus.changed();
     persist();
-  }, saved?.sent ?? {}, () => Date.now(), saved?.addressed ?? {}, route);
+  }, () => Date.now(), route, (error) => report("room record", String((error as Error)?.message ?? error)));
+  // A moved record or appends taken after the stored size give the state a new record (docs/spec/room.md#record-file).
+  if (openedRecord.write) persist();
   showConversation();
   // The listener of core.sessions reads the conversation status, the delivery entries and the record, so it is added after them (C96).
   sessionListeners.add((value) => {
@@ -1363,13 +1370,11 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     summon,
     accept: (text) => {
       input.value = "";
-      record.append("owner", text);
-      return record.lines.length - 1;
+      return record.append("owner", text);
     },
     // The resume line is a line of the room (C235).
     acceptRoom: (text) => {
-      record.append("clubhouse", text);
-      return record.lines.length - 1;
+      return record.append("clubhouse", text);
     },
     resumable: () => stoppedLast(conversationStatus.latest().entries),
     busy: (value) => {

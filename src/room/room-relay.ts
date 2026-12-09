@@ -225,15 +225,15 @@ async function runRelay(
   // the turn rule for a member without a waiting line, else a line into its turn with STEER_TEXT, or with OWNER_INJECT_TEXT and
   // core.session.sendnow, when the session declares sendNow, for lines that hold an owner line (docs/spec/room.md#owner-follow-up). A
   // member that has been sent every addressed line receives nothing.
-  const build = (member: NamedRelayMember): QueuedLine | null => {
+  const build = async (member: NamedRelayMember): Promise<QueuedLine | null> => {
     if (halted()) return null;
-    const lines = record.pending(member.session, member.id);
-    if (lines === null) return null;
+    const lines = await record.pending(member.session, member.id);
+    if (lines === null || halted()) return null;
     const waiting = ports.harvest.awaiting(member.session);
     if (!waiting && !started.has(member.id)) return null;
     // A line into a turn that runs is typed only for a line that calls the member; the others ride in its next line (C220).
-    if (waiting && !started.has(member.id) && record.calls(member.session, member.id).length === 0) return null;
-    const owner = record.unsent(member.session, member.id).some((index) => record.lines[index].speaker === "owner");
+    if (waiting && !started.has(member.id) && (await record.calls(member.session, member.id)).length === 0) return null;
+    const owner = lines.speakers.includes("owner");
     const text = waiting
       ? `${owner ? OWNER_INJECT_TEXT : STEER_TEXT} | ${leftNote(lines, ports.surface)}${lines.text}`
       : `[@clubhouse] ${TURN_TEXT} | ${leftNote(lines, ports.surface)}${lines.text} | [@clubhouse] ${TURN_RULE}`;
@@ -278,7 +278,7 @@ async function runRelay(
           // A line that core accepted after the stop waits for nothing.
           if (stopped()) ports.harvest.drop(one.session);
           // A line that arrived after the build of this line follows it into the turn that it opened (C197).
-          if (ports.harvest.awaiting(one.session) && record.calls(one.session, member.id).length > 0) again.add(member.id);
+          if (ports.harvest.awaiting(one.session) && (await record.calls(one.session, member.id)).length > 0) again.add(member.id);
         } while (again.has(member.id) && !halted());
       } catch (error) {
         // A stop during the open of a member or during the wait for a blocked session ends the conversation as a stop (C151).
@@ -310,12 +310,13 @@ async function runRelay(
     if (event.kind === "reply") {
       const start = since.get(event.session);
       replying = true;
+      let line: number;
       try {
-        record.append(member.id, event.text, { elapsedMs: start === undefined ? null : record.now() - start, index: null });
+        line = record.append(member.id, event.text, { elapsedMs: start === undefined ? null : record.now() - start, index: null });
       } finally {
         replying = false;
       }
-      replies.push({ id: member.id, text: event.text, elapsedMs: start === undefined ? null : record.now() - start, line: record.lines.length - 1 });
+      replies.push({ id: member.id, text: event.text, elapsedMs: start === undefined ? null : record.now() - start, line });
       if (!halted()) for (const target of replyTargets(member.id, event.text, leader, workers)) deliver(target);
     } else if (event.kind === "ended" && failure === null) {
       failure = { error: new Error(`member ${member.id}: ${event.reason}`) };
@@ -338,7 +339,12 @@ async function runRelay(
     if (!replying && last !== undefined && workers.some((member) => member.id === last.speaker)) deliver(leader);
     for (const member of members) {
       const session = opened.get(member.id);
-      if (session !== undefined && took.has(member.id) && ports.harvest.awaiting(session) && record.calls(session, member.id).length > 0) deliver(member, false);
+      if (session === undefined || !took.has(member.id) || !ports.harvest.awaiting(session)) continue;
+      void record.calls(session, member.id).then((calls) => {
+        if (calls.length > 0 && !ended && ports.harvest.awaiting(session)) deliver(member, false);
+      }).catch((error: unknown) => {
+        if (failure === null) failure = { error };
+      });
     }
   });
   // A value of core.sessions that ends a block lets the waiting lines go on; lineFree follows it.

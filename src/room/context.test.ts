@@ -11,7 +11,7 @@ const nameOf = (speaker: string): string => TEAM.find((member) => member.id === 
 const IDLE = (session: string) => ({ session, program: { state: "idle" as const } });
 
 function relay(core: ReturnType<typeof mockCore>, message: string) {
-  const record = createRoomRecord([], {}, nameOf, () => {}, {}, () => 0, {}, leaderRoute(() => "s-l", () => TEAM));
+  const record = createRoomRecord([], {}, nameOf, () => {}, {}, () => 0, leaderRoute(() => "s-l", () => TEAM));
   core.bound.record = record;
   record.append("owner", message);
   const done = settledRelay(record, (accepted) => relayMessage(core.ports, TEAM, message, record, { stopped: () => false, accepted, leader: "lead" }));
@@ -62,6 +62,6 @@ describe("the start of a turn (C220)", () => {
     expect(linesOf(core, "s-2")).toHaveLength(1);
     expect(room.record.lines.at(-1)?.text).toBe("the conversation settled");
     // Each worker has the reply of the other unsent, for its next line.
-    expect(room.record.unsent("s-1", "w1").map((index) => room.record.lines[index].text)).toEqual(["w2 ready", "noted", "the conversation settled"]);
+    expect((await room.record.unsent("s-1", "w1")).map((index) => room.record.lines.find((line) => line.record === index)?.text)).toEqual(["w2 ready", "noted", "the conversation settled"]);
   });
 });

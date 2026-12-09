@@ -50,7 +50,7 @@ function carriedLines(submitted: { session: string; text: string }[], session: s
 }
 
 const TEAM = [{ id: "lead", name: "Lead", session: "s-l" }, { id: "w1", name: "W1", session: "s-1" }, { id: "w2", name: "W2", session: "s-2" }];
-const leaderRecord = () => createRoomRecord([], {}, (speaker) => speaker, () => {}, {}, () => 0, {}, leaderRoute(() => "s-l", () => TEAM));
+const leaderRecord = () => createRoomRecord([], {}, (speaker) => speaker, () => {}, {}, () => 0, leaderRoute(() => "s-l", () => TEAM));
 const lead = (core: Core, record: RoomRecord, message: string, bound: Partial<ConversationBound> = {}) => {
   core.bound.record = record;
   record.append("owner", message);
@@ -614,13 +614,13 @@ describe("a relay with a leader (docs/spec/room.md#leader)", () => {
 
 // C95 (docs/spec/room.md#mentions): `@all` addresses every checked member; only the owner and the leader start turns with it.
 describe("@all", () => {
-  it("an @all line calls every checked worker once and no unchecked member", () => {
+  it("an @all line calls every checked worker once and no unchecked member", async () => {
     const record = leaderRecord();
     record.append("w1", "@all: the server is up");
     record.append("w1", "@all: the server is up again");
-    expect(record.calls("s-2", "w2")).toEqual([0, 1]);
-    expect(record.calls("s-l", "lead")).toEqual([0, 1]);
-    expect(record.calls("s-9", "gone")).toEqual([]);
+    expect(await record.calls("s-2", "w2")).toEqual([0, 1]);
+    expect(await record.calls("s-l", "lead")).toEqual([0, 1]);
+    expect(await record.calls("s-9", "gone")).toEqual([]);
   });
 
   it("an owner @W2 @all starts W2, then the other workers, then the leader, at once", async () => {

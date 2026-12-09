@@ -24,7 +24,7 @@ describe("conversation status", () => {
 
   it("carries the record entries with their times (docs/spec/room.md#timing) and publishes each change, also a withdrawn line", () => {
     const lines: RecordLine[] = [];
-    const status = createConversationStatus(lines, () => [], () => []);
+    const status = createConversationStatus(() => record.lines, () => [], () => []);
     const record = createRoomRecord(lines, {}, (speaker) => speaker, () => status.changed(), {}, () => 1000);
     const values: unknown[] = [];
     const stop = status.subscribe((value) => values.push(value));

@@ -99,9 +99,10 @@ function programOf(sessions: { session?: unknown }[], session: string): WaitingM
   return sessionProgram(sessions, session);
 }
 
-// `sessions` gives the current value of core.sessions, and `delivery` the delivery entries of the members.
+// `lines` gives the kept entries of the record, `sessions` the current value of core.sessions, and `delivery` the delivery entries of the
+// members.
 export function createConversationStatus(
-  lines: readonly ConversationEntry[],
+  lines: readonly ConversationEntry[] | (() => readonly ConversationEntry[]),
   sessions: () => unknown,
   delivery: () => DeliveryEntry[],
   sections: (entry: ConversationEntry) => AnswerSection[] = () => [],
@@ -119,7 +120,7 @@ export function createConversationStatus(
     if (!Array.isArray(value)) throw new Error("core.sessions is not a list");
     const receivers = received();
     return last = {
-      entries: lines.map((line, index) => ({
+      entries: (typeof lines === "function" ? lines() : lines).map((line, index) => ({
         speaker: line.speaker, text: line.text, at: line.at, elapsedMs: line.elapsedMs, index: line.index, sections: sections(line), receivedBy: [...(receivers[index] ?? [])],
       })),
       waiting: [...waits].map((wait) => ({ ...wait, program: programOf(value as { session?: unknown }[], wait.session) })),

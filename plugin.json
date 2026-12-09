@@ -202,19 +202,20 @@
       },
       {
         "name": "soksak-plugin-agents-clubhouse.memory",
-        "description": "What the room keeps in memory and how often it builds and draws the conversation: lines and chars of the record lines, sessions and indexes of the addressed lists, reads the values of the conversation status built since the start, draws the draws of the conversation view since the start, built the rows that those draws built.",
+        "description": "What the room keeps in memory and how often it builds and draws the conversation: lines and chars of the record entries that the page keeps, the newest page and the page that the view reads, total the record entries in the file room.jsonl, checkpoints the checkpoints that the room keeps, sessions the sessions whose positions it keeps, reads the values of the conversation status built since the start, draws the draws of the conversation view since the start, built the rows that those draws built.",
         "schema": {
           "type": "object",
           "properties": {
             "lines": { "type": "integer" },
             "chars": { "type": "integer" },
+            "total": { "type": "integer" },
+            "checkpoints": { "type": "integer" },
             "sessions": { "type": "integer" },
-            "indexes": { "type": "integer" },
             "reads": { "type": "integer" },
             "draws": { "type": "integer" },
             "built": { "type": "integer" }
           },
-          "required": ["lines", "chars", "sessions", "indexes", "reads", "draws", "built"]
+          "required": ["lines", "chars", "total", "checkpoints", "sessions", "reads", "draws", "built"]
         }
       },
       {
