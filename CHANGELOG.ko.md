@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C211: 레이어로는 tab이 없는 member를 home 없는 닫힌 layer로 바로 열고(`presentation: "layer"`의 `core.layout.open`, core F1980-10), 보이는 member tab은 그 자리에서 layer로 바꾼 뒤 방 card 하나를 apply한다. member tab이 방 card를 거치지 않으므로 layer가 생기는 동안 방 view가 더는 가려지지 않는다.
 - C211: `arrangement.set {mode}`가 탭으로(`tabs`), 펼치기(`spread`), 레이어로(`layers`)를 고른다. 방은 선택을 tab state에 두고 각 summon 뒤 자기가 소유한 group(`owner: true`, core F1973)에 그 모드로 배치하며, 레이어로를 떠날 때 member layer를 방 card로 되돌린다(C202, C244).
 - C251: record는 끝난 session의 addressed list와 위치를 메모리와 tab state에서 잊는다.
 - C250: conversation view는 바뀌지 않은 row의 element를 두고 새 row나 바뀐 row만 만든다. status memory는 그것을 `built`로 센다.

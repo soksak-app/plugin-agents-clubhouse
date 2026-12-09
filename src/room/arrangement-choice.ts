@@ -3,7 +3,7 @@
 // state, and the arrangement of the members in the chosen mode with the group arrangement or the layers.
 import { roomGroupOf, type ArrangementState } from "./arrangement";
 import { arrangeGroup, type GroupMember } from "./group-arrangement";
-import { arrangeLayers } from "./layers-arrangement";
+import { arrangeLayers, gridTabs } from "./layers-arrangement";
 
 export type ArrangementMode = "tabs" | "spread" | "layers";
 
@@ -49,17 +49,15 @@ export async function arrangeRoom(port: RoomArrangePort, options: RoomArrangeOpt
     const kept = roomGroupOf(grid, roomTab);
     const group = kept?.group ?? null;
     if (mode === "layers") {
-      const done = await arrangeLayers(port, { roomTab, roomCard, group, members, name, report: (text) => port.report("room arrangement", text) });
+      const done = await arrangeLayers(port, { roomTab, roomCard, group, members, name, grid, report: (text) => port.report("room arrangement", text) });
       return done.state === "error" ? failed(done.reason) : { state: "group" };
     }
     // The layers of the members, which 레이어로 made, become tabs of the room card again before the group takes its new tree, so the
     // plan reuses their tabs (docs/spec/room.md#arrangement-choice).
     const sessions = new Set(members.map((member) => member.session));
-    for (const card of cards) {
-      for (const entry of card.tabs ?? []) {
-        if (entry.layer === true && typeof entry.tab === "string" && sessions.has(entry.params?.session as string)) {
-          await port.commands.execute("core.layout.move", { tab: entry.tab, card: roomCard });
-        }
+    for (const entry of gridTabs(grid)) {
+      if (entry.layer === true && typeof entry.tab === "string" && sessions.has(entry.params?.session as string)) {
+        await port.commands.execute("core.layout.move", { tab: entry.tab, card: roomCard });
       }
     }
     const done = await arrangeGroup(port, { mode, roomTab, roomCard, group, members, name, keptName: kept?.name ?? null });

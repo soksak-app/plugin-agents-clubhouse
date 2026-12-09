@@ -1,8 +1,9 @@
 // 레이어로 (C211, docs/spec/room.md#layers) of the room design v19 (board `Room — 레이어로`, Layers.dc.html, notes 1 and 2): every member
-// terminal becomes a layer of core F1980 (`core.layer.*`, core branch feat/layers-F1979), created closed, which core keeps as a tab of its
-// home card with `layer` true in core.grid (one model). Each member tab moves into the room card before it becomes a layer, so its home is
-// the room card, the work card closes and the group shows the room card alone (note 1, docs/spec/room.md#layers). The room calls this
-// module through arrangeRoom (src/room/arrangement-choice.ts) for the arrangement 레이어로.
+// terminal becomes a closed layer of core F1980 (`core.layer.*`, core branch feat/layers-F1979). A member without a tab opens directly
+// as a layer without a home (`core.layout.open {plugin, params, presentation: "layer", shown: false}`, F1980-10), and a member tab that a
+// card shows becomes a layer in place, so no member tab passes through the room card; the apply of the room card alone then closes the
+// other cards of the group, whose layers stay without a home (F1980-10), and the group shows the room card alone (note 1). The room calls
+// this module through arrangeRoom (src/room/arrangement-choice.ts) for the arrangement 레이어로.
 import { groupTree, type GroupMember } from "./group-arrangement";
 import { DEFAULT_GROUP_NAME } from "./title";
 
@@ -17,6 +18,8 @@ export interface ArrangeLayersOptions {
   // The group card of the room after an earlier arrangement, or null.
   group: string | null;
   members: GroupMember[];
+  // The current core.grid value, whose cards and member `layers` name the member tabs that exist.
+  grid: unknown;
   // The name of a new group card, groupCardName of the assigned group (C245); Room without it.
   name?: string;
   // Reports a member that stays a tab, through the error display of the room.
@@ -27,49 +30,59 @@ export type LayersState =
   | { state: "layers"; group: string; layers: string[]; kept: string[] }
   | { state: "error"; reason: string };
 
+type GridTab = { tab?: unknown; layer?: unknown; params?: { session?: unknown } };
+
+// The tabs of core.grid, of its cards and of its member `layers` (the layers without a home of F1980-10).
+export function gridTabs(grid: unknown): GridTab[] {
+  const value = grid as { cards?: unknown; layers?: unknown } | null;
+  const cards = Array.isArray(value?.cards) ? (value.cards as { tabs?: unknown }[]) : [];
+  const tabs = cards.flatMap((card) => (Array.isArray(card?.tabs) ? (card.tabs as GridTab[]) : []));
+  return Array.isArray(value?.layers) ? [...tabs, ...(value.layers as GridTab[])] : tabs;
+}
+
 export async function arrangeLayers(port: LayersPort, options: ArrangeLayersOptions): Promise<LayersState> {
   const { roomTab, roomCard, members } = options;
+  const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
   try {
-    // 1. The members open as the tabs of the work card, as in 탭으로, so each is a tab of a content card that core.layer.place takes.
-    const tree = groupTree({ mode: "tabs", roomTab, members, weight: 1 });
+    const existing = new Map<string, GridTab>();
+    for (const entry of gridTabs(options.grid)) {
+      if (typeof entry?.tab === "string" && typeof entry.params?.session === "string") existing.set(entry.params.session, entry);
+    }
+    // 1. Each member in the order of the group becomes a closed layer: a layer stays, a shown tab is placed where it is, and a member
+    // without a tab opens as a layer without a home. A refused member stays a tab of the work card.
+    const layers: string[] = [];
+    const refused: GroupMember[] = [];
+    for (const member of members) {
+      const entry = existing.get(member.session);
+      try {
+        if (entry?.layer === true) layers.push(entry.tab as string);
+        else if (entry !== undefined) {
+          await port.commands.execute("core.layer.place", { tab: entry.tab, shown: false });
+          layers.push(entry.tab as string);
+        } else {
+          const opened = await port.commands.execute("core.layout.open", { plugin: member.plugin, params: { session: member.session, title: member.title }, presentation: "layer", shown: false });
+          if (typeof opened?.tab !== "string") throw new Error(`core.layout.open named no tab: ${JSON.stringify(opened)}`);
+          layers.push(opened.tab);
+        }
+      } catch (error) {
+        options.report?.(`member ${member.title}: ${message(error)}`);
+        refused.push(member);
+      }
+    }
+    // 2. The group that the room owns holds the room card alone, or beside the work card of the refused members.
+    const tree = refused.length === 0 ? { tabs: [{ tab: roomTab }] } : groupTree({ mode: "tabs", roomTab, members: refused, weight: 1 });
     const applied = await port.commands.execute("core.layout.apply", { group: options.group ?? { name: options.name ?? DEFAULT_GROUP_NAME, card: roomCard }, tree, owner: true });
     const group = applied?.group;
     if (typeof group !== "string") throw new Error(`core.layout.apply named no group card: ${JSON.stringify(applied)}`);
-    const tabs = new Map<string, string>();
+    const kept: string[] = [];
     for (const card of applied?.cards ?? []) {
       for (const entry of card?.tabs ?? []) {
-        if (typeof entry?.tab === "string" && typeof entry?.params?.session === "string") tabs.set(entry.params.session, entry.tab);
-      }
-    }
-    const [roomEntry, workEntry] = (applied?.cards ?? []) as { card?: unknown }[];
-    const room = roomEntry?.card;
-    const work = workEntry?.card;
-    if (typeof room !== "string" || typeof work !== "string") throw new Error(`core.layout.apply named no room card and work card: ${JSON.stringify(applied)}`);
-    // 2. Each member tab, in the order of the group, moves into the room card and becomes a closed layer there, so its home is the room
-    // card and the layers belong to the room (decision of 2026-12-09). The work card closes with its last tab, so the group shows the room
-    // card alone (note 1). A refused member moves back to the work card, or beside the room card when the work card has closed.
-    const layers: string[] = [];
-    const kept: string[] = [];
-    for (const member of members) {
-      const tab = tabs.get(member.session);
-      if (tab === undefined) throw new Error(`core.layout.apply named no tab of member ${member.title}`);
-      await port.commands.execute("core.layout.move", { tab, card: room });
-      try {
-        await port.commands.execute("core.layer.place", { tab, shown: false });
-        layers.push(tab);
-      } catch (error) {
-        options.report?.(`member ${member.title}: ${error instanceof Error ? error.message : String(error)}`);
-        kept.push(tab);
-        try {
-          await port.commands.execute("core.layout.move", { tab, card: work });
-        } catch {
-          await port.commands.execute("core.layout.move", { tab, card: room, side: "right" });
-        }
+        if (typeof entry?.tab === "string" && refused.some((member) => member.session === entry?.params?.session)) kept.push(entry.tab);
       }
     }
     return { state: "layers", group, layers, kept };
   } catch (error) {
-    return { state: "error", reason: error instanceof Error ? error.message : String(error) };
+    return { state: "error", reason: message(error) };
   }
 }
 
@@ -78,9 +91,7 @@ export async function arrangeLayers(port: LayersPort, options: ArrangeLayersOpti
 // selected with core.layout.select. A core before F1980 names no `layer`, so every tab is selected there; the room needs no frame or
 // shown state of core.layers for it.
 export function isLayerTab(grid: unknown, tab: string): boolean {
-  const cards = (grid as { cards?: unknown } | null)?.cards;
-  if (!Array.isArray(cards)) return false;
-  return cards.some((card) => Array.isArray(card?.tabs) && card.tabs.some((entry: { tab?: unknown; layer?: unknown }) => entry?.tab === tab && entry.layer === true));
+  return gridTabs(grid).some((entry) => entry?.tab === tab && entry.layer === true);
 }
 
 export async function showMemberTab(port: LayersPort, grid: unknown, tab: string): Promise<{ tab: string; layer: boolean }> {
