@@ -18,8 +18,9 @@
                 "now": "/header/group"
               },
               "select": {
-                "command": "soksak-plugin-agents-clubhouse.group.assign",
-                "params": {}
+                "command": "soksak-plugin-agents-clubhouse.group.set",
+                "params": {},
+                "valueName": "group"
               }
             },
             {
@@ -418,13 +419,13 @@
         },
         {
           "kind": "Button",
-          "expose": "soksak-plugin-agents-clubhouse.unseen",
+          "expose": "soksak-plugin-agents-clubhouse.pill",
           "props": {
             "label": "/follow/label",
             "tone": "accent"
           },
           "press": {
-            "command": "soksak-plugin-agents-clubhouse.view.follow",
+            "command": "soksak-plugin-agents-clubhouse.conversation.scroll.bottom",
             "params": {}
           },
           "when": {
@@ -490,7 +491,7 @@
             "label": "/composer/stopLabel"
           },
           "press": {
-            "command": "soksak-plugin-agents-clubhouse.message.stop",
+            "command": "soksak-plugin-agents-clubhouse.conversation.stop",
             "params": {}
           },
           "when": {

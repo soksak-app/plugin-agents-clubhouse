@@ -254,16 +254,16 @@
       },
       {
         "name": "soksak-plugin-agents-clubhouse.mention.insert",
-        "description": "Replace the @ word that ends at the caret of the composer with @<name> and a space; the mention hint list runs it for its chosen item. Without an @ word at the caret it is refused.",
+        "description": "Replace the @ word that ends at caret of the draft text with @<name> and a space, and answer the new draft and its caret; the suggestion list of the composer runs it for its chosen item with its draft. Without an @ word at the caret it is refused.",
         "params": {
           "type": "object",
-          "properties": { "name": { "type": "string" } },
-          "required": ["name"]
+          "properties": { "name": { "type": "string" }, "text": { "type": "string" }, "caret": { "type": "integer", "minimum": 0 } },
+          "required": ["name", "text"]
         },
         "result": {
           "type": "object",
-          "properties": { "text": { "type": "string" } },
-          "required": ["text"]
+          "properties": { "text": { "type": "string" }, "caret": { "type": "integer" } },
+          "required": ["text", "caret"]
         }
       },
       {
@@ -332,6 +332,20 @@
             }
           },
           "required": ["answers"]
+        }
+      },
+      {
+        "name": "soksak-plugin-agents-clubhouse.mood.set",
+        "description": "Choose the mood of the next message of the owner, or no mood with the empty text; message.send resets it to no mood.",
+        "params": {
+          "type": "object",
+          "properties": { "value": { "type": "string", "enum": ["", "glad", "fine", "worried", "upset", "thankful", "excited"] } },
+          "required": ["value"]
+        },
+        "result": {
+          "type": "object",
+          "properties": { "mood": { "type": "string" } },
+          "required": ["mood"]
         }
       },
       {

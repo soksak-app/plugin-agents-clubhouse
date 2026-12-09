@@ -24,7 +24,7 @@ const memberCard = node("Card", { expose: `${EXPOSE}.tab`, props: { tone: "item:
 
 const header = node("Column", {}, [
   node("Row", {}, [
-    node("Select", { expose: `${EXPOSE}.group`, props: { options: "/header/groups", now: "/header/group" }, select: { command: `${EXPOSE}.group.assign`, params: {} } }),
+    node("Select", { expose: `${EXPOSE}.group`, props: { options: "/header/groups", now: "/header/group" }, select: { command: `${EXPOSE}.group.set`, params: {}, valueName: "group" } }),
     node("Button", { expose: `${EXPOSE}.fold`, props: { label: "/header/foldLabel" }, press: { command: `${EXPOSE}.members.fold`, params: { folded: "/header/unfolded" } } }),
   ]),
   when({ eq: ["/header/folded", false] }, node("List", { id: "members", props: { layout: "grid" }, item: memberCard })),
@@ -73,7 +73,7 @@ const messages = node("Column", { props: { scroll: "y", fill: true } }, [
   node("List", { id: "conversation", virtual: {}, stick: "end", item: conversationRow }),
   node("List", { id: "waiting", item: node("ElapsedText", { props: { start: "item:/start", prefix: { format: "{text} · ", values: { text: "item:/text" } }, tone: "muted" } }) }),
   node("List", { id: "questions", item: question }),
-  when({ ne: ["/follow/unseen", 0] }, node("Button", { expose: `${EXPOSE}.unseen`, props: { label: "/follow/label", tone: "accent" }, press: { command: `${EXPOSE}.view.follow`, params: {} } })),
+  when({ ne: ["/follow/unseen", 0] }, node("Button", { expose: `${EXPOSE}.pill`, props: { label: "/follow/label", tone: "accent" }, press: { command: `${EXPOSE}.conversation.scroll.bottom`, params: {} } })),
 ]);
 
 const composer = node("Row", {}, [
@@ -85,7 +85,7 @@ const composer = node("Row", {}, [
     commit: { command: `${EXPOSE}.message.send`, params: { mood: "/composer/mood" }, valueName: "text", on: ["enter"] },
   }),
   node("Select", { expose: `${EXPOSE}.mood`, props: { options: "/composer/moods", now: "/composer/mood", disabled: "/composer/disabled" }, select: { command: `${EXPOSE}.mood.set`, params: {} } }),
-  when({ eq: ["/composer/stopEnabled", true] }, node("Button", { expose: `${EXPOSE}.stop`, props: { label: "/composer/stopLabel" }, press: { command: `${EXPOSE}.message.stop`, params: {} } })),
+  when({ eq: ["/composer/stopEnabled", true] }, node("Button", { expose: `${EXPOSE}.stop`, props: { label: "/composer/stopLabel" }, press: { command: `${EXPOSE}.conversation.stop`, params: {} } })),
   node("Button", { expose: `${EXPOSE}.send`, props: { label: "/composer/sendLabel", tone: "accent" }, press: { command: `${EXPOSE}.message.send`, params: { mood: "/composer/mood" } } }),
 ]);
 

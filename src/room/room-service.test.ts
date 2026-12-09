@@ -1,15 +1,78 @@
-// The service of the room spec surfaces (src/room/room-service.ts): it subscribes with ui.on, answers a mount with ui.state built from
-// the tab state of the surface, and sends a change as ui.patch, or as ui.state when core does not take the patch (C263).
+// The service of the room spec surfaces (src/room/room-service.ts, C263, C264): it registers every declared command, subscribes with
+// ui.on, answers a mount with ui.state of the room of the surface and registers the statuses on that surface, runs a command in the room
+// of its caller, sends a change as ui.patch, or as ui.state when core does not take the patch, and serves a watch of a surface status.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { createRoomService, type ServicePorts } from "./room-service";
+import type { Room } from "./room-core";
+import { createRoom } from "./room-core";
+import { createRoomService, type CommandContext, type ServicePorts, type StatusRequest } from "./room-service";
+import { ROOM_SPEC } from "./room-spec";
+import type { RoomUiView } from "./room-ui";
 
-function ports(tabState: unknown, patchOutcome = "applied") {
+const manifest = JSON.parse(readFileSync(new URL("../../plugin.json", import.meta.url), "utf8")) as {
+  exposes: { commands: { name: string }[]; status: { name: string }[] };
+};
+const declared = {
+  commands: manifest.exposes.commands.map((one) => one.name),
+  statuses: manifest.exposes.status.map((one) => one.name),
+};
+const P = "soksak-plugin-agents-clubhouse";
+
+const viewWith = (texts: string[]): RoomUiView => ({
+  state: {
+    header: { title: "", transport: "", folded: false, unfolded: true, foldLabel: "", group: "", groups: [] },
+    composer: { hint: "", disabled: false, busy: false, stopEnabled: false, mood: "", moods: [], sendLabel: "", stopLabel: "" },
+    follow: { unseen: 0, label: "" },
+    mention: { open: false },
+  },
+  lists: {
+    members: [],
+    conversation: texts.map((text, index) => ({ key: String(index), value: { kind: "bubble", text } })),
+    waiting: [],
+    questions: [],
+    mentions: [],
+  },
+});
+
+function fakeRoom(surface: string, ran: [string, string, unknown][]) {
+  const texts: string[] = [];
+  let changed = () => {};
+  const listeners = new Set<(value: unknown) => void>();
+  const room: Room = {
+    commands: Object.fromEntries(declared.commands.map((name) => [name, async (params: unknown) => {
+      ran.push([surface, name, params]);
+      if (name === `${P}.message.send`) {
+        texts.push((params as { text: string }).text);
+        for (const listener of listeners) listener({ entries: texts.length });
+        changed();
+      }
+      return { surface };
+    }])),
+    statuses: Object.fromEntries(declared.statuses.map((name) => [name, {
+      read: () => ({ entries: texts.length }),
+      subscribe: (listener: (value: unknown) => void) => {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
+    }])),
+    view: () => viewWith(texts),
+    dispose: () => {},
+  };
+  return { room, setChanged: (next: () => void) => (changed = next) };
+}
+
+function ports(patchOutcome = "applied") {
   const calls: [string, any][] = [];
+  const ran: [string, string, unknown][] = [];
+  const commands = new Map<string, (params: unknown, context: CommandContext) => Promise<unknown>>();
   const listeners = new Map<string, (data: Record<string, unknown>) => void>();
+  const statuses: [string, string][] = [];
+  const changes: [string, string, unknown, number][] = [];
+  const replies: [number, unknown][] = [];
+  let statusRequest: (request: StatusRequest) => void = () => {};
   const port: ServicePorts = {
     request: async (name, params) => {
       calls.push([name, params]);
-      if (name === "tab.state.read") return tabState;
       if (name === "ui.patch") return { outcome: patchOutcome, current: 1 };
       return null;
     },
@@ -17,52 +80,135 @@ function ports(tabState: unknown, patchOutcome = "applied") {
     report: (where, text) => {
       throw new Error(`${where}: ${text}`);
     },
+    command: async (name, run) => void commands.set(name, run),
+    status: async (name, surface) => void statuses.push([name, surface]),
+    changed: async (name, surface, value, version) => void changes.push([name, surface, value, version]),
+    onStatusRequest: (listener) => void (statusRequest = listener),
+    reply: async (id, payload) => void replies.push([id, payload]),
+    room: async (surface, _start, changed) => {
+      const made = fakeRoom(surface, ran);
+      made.setChanged(changed);
+      return made.room;
+    },
   };
-  const mount = async (surface: string) => {
-    listeners.get("ui.mounted")!({ surface, ui: "room", start: {}, revision: 0 });
-    await new Promise((resolve) => setImmediate(resolve));
-  };
-  return { port, calls, mount, listeners };
+  return { port, calls, ran, commands, listeners, statuses, changes, replies, ask: (request: StatusRequest) => statusRequest(request) };
 }
 
-const saved = { group: null, folded: false, conversation: [{ speaker: "owner", text: "hello", at: 1, elapsedMs: null, index: null }], sessions: [], protocolSessions: [], addressed: {}, delivered: {}, sent: {}, turns: [], worktrees: {}, conversations: {} };
+async function started(patchOutcome?: string) {
+  const p = ports(patchOutcome);
+  const service = createRoomService(p.port, declared);
+  await service.start();
+  const mount = async (surface: string) => {
+    p.listeners.get("ui.mounted")!({ surface, ui: "room", start: {}, revision: 0 });
+    await service.settled();
+  };
+  return { ...p, service, mount };
+}
 
 describe("the room service", () => {
-  it("subscribes with ui.on and answers a mount with ui.state of the tab state of the surface", async () => {
-    const { port, calls, mount } = ports(saved);
-    const service = createRoomService(port, "en", () => 0);
-    await service.start();
+  it("registers every declared command, subscribes with ui.on, answers a mount with ui.state and registers the statuses on the surface", async () => {
+    const { calls, commands, statuses, service, mount } = await started();
+    expect([...commands.keys()].sort()).toEqual([...declared.commands].sort());
     expect(calls[0]).toEqual(["ui.on", {}]);
     await mount("tab-1");
-    expect(calls[1]).toEqual(["tab.state.read", { surface: "tab-1" }]);
-    const [name, state] = calls[2];
-    expect(name).toBe("ui.state");
-    expect(state).toMatchObject({ surface: "tab-1", revision: 1, lists: { conversation: { length: 1, from: 0 } } });
-    expect(state.lists.conversation.rows[0].value).toMatchObject({ kind: "bubble", owner: true, text: "hello" });
+    expect(calls[1]).toMatchObject(["ui.state", { surface: "tab-1", revision: 1, lists: { conversation: { length: 0, from: 0 } } }]);
+    expect(statuses).toEqual(declared.statuses.map((name) => [name, "tab-1"]));
     expect(service.surfaces()).toEqual(["tab-1"]);
   });
 
-  it("writes a sent line into the tab state and patches the conversation with one inserted row", async () => {
-    const { port, calls, mount } = ports(null);
-    const service = createRoomService(port, "en", () => 5);
-    await service.start();
+  it("runs a command in the room of its caller and patches the change as one inserted row", async () => {
+    const { calls, ran, commands, service, mount } = await started();
     await mount("tab-1");
-    await service.send("tab-1", "build it");
-    const write = calls.find(([name]) => name === "tab.state.write")![1];
-    expect(write.state.conversation).toEqual([{ speaker: "owner", text: "build it", at: 5, elapsedMs: null, index: null }]);
+    await mount("tab-2");
+    const send = commands.get(`${P}.message.send`)!;
+    await expect(send({ text: "build it" }, { caller: { kind: "surface", surface: "tab-2" } })).resolves.toEqual({ surface: "tab-2" });
+    await service.settled();
+    expect(ran).toEqual([["tab-2", `${P}.message.send`, { text: "build it" }]]);
     const patch = calls.find(([name]) => name === "ui.patch")![1];
-    expect(patch).toMatchObject({ surface: "tab-1", base: 1, revision: 2 });
-    expect(patch.ops.filter((op: { op: string }) => op.op === "rows.insert")).toMatchObject([{ list: "conversation", at: 0 }]);
+    expect(patch).toMatchObject({ surface: "tab-2", base: 1, revision: 2, ops: [{ op: "rows.insert", list: "conversation", at: 0 }] });
   });
 
-  it("sends the whole state when core does not take the patch, and refuses a surface it does not serve", async () => {
-    const { port, calls, mount } = ports(null, "need-state");
-    const service = createRoomService(port, "en", () => 5);
-    await service.start();
+  it("runs a command without a surface in the one room, and refuses it while two rooms are mounted", async () => {
+    const { commands, mount } = await started();
     await mount("tab-1");
-    await service.fold("tab-1", true);
-    expect(calls.at(-1)![0]).toBe("ui.state");
-    expect(calls.at(-1)![1]).toMatchObject({ surface: "tab-1", revision: 2, state: { header: { folded: true } } });
-    await expect(service.send("tab-2", "x")).rejects.toThrow("ui tab-2: not a mounted room");
+    const fold = commands.get(`${P}.members.fold`)!;
+    await expect(fold({ folded: true }, { caller: { kind: "agent" } })).resolves.toEqual({ surface: "tab-1" });
+    await mount("tab-2");
+    await expect(fold({ folded: true }, { caller: { kind: "agent" } })).rejects.toThrow(`command ${P}.members.fold names no room: 2 rooms are mounted`);
+    await expect(fold({ folded: true }, { caller: { kind: "surface", surface: "tab-9" } })).rejects.toThrow("ui tab-9: not a mounted room");
+  });
+
+  it("sends the whole state when core does not take the patch", async () => {
+    const { calls, commands, service, mount } = await started("need-state");
+    await mount("tab-1");
+    await commands.get(`${P}.message.send`)!({ text: "x" }, { caller: { kind: "surface", surface: "tab-1" } });
+    await service.settled();
+    expect(calls.at(-1)).toMatchObject(["ui.state", { surface: "tab-1", revision: 2 }]);
+  });
+
+  it("serves a watch of a status of a surface with each changed value and its version", async () => {
+    const { commands, changes, replies, ask, service, mount } = await started();
+    await mount("tab-1");
+    ask({ id: 7, served: "tab-1", method: "status.watch", params: { name: `${P}.conversation` } });
+    await service.settled();
+    await commands.get(`${P}.message.send`)!({ text: "x" }, { caller: { kind: "surface", surface: "tab-1" } });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(replies).toEqual([[7, { result: null }]]);
+    expect(changes).toEqual([
+      [`${P}.conversation`, "tab-1", { entries: 0 }, 1],
+      [`${P}.conversation`, "tab-1", { entries: 1 }, 2],
+    ]);
+  });
+});
+
+// Every command that a node of the tree runs is declared, and a room has a handler for every declared command (C264).
+function treeCommands(node: unknown, out: Set<string>): Set<string> {
+  if (Array.isArray(node)) for (const one of node) treeCommands(one, out);
+  else if (node !== null && typeof node === "object") {
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "command" && typeof value === "string") out.add(value);
+      else treeCommands(value, out);
+    }
+  }
+  return out;
+}
+
+describe("the commands of the room (C264)", () => {
+  it("names in the tree only declared commands", () => {
+    expect([...treeCommands(ROOM_SPEC, new Set())].filter((name) => !declared.commands.includes(name))).toEqual([]);
+  });
+
+  it("gives a room a handler and a status for every declaration", async () => {
+    const reports: string[] = [];
+    const room = await createRoom(
+      {
+        surface: "tab-1",
+        projectRoot: "/work",
+        pluginName: "clubhouse",
+        settings: { acceptAll: "ask" },
+        execute: async () => null,
+        run: async () => ({ code: 0, stdout: "", stderr: "", truncated: { stdout: false, stderr: false } }),
+        agentData: async (key) => (key === "groups" ? {} : key === "definitions" ? {} : null),
+        onAgentData: () => {},
+        collections: { define: async () => {}, put: async () => "", get: async () => null, query: async () => [] },
+        watch: async () => () => {},
+        size: async () => ({ width: 1, height: 1, scale: 1 }),
+        readState: async () => null,
+        writeState: async () => {},
+        title: async () => {},
+        keep: async () => {},
+        report: (where, text) => void reports.push(`${where}: ${text}`),
+        changed: () => {},
+        now: () => 0,
+        uuid: () => "u",
+      },
+      "en",
+    );
+    expect(Object.keys(room.commands).sort()).toEqual([...declared.commands].sort());
+    expect(Object.keys(room.statuses).sort()).toEqual([...declared.statuses].sort());
+    await expect(room.commands[`${P}.mood.set`]({ value: "glad" })).resolves.toEqual({ mood: "glad" });
+    expect(room.view().state.composer.mood).toBe("glad");
+    await expect(room.commands[`${P}.mention.insert`]({ name: "Ann", text: "hi @a", caret: 5 })).resolves.toEqual({ text: "hi @Ann ", caret: 8 });
+    room.dispose();
   });
 });
