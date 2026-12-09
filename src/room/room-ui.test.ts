@@ -194,6 +194,12 @@ describe("the room parts", () => {
     expect(COMPOSITIONS.view).toBe(ROOM_SPEC);
   });
 
+  it("writes the names of its compositions to ui/compositions.json, which the core inventory pins (F1987-6.94)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const written = JSON.parse(readFileSync(new URL("../../ui/compositions.json", import.meta.url), "utf8"));
+    expect(written).toEqual({ compositions: Object.keys(COMPOSITIONS).sort() });
+  });
+
   it("composes the head of the group name, the summary Badges, the resume and the fold button (F1987-6.94)", () => {
     const head = COMPOSITIONS.head as { kind: string; children: { kind: string }[] };
     expect(head.kind).toBe("Row");
