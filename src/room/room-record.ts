@@ -107,6 +107,12 @@ export interface RoomRecord {
   flushed(): Promise<void>;
   // A page of conversation.read: the entries of the record indexes from `from` below `from + count` that are not withdrawn.
   read(from?: number, count?: number): Promise<RecordPage>;
+  // The entries that the view shows: the earlier pages that the person scrolled to, then the kept page, in record order.
+  shown(): readonly KeptLine[];
+  // Reads the page before the first shown entry for the view and answers the number of its entries; 0 at the start of the record.
+  earlier(): Promise<number>;
+  // Drops the earlier pages when the view returns to the newest entries.
+  dropEarlier(): void;
 }
 
 export interface RecordMemory {
@@ -462,6 +468,9 @@ export function recordOverFile(
       const to = Math.min(from + count, total);
       return { total, from, next: to < total ? to : null, entries: (await entriesOf(from, to)).map((line) => ({ ...line })) };
     },
+    shown: () => kept,
+    earlier: async () => 0,
+    dropEarlier: () => {},
   };
   return room;
 }
