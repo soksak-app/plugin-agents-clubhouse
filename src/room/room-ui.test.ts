@@ -13,7 +13,7 @@ function view(entries: StatusEntry[], unseen = 0): RoomUiView {
   const value = { entries, waiting: [{ member: "a", session: "s", step: "turn" as const, program: "working" as const }], delivery: [], questions: [{ member: "a", session: "s", rows: ["?"], choices: ["yes"] }] };
   return {
     state: {
-      header: { title: "room", summary: [{ text: "1 working", tone: "acc" }], transport: "ready", transportShown: false, folded: false, unfolded: true, foldLabel: "fold", group: "g", groups: [{ value: "g", label: "G" }] },
+      header: { title: "room", summary: [{ text: "1 working", tone: "acc" }], resumable: true, resumeLabel: "Resume", transport: "ready", transportShown: false, folded: false, unfolded: true, foldLabel: "fold", group: "g", groups: [{ value: "g", label: "G" }] },
       composer: { hint: "say", disabled: false, busy: false, stopEnabled: false, mood: "", moods: [{ value: "", label: "-" }], sendLabel: "send", stopLabel: "stop" },
       follow: { unseen, label: `${unseen} new` },
       mention: { open: false },
@@ -194,10 +194,13 @@ describe("the room parts", () => {
     expect(COMPOSITIONS.view).toBe(ROOM_SPEC);
   });
 
-  it("composes the head of the group name, the summary Badges and the fold button (F1987-6.94)", () => {
+  it("composes the head of the group name, the summary Badges, the resume and the fold button (F1987-6.94)", () => {
     const head = COMPOSITIONS.head as { kind: string; children: { kind: string }[] };
     expect(head.kind).toBe("Row");
-    expect(head.children.map((child) => child.kind)).toEqual(["Select", "Each", "Button"]);
+    expect(head.children.map((child) => child.kind)).toEqual(["Select", "Each", "Button", "Button"]);
+    // 다시 시작 (C235) before the fold button, only while the last conversation ended with the stop of the owner.
+    expect(head.children[2]).toEqual({ kind: "Button", expose: "soksak-plugin-agents-clubhouse.resume", props: { label: "/header/resumeLabel" },
+      press: { command: "soksak-plugin-agents-clubhouse.conversation.resume", params: {} }, when: { eq: ["/header/resumable", true] } });
     expect(head.children[1]).toEqual({ kind: "Each", props: { items: "/header/summary" }, item: { kind: "Badge", props: { text: "item:/text", tone: "item:/tone" } } });
   });
 

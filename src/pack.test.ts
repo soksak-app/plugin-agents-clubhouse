@@ -110,6 +110,7 @@ describe("the conversation bound (docs/spec/room.md#conversation)", () => {
     const items = full.settings.flatMap((page: { sections: { items: { key?: string }[] }[] }) => page.sections.flatMap((section) => section.items));
     expect(items.map((item: { key?: string }) => item.key)).not.toContain("conversationTurns");
     expect(manifest.exposes.commands.map((c) => c.name)).toContain("soksak-plugin-agents-clubhouse.conversation.stop");
+    expect(manifest.exposes.commands.map((c) => c.name)).toContain("soksak-plugin-agents-clubhouse.conversation.resume");
     expect(manifest.exposes.element.map((e) => e.name)).toContain("soksak-plugin-agents-clubhouse.stop");
   });
 });
