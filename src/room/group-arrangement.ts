@@ -1,7 +1,7 @@
 // The arrangement of the group card of the room (C202, docs/spec/room.md#group-arrangement), written against the group-scoped plan and
-// apply of core F1975 (`core.layout.plan|apply {group, tree}`, core branch feat/owned-group-F1975, docs/spec/cli.md#a-group-of-the-plane)
-// and the weight of a node of core F1974 (`weight`, in work). Core holds neither on main yet, so the room does not call this module
-// until it does; src/room/arrangement.ts arranges the members today.
+// apply of core F1975 (`core.layout.plan|apply {group, tree}`), the weight of a node of core F1974 (`weight`) and the owned group of core
+// F1973 (`owner: true`), on the core branch feat/gpuikit-card-sidebars-F1798-1-5. The room calls it through arrangeRoom
+// (src/room/arrangement-choice.ts) after each summon and at arrangement.set.
 //
 // The room card holds only the room tab. 탭으로 (`tabs`) gathers the member terminals as tabs of one work card beside it; 펼치기
 // (`spread`) gives each member a card, in the number of columns of 1 to n whose plan is feasible and whose smallest member card has the
@@ -102,7 +102,7 @@ const smallestArea = (cards: { frame: Frame }[]): number => Math.min(...cards.ma
 export async function arrangeGroup(port: GroupPort, options: ArrangeGroupOptions): Promise<GroupState> {
   const { roomTab, roomCard, members } = options;
   const group = options.group ?? { name: options.name ?? GROUP_NAME, card: roomCard };
-  const plan = (tree: unknown) => port.commands.execute("core.layout.plan", { group, tree });
+  const plan = (tree: unknown) => port.commands.execute("core.layout.plan", { group, tree, owner: true });
   try {
     // The first plan, with equal shares, gives the plane of the group, the minimum card and the gap between two cards.
     const probe = await plan(groupTree({ mode: "tabs", roomTab, members, weight: 1 }));
@@ -134,7 +134,7 @@ export async function arrangeGroup(port: GroupPort, options: ArrangeGroupOptions
       if (planned?.feasible !== true) return { state: "tabs", reason: String(planned?.reason) };
       chosen = { tree, mode: "tabs", columns: null };
     }
-    const applied = await port.commands.execute("core.layout.apply", { group, tree: chosen.tree });
+    const applied = await port.commands.execute("core.layout.apply", { group, tree: chosen.tree, owner: true });
     if (typeof applied?.group !== "string") throw new Error(`core.layout.apply named no group card: ${JSON.stringify(applied)}`);
     // A kept group card still named GROUP_NAME, which a room before C245 gave it, takes the name of the assigned group; a name that the
     // person gave it stays (C246).

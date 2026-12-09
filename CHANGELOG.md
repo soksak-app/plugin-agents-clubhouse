@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- C211: `arrangement.set {mode}` chooses 탭으로 (`tabs`), 펼치기 (`spread`) or 레이어로 (`layers`); the room keeps the choice in the tab state and arranges in it after each summon, in the group that it owns (`owner: true`, core F1973), moving member layers back into the room card when it leaves 레이어로 (C202, C244).
 - C251: The record forgets the addressed lists and positions of the sessions that ended, in memory and in the tab state.
 - C250: The conversation view keeps the elements of the rows that did not change and builds only new or changed rows; the status memory counts them as `built`.
 - C249: A change builds the conversation status once for the view, the member rows, the resume button and the questions, and no read copies the addressed lists.

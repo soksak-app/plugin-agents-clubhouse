@@ -15,6 +15,7 @@ import { startRoomPage, type RoomContext } from "./room/page";
 import type { RoomPort } from "./room/port";
 import { createRoomReport } from "./room/report";
 import { closeEndedTabs, createArrangementStatus, endedRoomSession, roomGroupOf } from "./room/arrangement";
+import { arrangeRoom, arrangementModeOf, type ArrangementMode } from "./room/arrangement-choice";
 import { createGroupSelect, fillGroupSelect } from "./room/group-select";
 import { ROOM_CSS, createRoomComponents, type MemberRowProps } from "./room/components";
 import { isolatedProgram } from "./room/isolation";
@@ -163,6 +164,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   const memories = new Map<string, string>();
   // The assigned group of the agents plugin; a room tab without a state has none (docs/spec/room.md#group).
   let group: string | null = saved?.group ?? null;
+  // The arrangement that arrangement.set chose, 탭으로 without a choice (C211, docs/spec/room.md#arrangement-choice).
+  let arrangementMode: ArrangementMode = saved?.arrangement ?? "tabs";
   // The groups of the agents plugin, read with the definitions.
   let groups: Record<string, AgentGroup> = {};
   const conversation: RoomTabState["conversation"] = [...(saved?.conversation ?? [])];
@@ -197,6 +200,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       conversations: Object.fromEntries(conversations),
       harvest: harvester.cursors(),
       keys: Object.fromEntries(memberKeys),
+      arrangement: arrangementMode,
     };
     let json: string;
     try {
@@ -594,6 +598,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       // The group card of the room tab after the apply, whose name decides a rename (C246).
       groupCard: async () => (typeof surface === "string" ? roomGroupOf(await readGrid(), surface) : null),
     },
+    // Each summon arranges the members in the chosen mode, in the group that the room owns (C202, C211, docs/spec/room.md#arrangement-choice).
+    arrangeWith: (opened) => arrangeInMode(opened),
     status: arrangement,
     size: () =>
       measuredCardSize({
@@ -604,6 +610,14 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
         },
       }),
   };
+  // The arrangement of the members in the chosen mode (C202, C211, C244, docs/spec/room.md#arrangement-choice).
+  const arrangeInMode = (opened: { plugin: string; session: string; title: string }[]) =>
+    typeof surface === "string"
+      ? arrangeRoom(
+          { commands: room.commands, grid: readGrid, report },
+          { mode: arrangementMode, roomTab: surface, members: opened, name: groupCardName(group === null ? null : (groups[group]?.name ?? null)) },
+        )
+      : Promise.resolve({ state: "error" as const, reason: "the start values of the room name no surface" });
   // Whether a session is a member session of this room that core.sessions no longer lists (docs/spec/room.md#restart, C146).
   const ended = (session: string): boolean => endedRoomSession(session, roomSessions, taughtSessions, openSessionIds);
   // The record forgets the addressed list and the positions of each session that core.sessions no longer lists and that no summon opened
@@ -1499,6 +1513,25 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     commands: {
       ...createRoomCommands({ state }),
       ...operations,
+      // arrangement.set keeps the chosen arrangement and arranges the members with an open session in it, after the summon that runs
+      // (C211, docs/spec/room.md#arrangement-choice).
+      [`${EXPOSE}.arrangement.set`]: async (params: unknown) => {
+        const mode = arrangementModeOf(params);
+        arrangementMode = mode;
+        persist();
+        const value = await runTrigger(async () => {
+          const opened = members.flatMap((member) => {
+            const session = memberSessions.get(member.id);
+            const definition = definitions.find((entry) => entry.id === member.id);
+            return session !== undefined && openSessionIds.has(session) && definition !== undefined ? [{ plugin: definition.plugin, session, title: definition.name }] : [];
+          });
+          if (opened.length === 0) return arrangement.read();
+          const next = await arrangeInMode(opened);
+          arrangement.set(next);
+          return next;
+        });
+        return { mode, state: value.state };
+      },
       [`${EXPOSE}.login.check`]: async () => checkLogins(),
       [`${EXPOSE}.mention.insert`]: async (params: unknown) => insertMentionName(params),
       [`${EXPOSE}.question.answer`]: async (params: unknown) => {

@@ -313,6 +313,20 @@
         }
       },
       {
+        "name": "soksak-plugin-agents-clubhouse.arrangement.set",
+        "description": "Choose the arrangement of the members, tabs for 탭으로, spread for 펼치기 and layers for 레이어로, keep it in the tab state and arrange the members with an open session in it, in the group that the room owns; a later summon arranges in it too. Another mode is refused. Returns {mode, state}, state being the state of the arrangement status after it.",
+        "params": {
+          "type": "object",
+          "properties": { "mode": { "type": "string", "enum": ["tabs", "spread", "layers"] } },
+          "required": ["mode"]
+        },
+        "result": {
+          "type": "object",
+          "properties": { "mode": { "type": "string" }, "state": { "type": "string" } },
+          "required": ["mode", "state"]
+        }
+      },
+      {
         "name": "soksak-plugin-agents-clubhouse.login.check",
         "description": "Read the login of the account homes again and summon the members, after the person logs in to an account in the agents plugin. The room opens no login: a member uses the login of its account.",
         "params": { "type": "object", "properties": {} },

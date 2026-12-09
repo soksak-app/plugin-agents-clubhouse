@@ -1,8 +1,8 @@
 // 레이어로 (C211, docs/spec/room.md#layers) of the room design v19 (board `Room — 레이어로`, Layers.dc.html, notes 1 and 2): every member
 // terminal becomes a layer of core F1980 (`core.layer.*`, core branch feat/layers-F1979), created closed, which core keeps as a tab of its
 // home card with `layer` true in core.grid (one model). Each member tab moves into the room card before it becomes a layer, so its home is
-// the room card, the work card closes and the group shows the room card alone (note 1, docs/spec/room.md#layers). The room does not call
-// this module; src/room/arrangement.ts arranges the members today.
+// the room card, the work card closes and the group shows the room card alone (note 1, docs/spec/room.md#layers). The room calls this
+// module through arrangeRoom (src/room/arrangement-choice.ts) for the arrangement 레이어로.
 import { groupTree, type GroupMember } from "./group-arrangement";
 import { DEFAULT_GROUP_NAME } from "./title";
 
@@ -32,7 +32,7 @@ export async function arrangeLayers(port: LayersPort, options: ArrangeLayersOpti
   try {
     // 1. The members open as the tabs of the work card, as in 탭으로, so each is a tab of a content card that core.layer.place takes.
     const tree = groupTree({ mode: "tabs", roomTab, members, weight: 1 });
-    const applied = await port.commands.execute("core.layout.apply", { group: options.group ?? { name: options.name ?? DEFAULT_GROUP_NAME, card: roomCard }, tree });
+    const applied = await port.commands.execute("core.layout.apply", { group: options.group ?? { name: options.name ?? DEFAULT_GROUP_NAME, card: roomCard }, tree, owner: true });
     const group = applied?.group;
     if (typeof group !== "string") throw new Error(`core.layout.apply named no group card: ${JSON.stringify(applied)}`);
     const tabs = new Map<string, string>();

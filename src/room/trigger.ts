@@ -6,6 +6,9 @@ import { summonMembers, type LaunchValues, type MemberDefinition, type SessionSi
 export interface TriggerDeps {
   summon: SummonDeps;
   arrange: ArrangementPort;
+  // The arrangement in the mode that arrangement.set chose (C211, docs/spec/room.md#arrangement-choice), which takes the place of
+  // arrangeMembers when it is given.
+  arrangeWith?: (members: Member[]) => Promise<ArrangementState>;
   status: ArrangementStatus;
   // The measured card size of the room for the sessions that open (core docs/spec/plugins.md#owned-sessions); it waits for a
   // positive size.
@@ -29,7 +32,10 @@ export async function summonAndArrange(
     deps.status.set({ state: "idle" });
     return { state: "idle" };
   }
-  return arrangeMembers(deps.arrange, members, deps.status);
+  if (deps.arrangeWith === undefined) return arrangeMembers(deps.arrange, members, deps.status);
+  const value = await deps.arrangeWith(members);
+  deps.status.set(value);
+  return value;
 }
 
 // Runs each task after the previous one has settled, so two changes of the members never interleave their summons and arrangements.

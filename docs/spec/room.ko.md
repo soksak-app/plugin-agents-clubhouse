@@ -37,7 +37,7 @@ Summon 뒤 방은 방 card와, 모든 member terminal을 tab으로 가진 작업
 
 ### Group arrangement
 
-방 디자인 v19의 배치는 main이 아직 갖지 않은 core에 맞춰 쓴다(C202): core F1975의 group 범위 plan과 apply(`core.layout.plan|apply {group, tree}`, core branch `feat/owned-group-F1975`의 `docs/spec/cli.md#a-group-of-the-plane`)와 core F1974의 tree node weight(`weight`, 작업 중. 방은 node의 양수로 읽고, 없는 자식은 1이다). `src/room/group-arrangement.ts`가 그것을 가지고, 방은 core가 둘 다 가진 뒤에만 부른다. 첫 배치는 방 card 자리에 group card `Room`을 만들고(`group: {name, card}`), 그다음부터는 그 group card를 이름으로 부른다. 방 card는 방 tab만 가진다. 탭으로(`tabs`)는 member terminal을 그 옆 work card 하나의 tab으로 모으고, 펼치기(`spread`)는 member마다 card를 주어 열로 세운다. 큰 열이 먼저이고, 열 수는 1부터 n 가운데 plan이 가능하고 방 card가 660pt 폭을 지키는 plan 중에서(그런 plan이 없으면 가능한 모든 plan 중에서) 가장 작은 member card의 넓이가 가장 큰 수다. board `Room — 펼치기`의 주석 2가 터미널이 가장 넓은 배치를 요구하기 때문이다. 그래서 1400 × 640pt group의 member 11명은 3, 3, 3, 2의 4열로 서고, 방 card를 좁혀야만 card가 커지는 6열부터 9열은 셈하지 않는다. 가능한 열 수가 없으면 member를 모은다. 방 card는 어떤 plane에서도 다른 열 옆에서 디자인의 방 card 폭 660pt가 되도록 weight를 가지며, 다른 열이 최소 card보다 작아지면 그보다 준다. 같은 몫으로 한 첫 plan이 plane, 최소, 간격을 준다. 탭으로와 펼치기의 선택은 group 머리줄의 Segmented(core F1992와 F1973, owner, tools, choices)이고, core는 아직 그것을 갖지 않는다.
+방 디자인 v19의 배치는 main이 아직 갖지 않은 core에 맞춰 쓴다(C202): core F1975의 group 범위 plan과 apply(`core.layout.plan|apply {group, tree}`, `docs/spec/cli.md#a-group-of-the-plane`), core F1974의 tree node weight(`weight`, node의 0보다 큰 유한한 수, 없으면 1이라 그것이 없는 자식은 1이다), core F1973의 owned group(`owner: true`, `docs/spec/groups.md#owned-groups`)이며, 모두 core branch `feat/gpuikit-card-sidebars-F1798-1-5`에 있다. `src/room/group-arrangement.ts`가 그것을 가지고, 방은 각 summon 뒤와 `arrangement.set` 때([arrangement choice](#arrangement-choice)) 각 plan과 apply에 `owner: true`를 달아 부른다. 그래서 group card는 방 tab의 group이고 방의 apply가 그것을 지킨다. 이 항목이 없는 core는 plan을 거부하고, 방은 그 거부를 `error: room arrangement: <reason>`으로 보고한다. 첫 배치는 방 card 자리에 group card `Room`을 만들고(`group: {name, card}`), 그다음부터는 그 group card를 이름으로 부른다. 방 card는 방 tab만 가진다. 탭으로(`tabs`)는 member terminal을 그 옆 work card 하나의 tab으로 모으고, 펼치기(`spread`)는 member마다 card를 주어 열로 세운다. 큰 열이 먼저이고, 열 수는 1부터 n 가운데 plan이 가능하고 방 card가 660pt 폭을 지키는 plan 중에서(그런 plan이 없으면 가능한 모든 plan 중에서) 가장 작은 member card의 넓이가 가장 큰 수다. board `Room — 펼치기`의 주석 2가 터미널이 가장 넓은 배치를 요구하기 때문이다. 그래서 1400 × 640pt group의 member 11명은 3, 3, 3, 2의 4열로 서고, 방 card를 좁혀야만 card가 커지는 6열부터 9열은 셈하지 않는다. 가능한 열 수가 없으면 member를 모은다. 방 card는 어떤 plane에서도 다른 열 옆에서 디자인의 방 card 폭 660pt가 되도록 weight를 가지며, 다른 열이 최소 card보다 작아지면 그보다 준다. 같은 몫으로 한 첫 plan이 plane, 최소, 간격을 준다. 탭으로와 펼치기의 선택은 group 머리줄의 Segmented(core F1992와 F1973, owner, tools, choices)이고, core는 아직 그것을 갖지 않는다.
 
 apply 뒤 방은 탭으로에서는 방 card의 멤버 섹션을 보이고, member마다 card가 있는 펼치기에서는 숨긴다. board `Room — 펼치기`가 방 card를 멤버 섹션 없이 그리기 때문이다(C244, A13). 방은 apply한 plan의 첫 card인 방 card에 core F2013의 `core.card.sidebar.show {card, side: "right", shown}`을 실행한다. core main에는 아직 F2013이 없으므로, 이것도 group arrangement의 나머지처럼 그것을 기다린다.
 
@@ -59,6 +59,14 @@ C211의 열린 점. 코드로 읽었고 앱에서는 아직 증명하지 않았�
 - terminal plugin은 자기 branch에서 presentation `"layer"`를 선언한다(terminal P275). F1980 이전 core는 그것을 거부한다.
 - member의 move와 place 사이에 그 tab은 방 card의 선택된 tab이고 방 card가 focus된다(`core.layout.move`는 옮긴 tab을 선택한다). 그래서 그 순간 방 view가 가려진다. `core.layer.place {tab, home, shown}`처럼 home을 지정하는 place가 있으면 tab을 선택하지 않고 `home`의 layer로 만들고, presentation `"layer"`가 없는 plugin을 아무것도 옮기기 전에 거부할 것이다.
 - 작업 card가 닫힌 뒤 group card가 방 card 하나만으로 남는지는 core의 card 하나 owned group(core-group)에 달려 있다.
+
+### Arrangement choice
+
+방 디자인 v19는 방이 소유한 group의 머리줄에 있는 세 칸 Segmented `멤버 배치`(탭으로, 펼치기, 레이어로)로 배치를 고른다(Components.dc.html `Segmented · 멤버 배치`: `방이 소유한 그룹의 머리줄에 있다`. board `Room — 탭으로`, `Room — 펼치기`, `Room — 레이어로`는 그것을 `.ghead`의 group 이름 뒤에 그리고, 눌린 칸이 현재 배치다). group 머리줄은 core가 그린다. owned group의 box는 owner가 머리줄에 내놓는 값 `choices`와 현재 값 `choice`를 저장한다(core F1992, `docs/spec/groups.md#storage`). owner가 그것을 정하는 명령과 사람의 선택을 owner에게 알리는 event는 아직 core에 없으므로, 머리줄 control은 그것을 기다리고 방은 자기 명령으로 선택을 받는다.
+
+- `soksak-plugin-agents-clubhouse.arrangement.set {mode}`는 방의 member를 `mode`로 배치하고(탭으로는 `tabs`, 펼치기는 `spread`, 레이어로는 `layers`), 그 모드를 tab state에 두고 `{mode, state}`를 답한다. `state`는 그 뒤 arrangement status의 state다. 다른 값의 `mode`는 `arrangement.set mode must be tabs, spread or layers, got <value>`로 거부한다. 열린 session을 가진 member가 없으면 방은 모드만 두고 아무것도 배치하지 않으며, 다음 summon이 그 모드로 배치한다. 현재 모드로 부르면 다시 배치하므로, 사람이 card를 그 배치로 되돌릴 수 있다.
+- tab state는 고른 모드 `arrangement`를 지키므로 restart 뒤에도 그 모드로 배치한다. 선택 전에 쓴, 그것이 없는 상태는 `tabs`로 읽는다([restart](#restart)).
+- 방은 각 summon 뒤 저장한 모드로 배치한다. `tabs`와 `spread`는 [group arrangement](#group-arrangement)로, `layers`는 [layers](#layers)로 한다. `layers`를 떠날 때 방은 apply 전에 `core.grid`가 `layer` `true`로 표시한 각 member tab을 `core.layout.move {tab, card}`로 방 card에 옮긴다. 그래서 apply는 group 안에서 모든 member tab을 찾는다.
 
 ## Command
 
@@ -360,7 +368,7 @@ Room view는 각 record 항목을 Bubble로 그린다(C205). 보낸 사람은 �
 
 ## Restart
 
-Application의 restart, 방 tab의 unload, view의 restart 뒤에도 방은 입력 없이 이전과 같은 상태를 보여 준다. 방은 `surface.unload` `{format: 4, maxBytes: 1048576}`을 선언하고, 바뀔 때마다 view의 tab state(`tab.state.write`)로 tab의 상태를 쓴다. Core는 이를 tab마다 restart 너머로 보관한다(core `docs/spec/plugins.md#memory-saver`). 상태는 `{group, conversation, sessions, protocolSessions, addressed, delivered, sent, worktrees, conversations, harvest, keys}`다.
+Application의 restart, 방 tab의 unload, view의 restart 뒤에도 방은 입력 없이 이전과 같은 상태를 보여 준다. 방은 `surface.unload` `{format: 4, maxBytes: 1048576}`을 선언하고, 바뀔 때마다 view의 tab state(`tab.state.write`)로 tab의 상태를 쓴다. Core는 이를 tab마다 restart 너머로 보관한다(core `docs/spec/plugins.md#memory-saver`). 상태는 `{group, conversation, sessions, protocolSessions, addressed, delivered, sent, worktrees, conversations, harvest, keys, arrangement}`다.
 
 - `group`: 지정된 [group](#group)의 identifier이며, 없으면 `null`이다. agents plugin이 더 이상 저장하지 않는 group이면 사람이 group을 지정할 때까지 방에는 member가 없다.
 - `conversation`: 대화가 보여 주는 entry `{speaker, text, at, elapsedMs, index}`. `speaker`는 `owner` 또는 member의 identifier이고 `text`는 메시지 또는 member의 답이며 `index`는 0.0.36 이하의 답의 index 문장이고 그 밖에는 `null`이므로, restart 뒤에도 대화는 같은 답을 보여 준다.
@@ -373,6 +381,7 @@ Application의 restart, 방 tab의 unload, view의 restart 뒤에도 방은 입�
 - `worktrees`: worktree가 있는 각 member의 worktree. member identifier마다 program `member-worktree`가 답한 `{root, worktree, branch, integration}`이다([worktrees](#worktrees)).
 - `conversations`: session이 열린 각 member의 대화, member 식별자별 `{home, folder, id}`([conversation resume](#conversation-resume)). `home`은 절대 경로, `folder`는 절대 경로, `id`는 UUID나 `null`이다.
 - `keys`: key 줄을 받은 각 session의 member key([work reports](#work-reports)). Key가 없는 `protocolSessions`의 session은 다음 turn에 protocol과 key 줄을 다시 받는다. 세 작업 command가 key만 받기 때문이다. 0.0.36 이하가 쓴 상태에는 `keys`가 없고 `{}`로 읽는다.
+- `arrangement`: [arrangement choice](#arrangement-choice)의 모드 `tabs`, `spread`, `layers`. 그것이 없는 상태는 `tabs`로 읽고, 다른 값은 `room tab state: arrangement must be tabs, spread or layers, got <value>`로 거부한다.
 - `harvest`: 각 member session의 읽기 상태([delivery](#delivery), [replies](#replies)), `{generation, from, lines}`. 읽은 item의 `generation`이나 `null`, 다음에 읽을 item index이며 turn이 열려 있으면 그 첫 item, 그리고 core가 받아들인 순서의 친 줄 `{hash, count, state, reason?}`이다. `state`는 `sent`, `taken`, `replied`, `no-reply`이고 `reason`은 답 없이 turn을 끝낸 것이다. Restart 전에 친 줄은 restart 뒤에 받고 답을 얻으며, relay가 없으면 그 답은 turn을 시작하지 않고 record에 덧붙는다. Relay가 없는 동안 [conversation status](#conversation-status)는 기다리는 각 줄의 member를 turn이 끝나거나 `conversation.stop`이 그것을 버릴 때까지 step `answer`로 밝힌다. 0.0.36 이하가 쓴 상태에는 `harvest`가 없고 `{}`로 읽는다.
 
 Reader는 이 형식만 받으며, 다른 값은 field와 찾은 것을 밝히는 `room tab state: <field> ...`로, 이전 `taught`처럼 이 형식 밖의 field는 `room tab state: unknown field <field>`로 거부한다. 상태가 없는 tab은 `null`을 읽는다. 0.0.36 이하가 쓴 상태에는 [relay rules](#relay-rules) 이전에 방이 가졌던 mode인 `mode`(`turn` 또는 `simul`)가 있다. Reader는 그것을 받아들이고 무시하며, 다음 쓰기는 그것을 뺀다. 그것을 거부하면 그 version들의 모든 방 tab을 읽을 수 없게 되기 때문이다. 그 밖의 `mode`는 `room tab state: mode must be turn or simul, got <value>`로 거부한다. JSON이 `surface.unload`의 1048576 byte보다 큰 상태는 쓰지 않고 `error: room tab state: the state is <n> bytes, over the limit of 1048576 bytes`로 보고한다. 거부된 쓰기는 `error: room tab state: <reason>`으로 보고된다.

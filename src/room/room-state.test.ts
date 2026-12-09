@@ -19,6 +19,7 @@ const state: RoomState = {
   conversations: { "harness-harness": { home: "/home/p/accounts/a", folder: "/home/p/soksak/worktrees/game-1a2b3c4d/tab-1/harness-harness", id: "6f1c2b9e-1d2a-4c3b-9e8f-0a1b2c3d4e5f" } },
   harvest: { "owned-1": { generation: 0, from: 12, lines: [{ hash: "0123456789abcdef", count: 2, state: "sent" }] } },
   keys: { "owned-1": "k-1" },
+  arrangement: "tabs",
 };
 
 describe("parseRoomState", () => {
@@ -169,7 +170,8 @@ describe("parseRoomState", () => {
 describe("the arrangement of the tab state (C211)", () => {
   it("reads the chosen arrangement, tabs without one, and refuses another value", () => {
     expect(parseRoomState({ ...state, arrangement: "layers" })?.arrangement).toBe("layers");
-    expect(parseRoomState(state)?.arrangement).toBe("tabs");
+    const { arrangement: _arrangement, ...earlier } = state;
+    expect(parseRoomState(earlier)?.arrangement).toBe("tabs");
     expect(() => parseRoomState({ ...state, arrangement: "grid" })).toThrow('room tab state: arrangement must be tabs, spread or layers, got "grid"');
   });
 });
