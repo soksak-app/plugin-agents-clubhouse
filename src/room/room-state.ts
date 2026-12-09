@@ -32,6 +32,18 @@ export interface RoomState {
   // The member key of each session that received the key line (C221, docs/spec/room.md#work-reports). A state written before 0.0.37 has
   // none and reads as {}.
   keys: Record<string, string>;
+  // The record file of the room since C252 (docs/spec/room.md#record-file): with it, conversation and addressed are empty, and sent and
+  // delivered are record indexes. A state written before C252 has none, and the room moves its conversation into the file at start.
+  record?: RecordState;
+}
+
+// The record file in the tab state: its name, the number of record entries, the size of the file after the last append whose state the
+// room wrote, and the checkpoints {index, offset} (docs/spec/room.md#record-file).
+export interface RecordState {
+  name: string;
+  length: number;
+  size: number;
+  checkpoints: { index: number; offset: number }[];
 }
 
 // The largest tab state that surface.unload of plugin.json declares.
@@ -48,7 +60,27 @@ export function serializedRoomState(state: RoomState): string {
 // The modes of the tab state of 0.0.36 and earlier. The room has one conversation and ignores a stored mode, because refusing it would leave
 // every room tab of those versions unreadable (docs/spec/room.md#restart).
 const EARLIER_MODES: readonly string[] = ["turn", "simul"];
-const FIELDS: readonly string[] = ["group", "mode", "folded", "conversation", "sessions", "protocolSessions", "addressed", "delivered", "sent", "turns", "worktrees", "conversations", "harvest", "keys"];
+const FIELDS: readonly string[] = ["group", "mode", "folded", "conversation", "sessions", "protocolSessions", "addressed", "delivered", "sent", "turns", "worktrees", "conversations", "harvest", "keys", "record"];
+
+const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
+
+// The record of a state of C252: {name, length, size, checkpoints} with the file name room.jsonl, counts, and increasing checkpoints
+// below the length and the size, the first {index: 0, offset: 0} when the record holds an entry (docs/spec/room.md#restart).
+function parseRecord(value: unknown): RecordState {
+  const one = value as Record<string, unknown> | null;
+  const fail = (): never => {
+    throw new Error(`room tab state: record must be {name: room.jsonl, length, size, checkpoints} with increasing checkpoints, got ${JSON.stringify(value)}`);
+  };
+  if (typeof one !== "object" || one === null || Array.isArray(one) || Object.keys(one).sort().join() !== "checkpoints,length,name,size") fail();
+  const { name, length, size, checkpoints } = one as Record<string, unknown>;
+  if (name !== "room.jsonl" || !isCount(length) || !isCount(size) || !Array.isArray(checkpoints)) return fail();
+  const valid = checkpoints.every((point: Record<string, unknown> | null, at) =>
+    typeof point === "object" && point !== null && Object.keys(point).sort().join() === "index,offset" && isCount(point.index) && isCount(point.offset) &&
+    (point.index as number) < length && (point.offset as number) < size &&
+    (at === 0 ? point.index === 0 && point.offset === 0 : (point.index as number) > checkpoints[at - 1].index && (point.offset as number) > checkpoints[at - 1].offset));
+  if (!valid || (length > 0 && checkpoints.length === 0)) fail();
+  return { name, length, size, checkpoints: checkpoints.map((point: { index: number; offset: number }) => ({ index: point.index, offset: point.offset })) };
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -66,7 +98,12 @@ export function parseRoomState(value: unknown): RoomState | null {
   if (!(group === null || isText(group))) throw new Error(`room tab state: group must be a group identifier or null, got ${JSON.stringify(group)}`);
   if ("mode" in state && !EARLIER_MODES.includes(state.mode as string)) throw new Error(`room tab state: mode must be turn or simul, got ${JSON.stringify(state.mode)}`);
   if ("folded" in state && typeof state.folded !== "boolean") throw new Error(`room tab state: folded must be true or false, got ${JSON.stringify(state.folded)}`);
-  const conversation = state.conversation;
+  // A state of C252 keeps record in place of conversation and addressed, and its positions are record indexes.
+  const record = "record" in state ? parseRecord(state.record) : undefined;
+  if (record !== undefined && ("conversation" in state || "addressed" in state)) {
+    throw new Error("room tab state: record stands in place of conversation and addressed, and the state holds both forms");
+  }
+  const conversation = record === undefined ? state.conversation : [];
   const timeOrNull = (value: unknown): boolean => value === null || (typeof value === "number" && Number.isFinite(value) && value >= 0);
   if (
     !Array.isArray(conversation) ||
@@ -78,7 +115,7 @@ export function parseRoomState(value: unknown): RoomState | null {
     const list = state[field];
     if (!Array.isArray(list) || !list.every(isText)) throw new Error(`room tab state: ${field} must be an array of session identifiers`);
   }
-  const addressed = state.addressed;
+  const addressed = record === undefined ? state.addressed : {};
   if (typeof addressed !== "object" || addressed === null || Array.isArray(addressed)) {
     throw new Error(`room tab state: addressed must be an object of record index lists, got ${JSON.stringify(addressed)}`);
   }
@@ -88,7 +125,8 @@ export function parseRoomState(value: unknown): RoomState | null {
       throw new Error(`room tab state: addressed ${session} must hold increasing record indexes below ${conversation.length}, got ${JSON.stringify(list)}`);
     }
   }
-  const lengthOf = (session: string): number => (addressed as Record<string, number[]>)[session]?.length ?? conversation.length;
+  const lengthOf = (session: string): number =>
+    record !== undefined ? record.length : ((addressed as Record<string, number[]>)[session]?.length ?? conversation.length);
   const delivered = state.delivered;
   if (typeof delivered !== "object" || delivered === null || Array.isArray(delivered)) {
     throw new Error(`room tab state: delivered must be an object of session counts, got ${JSON.stringify(delivered)}`);
@@ -178,5 +216,6 @@ export function parseRoomState(value: unknown): RoomState | null {
     harvest: Object.fromEntries(
       Object.entries(harvest as Record<string, SessionCursor>).map(([session, cursor]) => [session, { ...cursor, lines: cursor.lines.map((line) => ({ ...line })) }]),
     ),
+    ...(record === undefined ? {} : { record }),
   };
 }
