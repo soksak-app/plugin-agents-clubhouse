@@ -3,7 +3,9 @@
 // moves the layers of the members back into the room card when it leaves 레이어로. The host is a double of the commands of the core branch
 // feat/gpuikit-card-sidebars-F1798-1-5 (F1973, F1974, F1975, F2013) and feat/layers-F1979 (F1980).
 import { describe, expect, it } from "vitest";
-import { arrangeRoom, arrangementModeOf, type ArrangementMode } from "./arrangement-choice";
+import { arrangeRoom, arrangementCommand, arrangementModeOf, openedMembers, type ArrangementMode } from "./arrangement-choice";
+import type { ArrangementState } from "./arrangement";
+import type { GroupMember } from "./group-arrangement";
 
 const MEMBERS = [{ plugin: "terminal", session: "s-a", title: "Alpha" }];
 
@@ -84,5 +86,86 @@ describe("the arrangement in the chosen mode", () => {
     };
     expect(await arrange(h.port, "tabs")).toEqual({ state: "error", reason: "core.layout.plan: unknown parameter owner" });
     expect(h.reports).toEqual(["room arrangement: core.layout.plan: unknown parameter owner"]);
+  });
+});
+
+// The handler of arrangement.set as main gives it its parts (C211): the stored mode, the members with an open session, the serial runner
+// of the summon trigger and the arrangement status.
+describe("the arrangement.set handler", () => {
+  function handler(opened: GroupMember[], status: ArrangementState = { state: "idle" }) {
+    const events: string[] = [];
+    let mode: ArrangementMode = "tabs";
+    let value = status;
+    let queue: Promise<unknown> = Promise.resolve();
+    const set = arrangementCommand({
+      mode: () => mode,
+      setMode: (next) => {
+        mode = next;
+        events.push(`stored ${next}`);
+      },
+      opened: () => opened,
+      run: (task) => {
+        events.push("queued");
+        const done = queue.then(task);
+        queue = done.catch(() => undefined);
+        return done;
+      },
+      arrange: async (chosen, members) => {
+        events.push(`arranged ${chosen} ${members.map((member) => member.session).join(",")}`);
+        return chosen === "layers" ? { state: "error", reason: "refused" } : { state: "group" };
+      },
+      status: {
+        read: () => value,
+        set: (next) => {
+          value = next;
+          events.push(`status ${next.state}`);
+        },
+      },
+    });
+    return { set, events, mode: () => mode };
+  }
+
+  it("refuses another mode and keeps the stored mode", async () => {
+    const h = handler(MEMBERS);
+    await expect(h.set({ mode: "grid" })).rejects.toThrow('arrangement.set mode must be tabs, spread or layers, got "grid"');
+    expect(h.events).toEqual([]);
+    expect(h.mode()).toBe("tabs");
+  });
+
+  it("stores the mode, then arranges the opened members in it after the running task, and answers the state of the status", async () => {
+    const h = handler(MEMBERS);
+    expect(await h.set({ mode: "spread" })).toEqual({ mode: "spread", state: "group" });
+    expect(h.events).toEqual(["stored spread", "queued", "arranged spread s-a", "status group"]);
+    expect(await h.set({ mode: "layers" })).toEqual({ mode: "layers", state: "error" });
+  });
+
+  it("arranges again in the current mode", async () => {
+    const h = handler(MEMBERS);
+    await h.set({ mode: "tabs" });
+    await h.set({ mode: "tabs" });
+    expect(h.events.filter((event) => event.startsWith("arranged"))).toEqual(["arranged tabs s-a", "arranged tabs s-a"]);
+  });
+
+  it("only stores the mode without a member with an open session, and answers the current state", async () => {
+    const h = handler([], { state: "tabs", reason: "no room" });
+    expect(await h.set({ mode: "layers" })).toEqual({ mode: "layers", state: "tabs" });
+    expect(h.events).toEqual(["stored layers", "queued"]);
+  });
+});
+
+describe("the members that arrangement.set arranges", () => {
+  it("are the members with a listed open session and a definition, in the order of the group", () => {
+    const members = [{ id: "b" }, { id: "a" }, { id: "gone" }, { id: "ended" }, { id: "none" }];
+    const sessions = new Map([["a", "s-a"], ["b", "s-b"], ["gone", "s-g"], ["ended", "s-e"]]);
+    const definitions = [
+      { id: "a", plugin: "terminal", name: "Alpha" },
+      { id: "b", plugin: "terminal", name: "Beta" },
+      { id: "ended", plugin: "terminal", name: "Ended" },
+      { id: "none", plugin: "terminal", name: "None" },
+    ];
+    expect(openedMembers(members, sessions, definitions, new Set(["s-a", "s-b", "s-g"]))).toEqual([
+      { plugin: "terminal", session: "s-b", title: "Beta" },
+      { plugin: "terminal", session: "s-a", title: "Alpha" },
+    ]);
   });
 });
