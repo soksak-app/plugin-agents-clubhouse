@@ -13,7 +13,7 @@ function view(entries: StatusEntry[], unseen = 0): RoomUiView {
   const value = { entries, waiting: [{ member: "a", session: "s", step: "turn" as const, program: "working" as const }], delivery: [], questions: [{ member: "a", session: "s", rows: ["?"], choices: ["yes"] }] };
   return {
     state: {
-      header: { title: "room", transport: "ready", folded: false, unfolded: true, foldLabel: "fold", group: "g", groups: [{ value: "g", label: "G" }] },
+      header: { title: "room", transport: "ready", transportShown: false, folded: false, unfolded: true, foldLabel: "fold", group: "g", groups: [{ value: "g", label: "G" }] },
       composer: { hint: "say", disabled: false, busy: false, stopEnabled: false, mood: "", moods: [{ value: "", label: "-" }], sendLabel: "send", stopLabel: "stop" },
       follow: { unseen, label: `${unseen} new` },
       mention: { open: false },
@@ -132,6 +132,13 @@ describe("ui/room.json", () => {
     // Every List of an id is windowed in core; the conversation keeps its end while its view is at the end (follow mode).
     expect(lists.conversation.stick).toBe("end");
     expect(lists.members.props).toEqual({ layout: "grid" });
+  });
+
+  it("draws the transport status between the messages and the composer, only while the room cannot take a message or a member is not isolated (#F2119)", () => {
+    const children = (ROOM_SPEC as { children: Record<string, unknown>[] }).children;
+    expect(children.map((child) => child.kind)).toEqual(["Column", "Column", "Text", "Row"]);
+    expect(children[2]).toEqual({ kind: "Text", props: { text: "/header/transport", size: "caption", tone: "muted" }, when: { eq: ["/header/transportShown", true] } });
+    expect(JSON.stringify(children[0])).not.toContain('"/header/transport"');
   });
 
   it("is the tree of src/room/room-spec.ts", async () => {
