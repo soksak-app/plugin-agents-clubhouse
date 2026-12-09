@@ -275,7 +275,7 @@ Room view는 각 record 항목을 말풍선으로 그린다. Owner의 말풍선�
 
 ## Follow mode
 
-대화 view는 bottom에 있을 때만, 즉 마지막 항목이 4 point 안에서 모두 보일 때만 새 항목을 따라간다. 따라가는 동안 새 항목이 있는 각 draw는 마지막 항목으로 scroll한다. 사람이 위로 scroll하면 view는 reading mode다. Draw는 scroll 위치를 유지하고 새 항목은 그 아래에 쌓인다. Reading mode에서는 card 아래쪽의 pill이 사람이 위로 scroll한 뒤 아직 보이지 않은 viewport 아래 항목의 수를 `새 대화 3개 ↓`처럼 보여 준다. View의 IntersectionObserver가 모두 보이게 된 각 항목을 알리므로 그 항목이 scroll되어 보이면 수가 줄고, 방은 timer를 쓰지 않는다. Scroll로 bottom에 이르면 수가 0이 되고 pill이 사라지며 다시 따라간다. Pill은 선언된 element `pill`이며 선언된 command `conversation.scroll.bottom`을 실행한다. 이 command는 마지막 항목으로 scroll하고 다시 따라간다. 선언된 status `soksak-plugin-agents-clubhouse.view`는 `{following, unseen, stopEnabled}`를 가진다.
+대화는 방 스펙 surface의 리스트 `conversation`이며, 코어가 `stick: "end"`로 스크롤하고 그리며 그 보기를 `ui.scrolled {first, visible, length, atEnd}`로 알린다(core plugin-ui.md#messages). 방은 `atEnd`가 참인 동안 새 항목을 따라간다. 항목이 추가되어도 코어가 마지막 항목을 보이게 유지한다. 사람이 끝에서 scroll해 벗어나면 view는 reading mode다. 코어는 scroll 위치를 유지하고 새 항목은 그 아래에 쌓인다. Reading mode에서는 card 아래쪽의 pill이 보이는 항목 아래의 항목 수 `length - first - visible`을 `새 대화 3개 ↓`처럼 보여 준다. 각 `ui.scrolled`가 그 수를 고치므로 그 항목이 scroll되어 보이면 수가 줄고, 방은 timer를 쓰지 않는다. Scroll로 끝에 이르면 수가 0이 되고 pill이 사라지며 다시 따라간다. Pill은 선언된 element `pill`이며 선언된 command `conversation.scroll.bottom`을 실행한다. 이 command는 `ui.scroll {surface, list: "conversation", to: "end"}`로 코어에 리스트의 끝을 요청하고, 뒤따르는 `ui.scrolled`가 방을 다시 따라가게 한다. 선언된 status `soksak-plugin-agents-clubhouse.view`는 `{following, unseen, stopEnabled}`를 가진다.
 
 ## Timing
 
