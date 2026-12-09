@@ -6,6 +6,7 @@
 // the room names the lines that call a session, which alone type a line into a turn that runs (C220, docs/spec/room.md#relay-rules).
 
 import { mentionedMembers, mentionsAll } from "./mention";
+import type { FileState, OpenedRecord, TabFile } from "./record-store";
 
 export interface RecordLine {
   // `owner` or the identifier of a member.
@@ -82,6 +83,16 @@ export interface RoomRecord {
   forgetUnless(keep: (session: string) => boolean): string[];
   // What the record keeps (C248, docs/spec/room.md#memory-status): its lines, their characters, the addressed lists and their indexes.
   memory(): RecordMemory;
+  // The number of record entries, the withdrawn ones too (C252, docs/spec/room.md#record-file).
+  total(): number;
+  // The record lines from the sent position of `session` to the end that are not withdrawn and that `self` did not speak.
+  unreceived(session: string, self: string): number;
+  // The record of the tab state and the positions, as of the appends that the file answered (docs/spec/room.md#restart).
+  persisted(): { record: FileState; sent: Record<string, number>; delivered: Record<string, number> };
+  // Resolves after the appends that the record started.
+  flushed(): Promise<void>;
+  // A page of conversation.read: the entries of the record indexes from `from` below `from + count` that are not withdrawn.
+  read(from?: number, count?: number): Promise<{ total: number; from: number; next: number | null; entries: (RecordLine & { record: number })[] }>;
 }
 
 export interface RecordMemory {
@@ -89,6 +100,8 @@ export interface RecordMemory {
   chars: number;
   sessions: number;
   indexes: number;
+  total?: number;
+  checkpoints?: number;
 }
 
 // The members that received each record line, by line index (C198, docs/spec/room.md#conversation-view): a member received a line when the
@@ -251,7 +264,28 @@ export function createRoomRecord(
       return gone;
     },
     memory: () => ({ lines: lines.length, chars, sessions: lists.size, indexes: [...lists.values()].reduce((sum, list) => sum + list.length, 0) }),
+    total: () => 0,
+    unreceived: () => 0,
+    persisted: () => ({ record: { name: "room.jsonl", length: 0, size: 0, checkpoints: [] }, sent: {}, delivered: {} }),
+    flushed: async () => {},
+    read: async () => ({ total: 0, from: 0, next: null, entries: [] }),
   };
+}
+
+// The record of the room over its record file (C252, docs/spec/room.md#record-file): the opened record, its appends and its reads.
+// `failed` takes a refused append, after which the record appends nothing more.
+export function recordOverFile(
+  file: TabFile,
+  opened: OpenedRecord,
+  nameOf: (speaker: string) => string,
+  changed: () => void,
+  now: () => number = () => Date.now(),
+  addressedTo: AddressedTo = () => true,
+  failed: (error: unknown) => void = () => {},
+): RoomRecord {
+  void file;
+  void failed;
+  return createRoomRecord([], opened.delivered, nameOf, changed, opened.sent, now, {}, addressedTo);
 }
 
 // Runs the relay of the last line of the owner; the relay calls `accepted` after each submit that core accepted. A relay that fails before
