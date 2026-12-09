@@ -1,7 +1,7 @@
 // The service side of the room as a spec surface (src/room/room-ui.ts) and its tree (src/room/room-spec.ts): every slot of the tree
 // reads a member that the state or the rows of its list hold, ui.state carries the whole windows, and ui.patch carries only what changed.
 import { describe, expect, it } from "vitest";
-import { ROOM_SPEC } from "./room-spec";
+import { COMPOSITIONS, ROOM_SPEC } from "./room-spec";
 import { LIST_NAMES, roomUiLists, uiOps, uiPatch, uiState, type RoomUiView } from "./room-ui";
 import { conversationRows, memberCards, questionRows, waitRows } from "./room-view";
 import type { StatusEntry } from "./conversation-status";
@@ -13,7 +13,7 @@ function view(entries: StatusEntry[], unseen = 0): RoomUiView {
   const value = { entries, waiting: [{ member: "a", session: "s", step: "turn" as const, program: "working" as const }], delivery: [], questions: [{ member: "a", session: "s", rows: ["?"], choices: ["yes"] }] };
   return {
     state: {
-      header: { title: "room", transport: "ready", transportShown: false, folded: false, unfolded: true, foldLabel: "fold", group: "g", groups: [{ value: "g", label: "G" }] },
+      header: { title: "room", summary: [{ text: "1 working", tone: "acc" }], transport: "ready", transportShown: false, folded: false, unfolded: true, foldLabel: "fold", group: "g", groups: [{ value: "g", label: "G" }] },
       composer: { hint: "say", disabled: false, busy: false, stopEnabled: false, mood: "", moods: [{ value: "", label: "-" }], sendLabel: "send", stopLabel: "stop" },
       follow: { unseen, label: `${unseen} new` },
       mention: { open: false },
@@ -160,7 +160,59 @@ describe("the kinds of the room tree", () => {
       }
     };
     walk(ROOM_SPEC);
-    const generic = ["Avatar", "Button", "Card", "ChoiceGroup", "Column", "Divider", "Each", "ElapsedText", "List", "RichText", "Row", "Select", "Switch", "Text", "TextArea"];
+    const generic = ["Avatar", "Badge", "Button", "Chip", "Card", "ChoiceGroup", "Column", "Divider", "Dot", "Each", "ElapsedText", "List", "Progress", "RichText", "Row", "Select", "Switch", "Text", "TextArea"];
     expect([...kinds].sort().filter((kind) => !generic.includes(kind))).toEqual([]);
+  });
+});
+
+describe("the room parts", () => {
+  // The room parts of the core inventory (docs/spec/component-inventory.json, F1987-6.94) are compositions of generic kinds, each a
+  // named node of this tree; the head, the mention, the bubble meta, the report bar, the status line and the member section and row too.
+  const kindsOf = (value: unknown, kinds = new Set<string>()): Set<string> => {
+    if (Array.isArray(value)) value.forEach((each) => kindsOf(each, kinds));
+    else if (value !== null && typeof value === "object") {
+      const record = value as Record<string, unknown>;
+      if (typeof record.kind === "string" && !record.kind.startsWith("item:")) kinds.add(record.kind);
+      Object.values(record).forEach((each) => kindsOf(each, kinds));
+    }
+    return kinds;
+  };
+  const within = (part: unknown): boolean => JSON.stringify(ROOM_SPEC).includes(JSON.stringify(part));
+
+  it("names each composition of the inventory, and the tree draws each (F1987-6.94)", () => {
+    expect(Object.keys(COMPOSITIONS).sort()).toEqual(["body", "bubble", "bubbleMeta", "composer", "head", "lines", "memberRow", "memberSection", "mention",
+      "name", "note", "pendingLine", "question", "reportBar", "statusLine", "systemLine", "unseenPill", "view", "who"]);
+    for (const [name, part] of Object.entries(COMPOSITIONS)) expect(within(part), name).toBe(true);
+    expect(COMPOSITIONS.view).toBe(ROOM_SPEC);
+  });
+
+  it("composes the head of the group name, the summary Badges and the fold button (F1987-6.94)", () => {
+    const head = COMPOSITIONS.head as { kind: string; children: { kind: string }[] };
+    expect(head.kind).toBe("Row");
+    expect(head.children.map((child) => child.kind)).toEqual(["Select", "Each", "Button"]);
+    expect(head.children[1]).toEqual({ kind: "Each", props: { items: "/header/summary" }, item: { kind: "Badge", props: { text: "item:/text", tone: "item:/tone" } } });
+  });
+
+  it("composes a member row of a state Dot, the name and a Badge of its state (F1987-6.94)", () => {
+    expect([...kindsOf(COMPOSITIONS.memberRow)].sort()).toEqual(["Badge", "Card", "Dot", "Row", "Text"]);
+    expect(COMPOSITIONS.memberSection).toMatchObject({ kind: "List", id: "members", item: COMPOSITIONS.memberRow });
+  });
+
+  it("composes the bubble meta of the line time, the elapsed time and the received Chip, and the report bar of a Badge and a Progress (F1987-6.94)", () => {
+    expect([...kindsOf(COMPOSITIONS.bubbleMeta)].sort()).toEqual(["Chip", "ElapsedText", "Row", "Text"]);
+    expect([...kindsOf(COMPOSITIONS.reportBar)].sort()).toEqual(["Badge", "Progress", "Row"]);
+    expect(JSON.stringify(COMPOSITIONS.reportBar)).toContain('{"kind":"Progress","props":{"fraction":"item:/fraction"}}');
+    expect(COMPOSITIONS.mention).toEqual({ kind: "Text", props: { text: "item:/to", weight: "strong", size: "caption", tone: "accent" } });
+    expect(COMPOSITIONS.statusLine).toEqual({ kind: "Text", props: { text: "/header/transport", size: "caption", tone: "muted" }, when: { eq: ["/header/transportShown", true] } });
+  });
+
+  it("gives a member row its dot and Badge tone, and a report note its progress (F1987-6.94)", () => {
+    const [card] = memberCards([{ id: "a", name: "Alpha", leader: false }], () => true, new Set(["a"]), () => null, "en");
+    expect([card.dot, card.tone]).toEqual(["work", "acc"]);
+    const [problem] = memberCards([{ id: "a", name: "Alpha", leader: false }], () => true, new Set(), () => "no login", "en");
+    expect([problem.dot, problem.tone]).toEqual(["wait", "warn"]);
+    const rows = conversationRows({ entries: [entry("owner", "go"), entry("a", "(report) 2/5: parsed, next build")], waiting: [], delivery: [], questions: [] }, ["a"], names, "en");
+    const notes = rows.find((row) => row.kind === "notes") as { notes: unknown[] };
+    expect(notes.notes).toEqual([{ kind: "report", text: "2/5: parsed, next build", progress: "2/5", fraction: 0.4 }]);
   });
 });
