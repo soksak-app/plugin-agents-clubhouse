@@ -203,3 +203,18 @@ describe("the sessions that ended (C251)", () => {
     expect(changes).toBe(2);
   });
 });
+
+// C252 (docs/spec/room.md#record-file): an entry holds at most 100000 Unicode scalar values; a longer reply keeps its first ones and the
+// room says that the whole reply is in the member tab, and a longer line of the room keeps its first ones.
+describe("the entry size (C252)", () => {
+  it("keeps the first 100000 scalar values of a longer reply and appends the line of the room that says so", () => {
+    const record = createRoomRecord([], {}, nameOf, () => {});
+    const reply = "가".repeat(100_001);
+    expect(record.append("a", reply, { elapsedMs: 5, index: null })).toBe(0);
+    expect(record.lines.map((line) => [line.speaker, line.text.length])).toEqual([["a", 100_000], ["clubhouse", 132]]);
+    expect(record.lines[1].text).toBe("the reply of Alpha holds 100001 Unicode scalar values; the record keeps the first 100000, and the whole reply is in the tab of Alpha");
+    record.append("clubhouse", "x".repeat(100_002));
+    expect(record.lines[2].text).toHaveLength(100_000);
+    expect(record.total()).toBe(3);
+  });
+});

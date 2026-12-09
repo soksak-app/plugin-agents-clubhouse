@@ -150,3 +150,17 @@ describe("one build per change (C249)", () => {
     expect(status.reads()).toBe(1);
   });
 });
+
+// C252 (docs/spec/room.md#conversation-status): each entry carries its record index, and the value the number of record entries.
+describe("the record indexes of the entries (C252)", () => {
+  it("carries the record index of each kept entry and the total of the record, the withdrawn entries too", () => {
+    const record = createRoomRecord([{ speaker: "owner", text: "one", at: null, elapsedMs: null, index: null }], {}, (speaker) => speaker, () => {});
+    record.append("a", "two");
+    record.append("owner", "three");
+    record.withdrawLast(2);
+    const status = createConversationStatus(() => record.lines, () => [], () => [], () => [], () => [], () => [], () => record.total());
+    const value = status.read() as unknown as { entries: { record: number; text: string }[]; total: number };
+    expect(value.entries.map((entry) => [entry.record, entry.text])).toEqual([[0, "one"], [1, "two"]]);
+    expect(value.total).toBe(3);
+  });
+});

@@ -135,3 +135,14 @@ describe("the declared work commands (C221)", () => {
     }
   });
 });
+
+// C252 (docs/spec/room.md#record-file): a report, a claim and a release whose entry would hold more than 100000 Unicode scalar values are
+// refused before the room appends anything.
+describe("the entry size of the work commands (C252)", () => {
+  it("refuses a report, a claim and a release over the limit with the command and the count", () => {
+    const r = room();
+    expect(() => r.work.reportCommand({ key: "key-a", text: "x".repeat(100_000) })).toThrow("report: the text holds 100009 Unicode scalar values, over the limit of 100000");
+    expect(() => r.work.claim({ key: "key-a", paths: ["p".repeat(100_000)] })).toThrow("claim: the text holds 100008 Unicode scalar values, over the limit of 100000");
+    expect(r.record.lines).toEqual([]);
+  });
+});

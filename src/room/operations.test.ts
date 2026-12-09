@@ -247,3 +247,12 @@ describe("a settled relay (C238)", () => {
     expect(failing.log).not.toContain("settled");
   });
 });
+
+// C252 (docs/spec/room.md#record-file): message.send refuses a text over 100000 Unicode scalar values before the room appends it.
+describe("the entry size of message.send (C252)", () => {
+  it("refuses a text over the limit and accepts no line", async () => {
+    const r = room();
+    await expect(r.commands[`${P}.message.send`]({ text: "😀".repeat(100_001) })).rejects.toThrow("message.send: the text holds 100001 Unicode scalar values, over the limit of 100000");
+    expect(r.log.some((entry) => entry.startsWith("accept"))).toBe(false);
+  });
+});
