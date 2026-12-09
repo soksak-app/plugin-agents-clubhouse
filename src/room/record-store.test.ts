@@ -59,11 +59,9 @@ describe("the open of the record", () => {
   it("opens an empty record for a tab without a state and an empty file", async () => {
     const opened = await openRecord(memoryTabFile(), null);
     expect(opened).toEqual({
-      state: { name: "room.jsonl", length: 0, size: 0, checkpoints: [] },
+      state: { name: "room.jsonl", length: 0, size: 0, checkpoints: [], counts: { size: 0, by: {} }, sentCounts: {} },
       page: [],
       withdrawn: [],
-      counts: { size: 0, by: {} },
-      before: {},
       sent: {},
       delivered: {},
       write: false,
@@ -79,20 +77,20 @@ describe("the open of the record", () => {
     const text = fileOf(conversation);
     expect(appends).toEqual([text]);
     expect(file.text()).toBe(text);
-    expect(opened.state).toEqual({ name: "room.jsonl", length: 3, size: bytes(text), checkpoints: [{ index: 0, offset: 0 }] });
+    expect(opened.state).toMatchObject({ name: "room.jsonl", length: 3, size: bytes(text), checkpoints: [{ index: 0, offset: 0 }] });
     expect(opened.sent).toEqual({ "s-a": 2, "s-b": 3 });
     expect(opened.delivered).toEqual({ "s-a": 1, "s-b": 2 });
     expect(opened.page.map((one) => one.record)).toEqual([0, 1, 2]);
-    expect(opened.counts).toEqual({ size: 3, by: { owner: 1, a: 1, b: 1 } });
-    expect(opened.before).toEqual({ "s-a": { size: 2, by: { owner: 1, a: 1 } }, "s-b": { size: 3, by: { owner: 1, a: 1, b: 1 } } });
+    expect(opened.state.counts).toEqual({ size: 3, by: { owner: 1, a: 1, b: 1 } });
+    expect(opened.state.sentCounts).toEqual({ "s-a": { size: 2, by: { owner: 1, a: 1 } }, "s-b": { size: 3, by: { owner: 1, a: 1, b: 1 } } });
     expect(opened.write).toBe(true);
   });
 
   it("takes the whole lines after the stored size, whose state write did not happen", async () => {
     const first = fileOf([entry("owner", "hi"), entry("a", "hello")]);
     const file = memoryTabFile(first + fileOf([entry("b", "late")]));
-    const opened = await openRecord(file, { ...empty, record: { name: "room.jsonl", length: 2, size: bytes(first), checkpoints: [{ index: 0, offset: 0 }] } });
-    expect(opened.state).toEqual({ name: "room.jsonl", length: 3, size: bytes(file.text()), checkpoints: [{ index: 0, offset: 0 }] });
+    const opened = await openRecord(file, { ...empty, record: { name: "room.jsonl", length: 2, size: bytes(first), checkpoints: [{ index: 0, offset: 0 }], counts: { size: 2, by: { owner: 1, a: 1 } }, sentCounts: {} } });
+    expect(opened.state).toEqual({ name: "room.jsonl", length: 3, size: bytes(file.text()), checkpoints: [{ index: 0, offset: 0 }], counts: { size: 3, by: { owner: 1, a: 1, b: 1 } }, sentCounts: {} });
     expect(opened.page.map((one) => one.entry.text)).toEqual(["hi", "hello", "late"]);
     expect(opened.write).toBe(true);
   });
@@ -100,32 +98,52 @@ describe("the open of the record", () => {
   it("refuses a file smaller than the stored size and leaves the file as it is", async () => {
     const file = memoryTabFile(fileOf([entry("owner", "hi")]));
     const size = bytes(file.text());
-    await expect(openRecord(file, { ...empty, record: { name: "room.jsonl", length: 2, size: size + 10, checkpoints: [{ index: 0, offset: 0 }] } }))
+    await expect(openRecord(file, { ...empty, record: { name: "room.jsonl", length: 2, size: size + 10, checkpoints: [{ index: 0, offset: 0 }], counts: { size: 2, by: { owner: 2 } }, sentCounts: {} } }))
       .rejects.toThrow(`room record: room.jsonl has ${size} bytes, the state counts ${size + 10}`);
     expect(bytes(file.text())).toBe(size);
   });
 
-  it("keeps the newest page of 300 entries, the withdrawn indexes and the counts of the part before each sent position", async () => {
+  // Decision of 2026-12-09: the open reads no part of the file in proportion to its size. The state keeps the counts of the record and
+  // of the part before each sent index, so the open reads only the lines after the stored size and the newest page.
+  it("reads only the lines after the stored size and the newest page, and takes the counts from the state", async () => {
     const lines: FileLine[] = [];
-    const all = spoken(400);
-    all.forEach((one, index) => {
+    spoken(990).forEach((one, index) => {
       lines.push(one);
-      if (index === 360) lines.push({ withdrawn: 360 });
+      if (index === 960) lines.push({ withdrawn: 960 });
     });
-    const text = fileOf(lines);
-    const file = memoryTabFile(text);
-    const stored = await openRecord(file, null);
-    expect(stored.state.length).toBe(400);
-    expect(stored.state.checkpoints.map((point) => point.index)).toEqual([0, 150, 300]);
-    const opened = await openRecord(file, { ...empty, record: stored.state, sent: { "s-a": 50 }, delivered: { "s-a": 40 } });
-    expect(opened.write).toBe(false);
-    expect(opened.page.map((one) => one.record)).toEqual(Array.from({ length: 300 }, (_, at) => 100 + at));
-    expect(opened.withdrawn).toEqual([360]);
-    // 360 is spoken by the owner (360 % 3 = 0) and withdrawn.
-    expect(opened.counts).toEqual({ size: 399, by: { owner: 133, a: 133, b: 133 } });
-    expect(opened.before).toEqual({ "s-a": { size: 50, by: { owner: 17, a: 17, b: 16 } } });
-    expect(opened.sent).toEqual({ "s-a": 50 });
-    expect(opened.delivered).toEqual({ "s-a": 40 });
+    const file = memoryTabFile(fileOf(lines));
+    const stored = (await openRecord(file, null)).state;
+    expect(stored.checkpoints.map((point) => point.index)).toEqual([0, 150, 300, 450, 600, 750, 900]);
+    expect(stored.counts).toEqual({ size: 989, by: { owner: 329, a: 330, b: 330 } });
+    await file.append(fileOf(spoken(1000).slice(990)));
+    const reads: [number, number][] = [];
+    const watched: TabFile = { ...file, read: async (from, to) => (reads.push([from, to]), file.read(from, to)) };
+    const sentCounts = { "s-a": { size: 950, by: { owner: 317, a: 317, b: 316 } } };
+    const opened = await openRecord(watched, { ...empty, record: { ...stored, sentCounts }, sent: { "s-a": 950 }, delivered: { "s-a": 940 } });
+    const page = stored.checkpoints.find((point) => point.index === 600)!.offset;
+    expect(reads.filter(([from, to]) => from !== to).every(([from]) => from >= page)).toBe(true);
+    expect(reads).toContainEqual([stored.size, bytes(file.text())]);
+    expect(opened.page.map((one) => one.record)).toEqual(Array.from({ length: 300 }, (_, at) => 700 + at));
+    expect(opened.withdrawn).toEqual([960]);
+    // 960 is spoken by the owner (960 % 3 = 0) and withdrawn.
+    expect(opened.state).toMatchObject({ length: 1000, counts: { size: 999, by: { owner: 333, a: 333, b: 333 } }, sentCounts });
+    expect(opened.sent).toEqual({ "s-a": 950 });
+    expect(opened.delivered).toEqual({ "s-a": 940 });
+    expect(opened.write).toBe(true);
+  });
+
+  // Decision of 2026-12-09: the open is idempotent. It takes the lines after the stored size and writes none of them again.
+  it("opens the same file and state twice to the same record and appends nothing", async () => {
+    const first = fileOf([entry("owner", "hi"), entry("a", "hello")]);
+    const file = memoryTabFile(first + fileOf([entry("b", "late")]));
+    const appends: string[] = [];
+    const watched: TabFile = { ...file, append: async (text) => (appends.push(text), file.append(text)) };
+    const stored = { ...empty, record: { name: "room.jsonl", length: 2, size: bytes(first), checkpoints: [{ index: 0, offset: 0 }], counts: { size: 2, by: { owner: 1, a: 1 } }, sentCounts: {} } };
+    const once = await openRecord(watched, stored);
+    const twice = await openRecord(watched, stored);
+    expect(twice).toEqual(once);
+    expect(appends).toEqual([]);
+    expect(once.state.length).toBe(3);
   });
 });
 

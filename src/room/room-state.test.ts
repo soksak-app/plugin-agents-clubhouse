@@ -169,7 +169,7 @@ describe("the record form of C252 (docs/spec/room.md#restart)", () => {
   const { conversation: _conversation, addressed: _addressed, ...rest } = state;
   const recorded = {
     ...rest,
-    record: { name: "room.jsonl", length: 2, size: 240, checkpoints: [{ index: 0, offset: 0 }] },
+    record: { name: "room.jsonl", length: 2, size: 240, checkpoints: [{ index: 0, offset: 0 }], counts: { size: 2, by: { owner: 1, reviewer: 1 } }, sentCounts: { "owned-1": { size: 2, by: { owner: 1, reviewer: 1 } } } },
     delivered: { "owned-1": 2 },
     sent: { "owned-1": 2 },
   };
@@ -181,6 +181,13 @@ describe("the record form of C252 (docs/spec/room.md#restart)", () => {
   it("refuses record together with the earlier form and a position past the record", () => {
     expect(() => parseRoomState({ ...recorded, conversation: state.conversation })).toThrow("room tab state: ");
     expect(() => parseRoomState({ ...recorded, sent: { "owned-1": 3 } })).toThrow("room tab state: sent owned-1 must be an integer from 2 to 2, got 3");
+  });
+
+  // Decision of 2026-12-09: the record keeps the counts of the entries and of the part before each sent index, so the open reads no part
+  // of the file in proportion to its size.
+  it("refuses counts of another form and a session of sent without its counts", () => {
+    expect(() => parseRoomState({ ...recorded, record: { ...recorded.record, counts: { size: 2 } } })).toThrow("room tab state: record must be");
+    expect(() => parseRoomState({ ...recorded, record: { ...recorded.record, sentCounts: {} } })).toThrow("room tab state: record sentCounts must name the sessions of sent, owned-1, got none");
   });
 
   it("still reads the earlier form, which the room moves into the record file at start", () => {

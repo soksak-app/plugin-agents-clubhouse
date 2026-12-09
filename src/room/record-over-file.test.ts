@@ -34,13 +34,30 @@ describe("the record over its file", () => {
     expect(record.persisted().record).toEqual({ name: "room.jsonl", length: 2, size: bytes(text), checkpoints: [{ index: 0, offset: 0 }] });
   });
 
-  it("writes no position above the answered appends into the tab state", async () => {
-    const { record } = await opening();
+  // Decision of 2026-12-09: a line carries only entries that the file holds, so the state keeps the real positions and a restart sends no
+  // entry again.
+  it("builds a turn line only of entries that the file answered, so the state keeps the real positions", async () => {
+    const { file, record } = await opening();
     record.append("owner", "hi");
+    const lines = await record.pending("s-a", "a");
+    expect(lines?.count).toBe(1);
+    expect(file.text()).toBe(recordLine(entry("owner", "hi")));
     record.markSent("s-a", 1);
-    expect(record.persisted()).toMatchObject({ record: { length: 0 }, sent: { "s-a": 0 } });
+    expect(record.persisted()).toMatchObject({ record: { length: 1, counts: { size: 1, by: { owner: 1 } }, sentCounts: { "s-a": { size: 1, by: { owner: 1 } } } }, sent: { "s-a": 1 } });
+  });
+
+  it("sends no entry again after a restart from its state", async () => {
+    const { file, record } = await opening();
+    record.append("owner", "hi");
+    record.append("b", "hey");
+    record.markSent("s-a", (await record.pending("s-a", "a"))!.count);
     await record.flushed();
-    expect(record.persisted()).toMatchObject({ record: { length: 1 }, sent: { "s-a": 1 } });
+    const kept = record.persisted();
+    const opened = await openRecord(file, { conversation: [], addressed: {}, sent: kept.sent, delivered: kept.delivered, record: kept.record });
+    const again = recordOverFile(file, opened, nameOf, () => {}, () => 1700000000000);
+    expect(await again.pending("s-a", "a")).toBeNull();
+    expect(again.unreceived("s-a", "a")).toBe(0);
+    expect(again.unreceived("s-b", "b")).toBe(1);
   });
 
   it("appends a withdrawal for a line that no session was sent and leaves it out of the lines and the counts", async () => {
