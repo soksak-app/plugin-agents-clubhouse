@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- C252: 방이 record를 tab 파일 `room.jsonl`에 둔다. entry마다 한 줄을 덧붙이고, 실패한 보내기는 거두기 줄을 덧붙이며, page는 최신 300 entry만 들고 더 앞의 turn 줄은 파일에서 읽는다. `sent`와 `delivered`는 record 번호이고, tab state는 `record`를 두며, 저장된 record는 시작할 때 옮긴다. conversation status는 `record`와 `total`을 싣고, `conversation.read`가 page를 읽고, memory status는 `total`과 `checkpoints`를 센다. 100000 Unicode scalar value를 넘는 글은 `message.send`, `report`, `claim`, `release`가 거부하고, 답에서는 자른다.
+- C252: 방이 record를 tab 파일 `room.jsonl`에 둔다. entry마다 한 줄을 덧붙이고, 실패한 보내기는 거두기 줄을 덧붙이며, page는 최신 300 entry만 들고 더 앞의 turn 줄은 파일에서 읽는다. `sent`와 `delivered`는 record 번호이고, tab state는 `record`를 두며, 저장된 record는 시작할 때 옮긴다. conversation status는 `record`와 `total`을 싣고, `conversation.read`가 page를 읽고, memory status는 `total`과 `checkpoints`를 센다. 100000 Unicode scalar value를 넘는 글은 `message.send`, `report`, `claim`, `release`가 거부하고, 답에서는 자른다. state가 record의 수를 두어 시작할 때 최신 줄만 읽고, 재시작은 어떤 entry도 다시 보내지 않는다. 대화의 맨 위로 scroll하면 그 앞 page를 읽는다.
 - C251: record는 끝난 session의 addressed list와 위치를 메모리와 tab state에서 잊는다.
 - C250: conversation view는 바뀌지 않은 row의 element를 두고 새 row나 바뀐 row만 만든다. status memory는 그것을 `built`로 센다.
 - C249: 변화 하나는 view, member row, 다시 시작 button, 질문을 위해 conversation status를 한 번 만들고, 어떤 읽기도 addressed list를 복사하지 않는다.

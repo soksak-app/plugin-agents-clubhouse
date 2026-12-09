@@ -65,7 +65,9 @@ export function conversationView(entries: readonly StatusEntry[], order: readonl
   const heard = new Map<string, string[]>();
   // The member bubbles that ask the owner and wait for the owner's next line (C241).
   const awaiting: Bubble[] = [];
-  for (const [index, entry] of entries.entries()) {
+  for (const entry of entries) {
+    // An item takes the record index of its entry, which stays when the kept page drops its oldest entry (C252).
+    const index = entry.record;
     if (entry.speaker !== "clubhouse") {
       for (const member of entry.receivedBy ?? []) {
         if (member === entry.speaker) continue;

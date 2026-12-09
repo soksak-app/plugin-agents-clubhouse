@@ -345,7 +345,35 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       publishView();
     },
   });
-  msgs.addEventListener("scroll", () => follow.scrolled());
+  // The top of the shown entries reads the page before them, and the view keeps its place over the new rows; the return to the newest
+  // entries drops the earlier pages (C252, docs/spec/room.md#record-file).
+  let readingEarlier = false;
+  const readEarlier = async (): Promise<void> => {
+    if (readingEarlier || msgs.scrollTop > BOTTOM_POINTS || (record.shown()[0]?.record ?? 0) === 0) return;
+    readingEarlier = true;
+    try {
+      const height = msgs.scrollHeight;
+      if ((await record.earlier()) > 0) {
+        redrawConversation?.();
+        msgs.scrollTop += msgs.scrollHeight - height;
+      }
+    } catch (error) {
+      report("room record", String((error as Error)?.message ?? error));
+    } finally {
+      readingEarlier = false;
+    }
+  };
+  const dropEarlier = (): void => {
+    if (record.shown() === record.lines) return;
+    record.dropEarlier();
+    redrawConversation?.();
+    msgs.scrollTop = msgs.scrollHeight;
+  };
+  msgs.addEventListener("scroll", () => {
+    follow.scrolled();
+    if (follow.state().following) dropEarlier();
+    else void readEarlier();
+  });
   function publishView(): void {
     const value = viewState();
     for (const listener of [...viewListeners]) listener(value);
@@ -954,8 +982,18 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       report("room conversation", String((error as Error)?.message ?? error));
       return;
     }
+    // The entries that the view shows: the earlier pages that the person scrolled to, then the newest page of the status, each by its record
+    // index (C252, docs/spec/room.md#record-file).
+    const delivered = record.delivered();
+    const earlier = record.shown().filter((line) => line.record < (value.entries[0]?.record ?? record.total())).map((line) => ({
+      ...line,
+      sections: line.speaker === "owner" || line.speaker === "clubhouse" ? [] : answerSections(line.text, members),
+      receivedBy: members.filter((one) => memberSessions.has(one.id) && one.id !== line.speaker && line.record < (delivered[memberSessions.get(one.id)!] ?? 0)).map((one) => one.id),
+    }));
+    const entries = [...earlier, ...value.entries];
+    const byRecord = new Map(entries.map((entry) => [entry.record, entry]));
     // The members that received a line, by name (C198).
-    const receivedNames = (index: number): string[] => (value.entries[index]?.receivedBy ?? []).map(memberName);
+    const receivedNames = (index: number): string[] => (byRecord.get(index)?.receivedBy ?? []).map(memberName);
     // The small mark of the members that received a room line, null for a line that no member received (C198).
     const receivedMark = (index: number): HTMLElement | null => {
       const names = receivedNames(index);
@@ -968,7 +1006,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     const mentions = [...members.map((entry) => entry.name), "all", "owner", owner];
     // An addressee of a bubble as its mention: @<owner name>, @all or @<member name> (C204).
     const mention = (to: string): string => (to === "owner" ? `@${owner}` : to === "all" ? "@all" : `@${memberName(to)}`);
-    const timeOf = (index: number): string | null => lineTime(value.entries[index]?.at ?? null, now, lang);
+    const timeOf = (index: number): string | null => lineTime(byRecord.get(index)?.at ?? null, now, lang);
     const progress = new Map<string, string>();
     const finished = new Set<string>();
     const leaderId = members.find((entry) => entry.leader)?.id ?? null;
@@ -977,7 +1015,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     // builds only the rows whose key changed and keeps the elements of the others (C250).
     const context = JSON.stringify([lang, leaderId, members.map((entry) => [entry.id, entry.name])]);
     const keyOf = (kind: string, data: unknown): string => `${kind}|${context}|${JSON.stringify(data)}`;
-    const items = conversationView(value.entries, members.map((entry) => entry.id)).map((item): KeyedRow | null => {
+    const items = conversationView(entries, members.map((entry) => entry.id)).map((item): KeyedRow | null => {
       if (item.kind === "system") {
         const time = timeOf(item.index);
         const names = receivedNames(item.index);
@@ -1122,7 +1160,8 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       if (index >= drawnEntries) added.push(index);
       seen.observe(row);
     }
-    drawnEntries = value.entries.length;
+    // The record index after the newest drawn entry: a later draw counts only the entries above it as added.
+    drawnEntries = Math.max(drawnEntries, (entries.at(-1)?.record ?? -1) + 1);
     follow.added(added);
     draws += 1;
     publishMemory();
@@ -1534,7 +1573,11 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       [REPORT_COMMAND]: async (params: unknown) => work!.reportCommand(params),
       [CLAIM_COMMAND]: async (params: unknown) => work!.claim(params),
       [RELEASE_COMMAND]: async (params: unknown) => work!.release(params),
-      [`${EXPOSE}.conversation.scroll.bottom`]: async () => follow.bottom(),
+      [`${EXPOSE}.conversation.scroll.bottom`]: async () => {
+        const state = follow.bottom();
+        dropEarlier();
+        return state;
+      },
       // A page of the record by record index (C252, docs/spec/room.md#record-file).
       [`${EXPOSE}.conversation.read`]: async (params: unknown) => conversationPage(surface, params, record.read),
       [`${EXPOSE}.room.check`]: async () => checkAll(),

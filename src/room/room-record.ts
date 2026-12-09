@@ -219,6 +219,10 @@ export function recordOverFile(
   const withdrawn = new Set(opened.withdrawn);
   // The newest page without the withdrawn entries, changed in place so a reader keeps the same array.
   const kept: KeptLine[] = opened.page.filter((one) => !withdrawn.has(one.record)).map(keptLine);
+  // The earlier pages that the view reads while the person scrolls up, right before the kept page, so the shown entries are one range;
+  // an entry that leaves the kept page joins them while they are shown (docs/spec/room.md#record-file).
+  let earlierLines: KeptLine[] = [];
+  let shownFrom: number | null = null;
   const keptStart = (): number => Math.max(0, total - PAGE_ENTRIES);
   let chars = kept.reduce((sum, line) => sum + line.text.length, 0);
   // The counts of the entries that are not withdrawn: of the record, and of the part before the sent index of each session.
@@ -329,7 +333,11 @@ export function recordOverFile(
       total += 1;
       kept.push(line);
       chars += text.length;
-      while (kept.length > 0 && kept[0].record < keptStart()) chars -= kept.shift()!.text.length;
+      while (kept.length > 0 && kept[0].record < keptStart()) {
+        const left = kept.shift()!;
+        if (shownFrom === null) chars -= left.text.length;
+        else earlierLines.push(left);
+      }
       counted(counts, speaker, 1);
       write(recordLine({ speaker, text, at: line.at, elapsedMs: line.elapsedMs, index: line.index }), record, speaker, 1);
       changed();
@@ -441,7 +449,7 @@ export function recordOverFile(
       return gone;
     },
     memory: () => ({
-      lines: kept.length,
+      lines: earlierLines.length + kept.length,
       chars,
       total,
       checkpoints: state.checkpoints.length,
@@ -468,9 +476,23 @@ export function recordOverFile(
       const to = Math.min(from + count, total);
       return { total, from, next: to < total ? to : null, entries: (await entriesOf(from, to)).map((line) => ({ ...line })) };
     },
-    shown: () => kept,
-    earlier: async () => 0,
-    dropEarlier: () => {},
+    shown: () => (shownFrom === null ? kept : [...earlierLines, ...kept]),
+    async earlier() {
+      const top = shownFrom ?? keptStart();
+      if (top === 0) return 0;
+      const from = Math.max(0, top - PAGE_ENTRIES);
+      const read = await entriesOf(from, top);
+      earlierLines = [...read, ...earlierLines];
+      chars += read.reduce((sum, line) => sum + line.text.length, 0);
+      shownFrom = from;
+      return top - from;
+    },
+    dropEarlier() {
+      if (shownFrom === null) return;
+      chars -= earlierLines.reduce((sum, line) => sum + line.text.length, 0);
+      earlierLines = [];
+      shownFrom = null;
+    },
   };
   return room;
 }
