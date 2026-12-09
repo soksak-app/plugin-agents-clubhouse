@@ -1,0 +1,166 @@
+// The view model of the room (docs/spec/room.md#conversation-view, #header): what the room shows, computed from the room state
+// without the DOM. The page draws these rows today; they are also the state and the list rows that the service of a spec surface
+// sends to core, so the same functions serve both ways of drawing the room.
+
+import { t, tp } from "../i18n";
+import { conversationView, elapsedLabel, lineTime } from "./bubbles";
+import { waitLabel, type ConversationValue, type WaitingMember } from "./conversation-status";
+import { initialsOf, memberState, type MemberState } from "./member-card";
+import type { RoomMember } from "./members";
+
+type Lang = "en" | "ko";
+
+// The number of member colors; a member takes the color of its place in the group modulo this number.
+export const MEMBER_COLORS = 6;
+
+/** A member card of the header. */
+export interface MemberCard {
+  id: string;
+  // The name with the star U+2B50 before the name of the leader (docs/spec/room.md#header).
+  name: string;
+  initials: string;
+  state: MemberState;
+  // The state line: the problem of the last check, else the label of the state (docs/spec/room.md#check).
+  stateText: string;
+  problem: boolean;
+}
+
+/** The member cards in group order: `open` tells whether a member has an open session and `waited` the members that the room waits for. */
+export function memberCards(
+  members: readonly RoomMember[],
+  open: (id: string) => boolean,
+  waited: ReadonlySet<string>,
+  problemOf: (id: string) => string | null,
+  lang: Lang,
+): MemberCard[] {
+  return members.map((entry) => {
+    const state = memberState(open(entry.id), waited.has(entry.id));
+    const problem = problemOf(entry.id);
+    const label = t(state === "answering" ? "stateAnswering" : state === "idle" ? "stateIdle" : "stateNone", lang);
+    return {
+      id: entry.id,
+      name: entry.leader ? `⭐ ${entry.name}` : entry.name,
+      initials: initialsOf(entry.name),
+      state,
+      stateText: problem ?? label,
+      problem: problem !== null,
+    };
+  });
+}
+
+/** A note of a turn: a claim, a report or a release, as its line `<kind> · <text>`. */
+export interface NoteRow {
+  kind: string;
+  text: string;
+}
+
+/** A row of the conversation, in drawing order. `index` is the record entry of the row, null for a round divider. */
+export type ConversationRow =
+  | { kind: "divider"; key: string; index: null; text: string }
+  | { kind: "system"; key: string; index: number; text: string; at: string | null; received: string | null }
+  | { kind: "notes"; key: string; index: number; color: number | null; who: string; notes: NoteRow[] }
+  | {
+      kind: "bubble";
+      key: string;
+      index: number;
+      owner: boolean;
+      color: number | null;
+      who: string;
+      at: string | null;
+      elapsed: string | null;
+      // The text of a bubble without sections; an answer with sections shows one block per addressee instead.
+      text: string;
+      sections: { to: string; text: string }[];
+      notes: NoteRow[];
+      received: string | null;
+    };
+
+/**
+ * The rows of the conversation of `value`, the conversation status, with the members in group order `order` and their names by
+ * `memberName`; the time of each line is read against the clock `now` (C199, docs/spec/room.md#timing).
+ */
+export function conversationRows(
+  value: ConversationValue,
+  order: readonly string[],
+  memberName: (id: string) => string,
+  now: number,
+  lang: Lang,
+): ConversationRow[] {
+  // The small mark of the members that received a line, null for a line that no member received (C198).
+  const received = (index: number): string | null => {
+    const names = (value.entries[index]?.receivedBy ?? []).map(memberName);
+    return names.length === 0 ? null : tp("receivedBy", lang, { members: names.join(", ") });
+  };
+  const at = (index: number): string | null => lineTime(value.entries[index]?.at ?? null, now, lang);
+  const color = (place: number | null): number | null => (place === null ? null : place % MEMBER_COLORS);
+  const notes = (list: readonly { kind: string; text: string }[]): NoteRow[] => list.map((note) => ({ kind: note.kind, text: note.text }));
+  return conversationView(value.entries, order).map((item): ConversationRow => {
+    if (item.kind === "divider") return { kind: "divider", key: `round-${item.round}`, index: null, text: tp("round", lang, { round: String(item.round) }) };
+    if (item.kind === "system") return { kind: "system", key: `entry-${item.index}`, index: item.index, text: item.text, at: at(item.index), received: received(item.index) };
+    if (item.kind === "notes") {
+      return { kind: "notes", key: `notes-${item.index}`, index: item.index, color: color(item.color), who: memberName(item.speaker), notes: notes(item.notes) };
+    }
+    const owner = item.side === "right";
+    return {
+      kind: "bubble",
+      key: `entry-${item.index}`,
+      index: item.index,
+      owner,
+      color: color(item.color),
+      who: owner ? (lang === "ko" ? "나" : "You") : memberName(item.speaker),
+      at: at(item.index),
+      elapsed: item.elapsedMs === null ? null : elapsedLabel(item.elapsedMs, lang),
+      text: item.text,
+      sections: item.sections.map((section) => ({
+        to: section.to === "all" ? "@all" : section.to === "owner" ? "@owner" : `@${memberName(section.to)}`,
+        text: section.text,
+      })),
+      notes: notes(item.notes),
+      received: received(item.index),
+    };
+  });
+}
+
+/** A line of a member that the room waits for: its key and the text before its counter. */
+export interface WaitRow {
+  key: string;
+  text: string;
+}
+
+/** The key of a wait: the member, its session and the step. */
+export const waitKey = (wait: WaitingMember): string => `${wait.member}/${wait.session}/${wait.step}`;
+
+/** The lines of the waiting members of `value`. */
+export function waitRows(value: ConversationValue, memberName: (id: string) => string, lang: Lang): WaitRow[] {
+  return value.waiting.map((wait) => ({
+    key: waitKey(wait),
+    text: tp("waitingFor", lang, { name: memberName(wait.member), step: waitLabel(wait), program: String(wait.program) }),
+  }));
+}
+
+/** The text of a waiting line at `elapsedMs` after its start: the text, a middle dot and the elapsed label. */
+export function waitText(text: string, elapsedMs: number, lang: Lang): string {
+  return `${text} · ${elapsedLabel(elapsedMs, lang)}`;
+}
+
+/** The box of a blocked member: its question, the screen rows, the choices of a cursor list and the answer button (docs/spec/room.md#questions). */
+export interface QuestionRow {
+  key: string;
+  member: string;
+  title: string;
+  screen: string;
+  choices: string[];
+  answer: string;
+}
+
+/** The question boxes of `value`. */
+export function questionRows(value: ConversationValue, memberName: (id: string) => string, lang: Lang): QuestionRow[] {
+  return value.questions.map((question) => ({
+    key: `${question.member}/${question.session}`,
+    member: question.member,
+    title: tp("questionAsks", lang, { name: memberName(question.member) }),
+    screen: question.rows.join("\n"),
+    choices: [...question.choices],
+    answer: tp("questionAnswer", lang, { name: memberName(question.member) }),
+  }));
+}

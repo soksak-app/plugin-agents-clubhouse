@@ -17,7 +17,7 @@ import { createRoomReport } from "./room/report";
 import { closeEndedTabs, createArrangementStatus, endedRoomSession } from "./room/arrangement";
 import { HEADER_CSS, createRoomHeader, fillGroupSelect } from "./room/header";
 import { isolatedProgram } from "./room/isolation";
-import { conversationView, elapsedLabel, lineTime, nextLabelChange } from "./room/bubbles";
+import { nextLabelChange } from "./room/bubbles";
 import { createFollow, type FollowState } from "./room/follow";
 import { createStopState } from "./room/stop-state";
 import { readAgentDefinitions, startFolders, type AgentDataGet, type AgentDefinition } from "./room/definitions";
@@ -31,7 +31,7 @@ import { CLAIM_COMMAND, RELEASE_COMMAND, REPORT_COMMAND, createWorkReports, type
 import { answerSections } from "./room/sections";
 import { createRoomRecord, leaderRoute, receivedBy, settledRelay } from "./room/room-record";
 import { agentFileText, agentNameOf, roleFileOf } from "./room/agent-file";
-import { createConversationStatus, waitLabel } from "./room/conversation-status";
+import { createConversationStatus } from "./room/conversation-status";
 import { createRoomCheck, type RoomCheckValue } from "./room/check";
 import { createMemberOpen, relayGroup } from "./room/member-open";
 import { MEMORY_INDEX_LIMIT, createProtocolInjector, type AgentPlace, type MemberWorktree, type ProtocolOutcome } from "./room/protocol";
@@ -41,7 +41,7 @@ import { ownedSessionIds, sessionProgram, shownByOf } from "./room/session-chann
 import { createQuestionReader, type MemberQuestion, showMember } from "./room/question";
 import { insertMention, mentionCandidates, mentionQuery } from "./room/mention-hint";
 import { groupMembers, readGroups, type AgentGroup, type RoomMember } from "./room/members";
-import { initialsOf, memberState } from "./room/member-card";
+import { conversationRows, memberCards, questionRows, waitRows, waitText } from "./room/room-view";
 import { createLoginGate } from "./room/login";
 import { roomTitle } from "./room/title";
 import { measuredCardSize } from "./room/card-size";
@@ -53,9 +53,6 @@ const EXPOSE = "soksak-plugin-agents-clubhouse";
 const AGENTS_PLUGIN = "agents";
 // The command of agents that resolves the session of a definition, which the room opens itself (agents docs/spec/definitions.md#soul-sessions).
 const AGENTS_LAUNCH = "agents.definition.launch";
-
-// The number of member colors; a member takes the color of its place in the group modulo this number.
-const MEMBER_COLORS = 6;
 
 const CSS = `
 .st{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg,#1e1e1e);color:var(--fg,#ddd);font:13px system-ui,-apple-system,sans-serif;overflow:hidden}
@@ -418,18 +415,19 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   // root, whose size only the view sets: an observer of the grid saw the grid resize in its own callback, and WebKit reported that loop
   // as an uncaught error of the page (C191).
   new ResizeObserver(layoutGrid).observe(root);
+  // The member cards of the view model (src/room/room-view.ts).
+  const cards = () => memberCards(members, (id) => memberSessions.has(id), waitedMembers(), (id) => roomCheck.problemOf(id), lang);
   function renderTabs(): void {
     showGroups();
     tabsEl.replaceChildren();
-    for (const entry of members) {
+    for (const card of cards()) {
       const tab = el("span", "st-tab");
-      tab.dataset.id = entry.id;
+      tab.dataset.id = card.id;
       tab.dataset.expose = `${EXPOSE}.tab`;
       const text = el("span", "txt");
       const sub = el("span", "sub");
-      // The leader shows the star U+2B50 before its name (docs/spec/room.md#header).
-      text.append(elText("span", entry.leader ? `\u2B50 ${entry.name}` : entry.name, "nm"), sub);
-      tab.append(elText("span", initialsOf(entry.name), "ini"), text);
+      text.append(elText("span", card.name, "nm"), sub);
+      tab.append(elText("span", card.initials, "ini"), text);
       sub.append(elText("span", "", "state"));
       tabsEl.append(tab);
     }
@@ -438,15 +436,13 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
   }
   // Shows the state of each member card without drawing the cards again.
   function showStates(): void {
-    const waited = waitedMembers();
+    const byId = new Map(cards().map((card) => [card.id, card]));
     for (const tab of tabsEl.querySelectorAll<HTMLElement>(".st-tab")) {
-      const id = tab.dataset.id!;
-      const state = memberState(memberSessions.has(id), waited.has(id));
-      tab.classList.toggle("none", state === "none");
-      // A member with a problem of the last check shows it in its state line (docs/spec/room.md#check).
-      const problem = roomCheck.problemOf(id);
-      tab.querySelector(".state")!.textContent = problem ?? t(state === "answering" ? "stateAnswering" : state === "idle" ? "stateIdle" : "stateNone", lang);
-      tab.classList.toggle("problem", problem !== null);
+      const card = byId.get(tab.dataset.id!);
+      if (card === undefined) continue;
+      tab.classList.toggle("none", card.state === "none");
+      tab.querySelector(".state")!.textContent = card.stateText;
+      tab.classList.toggle("problem", card.problem);
     }
   }
 
@@ -844,72 +840,61 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
       report("room conversation", String((error as Error)?.message ?? error));
       return;
     }
-    // The small mark of the members that received a line, null for a line that no member received (C198).
-    const receivedMark = (index: number): HTMLElement | null => {
-      const names = (value.entries[index]?.receivedBy ?? []).map(memberName);
-      return names.length === 0 ? null : elText("div", tp("receivedBy", lang, { members: names.join(", ") }), "st-received");
-    };
-    // The time of each line is read against the clock of this draw (C199, docs/spec/room.md#timing).
-    const now = Date.now();
-    // Each entry is a bubble, a room line or a round divider (docs/spec/room.md#conversation-view).
-    const rows = conversationView(value.entries, members.map((entry) => entry.id)).map((item) => {
-      if (item.kind === "divider") return elText("div", tp("round", lang, { round: String(item.round) }), "st-round");
+    // Each row of the view model (src/room/room-view.ts) is a bubble, a room line or a round divider (docs/spec/room.md#conversation-view).
+    const receivedMark = (text: string | null): HTMLElement | null => (text === null ? null : elText("div", text, "st-received"));
+    const noteLines = (notes: { kind: string; text: string }[]): HTMLElement[] =>
+      notes.map((note) => elText("div", `${note.kind} · ${note.text}`, `st-note st-note-${note.kind}`));
+    const rows = conversationRows(value, members.map((entry) => entry.id), memberName, Date.now(), lang).map((item) => {
+      if (item.kind === "divider") return elText("div", item.text, "st-round");
       if (item.kind === "system") {
         const line = elText("div", item.text, "st-system");
-        const time = lineTime(value.entries[item.index]?.at ?? null, now, lang);
-        if (time !== null) line.append(elText("span", time, "st-at"));
-        const received = receivedMark(item.index);
+        if (item.at !== null) line.append(elText("span", item.at, "st-at"));
+        const received = receivedMark(item.received);
         if (received !== null) line.append(received);
         return indexed(line, item.index);
       }
       // The claims and reports of an open turn show under the name of their member until the answer of the turn takes them.
       if (item.kind === "notes") {
         const row = el("div", "st-row assistant");
-        if (item.color !== null) row.dataset.color = String(item.color % MEMBER_COLORS);
+        if (item.color !== null) row.dataset.color = String(item.color);
         const who = el("div", "st-who");
-        who.append(elText("span", memberName(item.speaker), "st-who-name"));
-        row.append(who);
-        for (const note of item.notes) row.append(elText("div", `${note.kind} · ${note.text}`, `st-note st-note-${note.kind}`));
+        who.append(elText("span", item.who, "st-who-name"));
+        row.append(who, ...noteLines(item.notes));
         return indexed(row, item.index);
       }
-      const owner = item.side === "right";
-      const row = el("div", `st-row ${owner ? "user" : "assistant"}`);
-      if (item.color !== null) row.dataset.color = String(item.color % MEMBER_COLORS);
+      const row = el("div", `st-row ${item.owner ? "user" : "assistant"}`);
+      if (item.color !== null) row.dataset.color = String(item.color);
       const who = el("div", "st-who");
-      who.append(elText("span", owner ? (lang === "ko" ? "나" : "You") : memberName(item.speaker), "st-who-name"));
-      const time = lineTime(value.entries[item.index]?.at ?? null, now, lang);
-      if (time !== null) who.append(elText("span", time, "st-who-at"));
-      if (item.elapsedMs !== null) who.append(elText("span", elapsedLabel(item.elapsedMs, lang), "st-who-time"));
+      who.append(elText("span", item.who, "st-who-name"));
+      if (item.at !== null) who.append(elText("span", item.at, "st-who-at"));
+      if (item.elapsed !== null) who.append(elText("span", item.elapsed, "st-who-time"));
       const bubble = el("div", "st-bubble");
       if (item.sections.length === 0) bubble.textContent = item.text;
       // An answer with sections shows one block per addressee, so a reader sees who answered whom.
       for (const section of item.sections) {
         const block = el("div", "st-section");
-        const to = section.to === "all" ? "@all" : section.to === "owner" ? "@owner" : `@${memberName(section.to)}`;
-        block.append(elText("div", to, "st-section-to"), elText("div", section.text, "st-section-text"));
+        block.append(elText("div", section.to, "st-section-to"), elText("div", section.text, "st-section-text"));
         bubble.append(block);
       }
-      row.append(who, bubble);
-      for (const note of item.notes) row.append(elText("div", `${note.kind} · ${note.text}`, `st-note st-note-${note.kind}`));
-      const received = receivedMark(item.index);
+      row.append(who, bubble, ...noteLines(item.notes));
+      const received = receivedMark(item.received);
       if (received !== null) row.append(received);
       return indexed(row, item.index);
     });
     // A waiting member shows the time since the room began to wait for it, which tickWaits writes at each change of its label.
-    const waitRows = value.waiting.map((wait) => {
-      const key = `${wait.member}/${wait.session}/${wait.step}`;
-      if (!waitStarts.has(key)) waitStarts.set(key, Date.now());
+    const waitLines = waitRows(value, memberName, lang).map((wait) => {
+      if (!waitStarts.has(wait.key)) waitStarts.set(wait.key, Date.now());
       const line = elText("div", "", "st-pending st-waiting");
-      line.dataset.key = key;
-      line.dataset.text = tp("waitingFor", lang, { name: memberName(wait.member), step: waitLabel(wait), program: String(wait.program) });
+      line.dataset.key = wait.key;
+      line.dataset.text = wait.text;
       return line;
     });
     // A blocked member shows the question that its program asks and the button that makes the tab of its session active, where the
     // person answers it (docs/spec/room.md#questions).
-    const questionRows = value.questions.map((question) => {
+    const questionBoxes = questionRows(value, memberName, lang).map((question) => {
       const box = el("div", "st-question");
-      box.append(elText("div", tp("questionAsks", lang, { name: memberName(question.member) }), "st-question-title"));
-      box.append(elText("pre", question.rows.join("\n"), "st-question-screen"));
+      box.append(elText("div", question.title, "st-question-title"));
+      box.append(elText("pre", question.screen, "st-question-screen"));
       // Each option of a cursor list is a button that selects it in the program (C112).
       if (question.choices.length > 0) {
         const choices = el("div", "st-question-choices");
@@ -921,17 +906,17 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
         }
         box.append(choices);
       }
-      const answer = elText("button", tp("questionAnswer", lang, { name: memberName(question.member) }), "st-question-answer");
+      const answer = elText("button", question.answer, "st-question-answer");
       answer.dataset.expose = `${EXPOSE}.question`;
       bound(expose.bind(answer, `${EXPOSE}.member.show`, { member: question.member }, { failed: failed("member.show") }), "member.show");
       box.append(answer);
       return box;
     });
-    const keys = new Set(waitRows.map((line) => line.dataset.key!));
+    const keys = new Set(waitLines.map((line) => line.dataset.key!));
     for (const key of [...waitStarts.keys()]) if (!keys.has(key)) waitStarts.delete(key);
     // A draw keeps the scroll position; the follow mode decides whether the view moves to the new entries.
     const top = msgs.scrollTop;
-    msgs.replaceChildren(...rows, ...waitRows, ...questionRows);
+    msgs.replaceChildren(...rows, ...waitLines, ...questionBoxes);
     msgs.scrollTop = top;
     tickWaits();
     seen.disconnect();
@@ -964,7 +949,7 @@ async function buildRoom({ settings, collections }: RoomContext): Promise<RoomHa
     let delay = Number.POSITIVE_INFINITY;
     for (const line of lines) {
       const elapsed = now - (waitStarts.get(line.dataset.key!) ?? now);
-      const text = `${line.dataset.text} · ${elapsedLabel(elapsed, lang)}`;
+      const text = waitText(line.dataset.text!, elapsed, lang);
       if (line.textContent !== text) line.textContent = text;
       delay = Math.min(delay, nextLabelChange(elapsed));
     }
