@@ -107,9 +107,11 @@ describe("현재 plugin.json 형식 (core plugins.md#pluginjson)", () => {
     expect(REMOVED_MEMBERS.filter((member) => member in raw)).toEqual([]);
   });
 
-  it("surface 는 view composition 이고 page 는 패키지 안의 상대 경로 .html 이다", () => {
-    expect(manifest.surface?.composition?.kind).toBe("view");
-    const page = manifest.surface?.composition?.page ?? "";
+  it("surface 는 ui room 을 가리키는 spec composition 이고 service page 는 패키지 안의 상대 경로 .html 이다 (C263)", () => {
+    const raw = manifest as unknown as { surface: { composition: unknown }; ui: { surfaces: Record<string, { spec: string }> }; service: { page: string } };
+    expect(raw.surface.composition).toEqual({ kind: "spec", ui: "room" });
+    expect(raw.ui.surfaces.room.spec).toBe("ui/room.json");
+    const page = raw.service.page;
     expect(page).toMatch(/\.html$/);
     expect(page.startsWith("/")).toBe(false);
     expect(page.split("/")).not.toContain("..");

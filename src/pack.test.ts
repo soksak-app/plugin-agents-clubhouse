@@ -48,13 +48,13 @@ describe("program argument patterns", () => {
 });
 
 describe("release files", () => {
-  it("lists the view page and its bundle in the files of package.json", () => {
-    expect(pkg.files).toEqual(expect.arrayContaining(["plugin.json", manifest.surface.composition.page, "ui/clubhouse.js"]));
+  it("lists the room tree and the service page with its bundle in the files of package.json (C263)", () => {
+    expect(pkg.files).toEqual(expect.arrayContaining(["plugin.json", "ui/room.json", "ui/service.html", "ui/service.js"]));
   });
 
-  it("serves the bundle from the page, which exists in the repository", () => {
-    expect(manifest.surface.composition.page).toBe("ui/clubhouse.html");
-    expect(read("ui/clubhouse.html")).toContain('src="./clubhouse.js"');
+  it("serves the service bundle from the service page, which exists in the repository (C263)", () => {
+    expect((manifest as unknown as { service: { page: string } }).service.page).toBe("ui/service.html");
+    expect(read("ui/service.html")).toContain('src="./service.js"');
   });
 
   it("builds the bundle from src/main.ts into ui/clubhouse.js", () => {
