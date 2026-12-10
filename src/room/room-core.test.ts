@@ -248,3 +248,56 @@ describe("member sessions through agents (C206 rev 8)", () => {
     room.dispose();
   });
 });
+
+// C229 (docs/spec/room.md#header, #timing): the working Badge carries the whole minutes since the conversation started, `<n> working ·
+// <m> min`. No event announces a passing minute, so the room arms one timer to the next change of the label, as the host clock of an
+// ElapsedText does, and draws again when it fires; the timer ends when no member works and when the view ends. No interval polls.
+describe("the minutes of the working Badge (C229)", () => {
+  it("draws the minutes again at the next change of the label through one timer, which ends with the work and with the view", async () => {
+    const data = projectData();
+    const c = core(data);
+    let clock = 60_000;
+    c.ports.now = () => clock;
+    let changes = 0;
+    c.ports.changed = () => void (changes += 1);
+    const armed: { ms: number; run: () => void; cancelled: boolean }[] = [];
+    Object.assign(c.ports, {
+      after: (ms: number, run: () => void) => {
+        const timer = { ms, run, cancelled: false };
+        armed.push(timer);
+        return () => void (timer.cancelled = true);
+      },
+    });
+    const live = () => armed.filter((timer) => !timer.cancelled);
+    const working = () => room.view().state.header.summary.map((badge) => badge.text);
+    const room = await createRoom(c.ports, "en");
+    c.list([]);
+    await c.settled();
+    void room.commands[`${P}.message.send`]({ text: "build it" });
+    await c.settled();
+    expect(working()).toEqual(["1 working · 0 min"]);
+    expect(live().map((timer) => timer.ms)).toEqual([60_000]);
+    // A draw before the change keeps the one timer.
+    clock = 90_000;
+    expect(working()).toEqual(["1 working · 0 min"]);
+    expect(live()).toHaveLength(1);
+    clock = 120_000;
+    const before = changes;
+    live()[0]!.run();
+    expect(changes).toBe(before + 1);
+    expect(working()).toEqual(["1 working · 1 min"]);
+    expect(live().map((timer) => timer.ms)).toEqual([60_000]);
+    // The reply ends the work: the Badge goes and so does the timer.
+    const turn = c.calls.filter((call) => call.name === "agents.session.send").map((call) => String(call.params.text)).at(-1)!;
+    c.add("s-1", { kind: "user", text: turn }, { kind: "text", text: "built" }, { kind: "turn" });
+    await c.settled();
+    expect(working()).toEqual([]);
+    expect(live()).toEqual([]);
+    void room.commands[`${P}.message.send`]({ text: "again" });
+    await c.settled();
+    expect(working()).toEqual(["1 working · 0 min"]);
+    expect(live()).toHaveLength(1);
+    room.dispose();
+    expect(live()).toEqual([]);
+  });
+});
