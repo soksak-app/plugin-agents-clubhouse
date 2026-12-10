@@ -364,3 +364,49 @@ describe("the mood of the owner as a room setting (C228)", () => {
     room.dispose();
   });
 });
+
+// C240, C241, C243 (docs/spec/room.md#work-reports, #sections): through the real room, a report of a turn is one report bubble with its
+// progress, which the setting reports hides while the member section keeps the progress; a reply that asks the owner with `@owner?:`
+// carries `awaits your answer` until the next owner line.
+describe("the report bubble, its setting and the question to the owner in the room (C240, C241, C243)", () => {
+  it("draws the report with its bar, hides it by the setting, and marks a question to the owner until the owner answers", async () => {
+    const data = projectData();
+    const c = core(data);
+    let settingsListener: ((values: Record<string, unknown>) => void) | null = null;
+    c.ports.onSettings = (listener) => void (settingsListener = listener);
+    const room = await createRoom(c.ports, "en");
+    c.list([]);
+    await c.settled();
+    void room.commands[`${P}.message.send`]({ text: "build it" });
+    await c.settled();
+    const sends = () => c.calls.filter((call) => call.name === "agents.session.send").map((call) => String(call.params.text));
+    const key = /your member key is (\S+);/.exec(sends().find((text) => text.includes("your member key is")) ?? "")?.[1];
+    c.add("s-1", { kind: "user", text: sends().at(-1)! });
+    await c.settled();
+    await room.commands[`${P}.report`]({ key, text: "parsed, next build", done: 1, total: 4 });
+    await room.commands[`${P}.report`]({ key, text: "built, next test", done: 2, total: 4 });
+    await c.settled();
+    const rows = () => room.view().lists.conversation.map((row) => row.value as Record<string, unknown>);
+    const reports = () => rows().filter((row) => row.kind === "report");
+    expect(reports()).toHaveLength(1);
+    expect(reports()[0]).toMatchObject({ who: "Lead", role: "progress report", progress: "2/4", fraction: 0.5, open: true });
+    expect(reports()[0]!.blocks).toEqual([{ block: "paragraph", runs: [{ text: "@owner", mention: true }, { text: " built, next test" }] }]);
+    // The member section does not read the setting: its rows stay as they were (docs/spec/room.md#work-reports).
+    const membersBefore = JSON.stringify(room.statuses[`${P}.members`]!.read());
+    settingsListener!({ acceptAll: "ask", mood: "none", reports: false });
+    await c.settled();
+    expect(reports()).toEqual([]);
+    expect(JSON.stringify(room.statuses[`${P}.members`]!.read())).toBe(membersBefore);
+    settingsListener!({ acceptAll: "ask", mood: "none", reports: true });
+    c.add("s-1", { kind: "text", text: "@owner?: which release date?" }, { kind: "turn" });
+    await c.settled();
+    expect(reports()).toHaveLength(1);
+    const asking = () => rows().find((row) => row.kind === "bubble" && row.owner === false)!;
+    expect(asking()).toMatchObject({ awaits: "awaits your answer" });
+    expect(rows().at(-1)).toMatchObject({ kind: "system", text: "the conversation waits for the owner to answer @Lead" });
+    void room.commands[`${P}.message.send`]({ text: "next friday" });
+    await c.settled();
+    expect(asking()).toMatchObject({ awaits: null });
+    room.dispose();
+  });
+});
