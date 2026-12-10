@@ -359,6 +359,25 @@
         }
       },
       {
+        "name": "soksak-plugin-agents-clubhouse.conversation.resume",
+        "description": "Continue the conversation that the owner stopped: append the room line `the owner resumed the conversation: go on from where it stopped`, which reaches the leader with every line that it has not been sent, and relay it as a message. Refused while a message is relayed, without a group and when the last conversation did not end with a stop.",
+        "params": { "type": "object", "properties": {} },
+        "result": {
+          "type": "object",
+          "properties": {
+            "answers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": { "id": { "type": "string" }, "text": { "type": "string" } },
+                "required": ["id", "text"]
+              }
+            }
+          },
+          "required": ["answers"]
+        }
+      },
+      {
         "name": "soksak-plugin-agents-clubhouse.conversation.stop",
         "description": "End the conversation of the message that the room relays: no further turn starts and a turn that waits for its answer ends without it; also end the wait of each token kept from before a restart. Refused when no message is relayed and no kept token is open. A second call changes nothing.",
         "params": { "type": "object", "properties": {} },
@@ -458,6 +477,10 @@
       {
         "name": "soksak-plugin-agents-clubhouse.send",
         "description": "Send button: runs message.send with the text of the input. Disabled while the transport status is unavailable."
+      },
+      {
+        "name": "soksak-plugin-agents-clubhouse.resume",
+        "description": "Resume button (다시 시작) of the head: runs conversation.resume. Shown only while no message is relayed and the last conversation ended with the stop of the owner."
       },
       {
         "name": "soksak-plugin-agents-clubhouse.stop",

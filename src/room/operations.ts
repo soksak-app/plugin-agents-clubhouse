@@ -19,6 +19,10 @@ export interface OperationDeps {
   summon: () => void;
   // Shows the accepted text in the conversation and clears the input.
   accept: (text: string) => void;
+  // Appends a line of the room, the resume line (C235).
+  acceptRoom: (text: string) => void;
+  // Whether the last conversation ended with the stop of the owner (stoppedLast of the record).
+  resumable: () => boolean;
   busy: (value: boolean) => void;
   // Relays the text; `stopped` tells whether the owner stopped the conversation of this relay (docs/spec/room.md#conversation).
   relay: (text: string, stopped: () => boolean) => Promise<{ id: string; text: string }[]>;
@@ -38,6 +42,23 @@ const shown = new WeakSet<object>();
 // shownByRoom tells whether message.send showed error before it rejected with it.
 export function shownByRoom(error: unknown): boolean {
   return typeof error === "object" && error !== null && shown.has(error);
+}
+
+// The room line of conversation.resume (C235, docs/spec/room.md#resume): it reaches the leader, which receives every line, with each line
+// that the leader has not been sent, and starts the relay again from that turn.
+export const RESUME_LINE = "the owner resumed the conversation: go on from where it stopped";
+// The lines of the room that end a conversation: its settling, its stop and a failed relay (docs/spec/room.md#conversation).
+const ENDED = /^(the conversation settled$|the conversation ended:|the relay failed:)/;
+const STOPPED = "the conversation ended: the owner stopped it";
+
+/** Whether the last line that ends a conversation is the stop of the owner and no conversation started after it (C235). */
+export function stoppedLast(entries: readonly { speaker: string; text: string }[]): boolean {
+  let stopped = false;
+  for (const entry of entries) {
+    if (entry.speaker === "clubhouse" && ENDED.test(entry.text)) stopped = entry.text === STOPPED;
+    else if (entry.speaker === "owner" || (entry.speaker === "clubhouse" && entry.text === RESUME_LINE)) stopped = false;
+  }
+  return stopped;
 }
 
 export function createRoomOperations(deps: OperationDeps): Record<string, (params: any) => Promise<any>> {
@@ -73,6 +94,18 @@ export function createRoomOperations(deps: OperationDeps): Record<string, (param
       if (relaying) stopped = true;
       return { stopped: true };
     },
+    // conversation.resume continues a conversation that the owner stopped, by the resume line (C235); a stop ends it as it ends a message.
+    [`${P}.conversation.resume`]: async () => {
+      try {
+        if (relaying) throw new Error("the room relays a message; stop it before a resume");
+        if (deps.group() === null) throw new Error("no group is assigned");
+        if (!deps.resumable()) throw new Error("the last conversation was not stopped");
+        return await relayText(RESUME_LINE, deps.acceptRoom);
+      } catch (error) {
+        deps.failed(error instanceof Error ? error.message : String(error));
+        throw error;
+      }
+    },
     // message.send reports each refusal and failure itself, so a command call that no element started shows it in the room too.
     [`${P}.message.send`]: async (params) => {
       try {
@@ -90,7 +123,7 @@ export function createRoomOperations(deps: OperationDeps): Record<string, (param
     if (text === "") throw new Error(`text must be a non-empty string, got ${JSON.stringify(raw)}`);
     return relayText(moodText(params?.mood, text));
   }
-  async function relayText(text: string): Promise<{ answers: { id: string; text: string }[] }> {
+  async function relayText(text: string, accept: (text: string) => void = deps.accept): Promise<{ answers: { id: string; text: string }[] }> {
     if (relaying) {
       // The running relay takes the owner line: a working member receives it injected, an idle member in its next turn (docs/spec/room.md#owner-follow-up).
       deps.accept(text);
@@ -102,7 +135,7 @@ export function createRoomOperations(deps: OperationDeps): Record<string, (param
     stopped = false;
     deps.busy(true);
     try {
-      deps.accept(text);
+      accept(text);
       return { answers: await deps.relay(text, () => stopped) };
     } finally {
       relaying = false;

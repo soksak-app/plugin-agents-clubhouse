@@ -1,0 +1,23 @@
+{
+  "compositions": [
+    "body",
+    "bubble",
+    "bubbleMeta",
+    "composer",
+    "head",
+    "lines",
+    "memberRow",
+    "memberSection",
+    "mention",
+    "name",
+    "note",
+    "pendingLine",
+    "question",
+    "reportBar",
+    "statusLine",
+    "systemLine",
+    "unseenPill",
+    "view",
+    "who"
+  ]
+}

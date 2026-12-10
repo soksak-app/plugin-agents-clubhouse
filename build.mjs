@@ -18,9 +18,11 @@ if (process.argv.includes("--watch")) { const c = await context(service); await 
 else {
   await build(service);
   const { writeFileSync, chmodSync } = await import("node:fs");
-  const { ROOM_SPEC } = await import("./src/room/room-spec.ts");
+  const { COMPOSITIONS, ROOM_SPEC } = await import("./src/room/room-spec.ts");
   writeFileSync("ui/room.json", `${JSON.stringify(ROOM_SPEC, null, 2)}\n`);
+  // The names of the room compositions, which the component inventory of core pins (F1987-6.94).
+  writeFileSync("ui/compositions.json", `${JSON.stringify({ compositions: Object.keys(COMPOSITIONS).sort() }, null, 2)}\n`);
   await build(tool);
   chmodSync("bin/first-start.mjs", 0o755);
-  console.log("[agents-clubhouse] built ui/service.js, ui/room.json and bin/first-start.mjs");
+  console.log("[agents-clubhouse] built ui/service.js, ui/room.json, ui/compositions.json and bin/first-start.mjs");
 }

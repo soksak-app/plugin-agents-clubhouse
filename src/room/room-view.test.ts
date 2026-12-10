@@ -28,9 +28,9 @@ describe("memberCards", () => {
       "en",
     );
     expect(cards).toEqual([
-      { id: "a", name: "⭐ Alpha", initials: "AL", state: "answering", stateText: "answering", problem: false },
-      { id: "b", name: "Beta Two", initials: "BT", state: "idle", stateText: "folder /x does not exist", problem: true },
-      { id: "c", name: "gamma", initials: "GA", state: "none", stateText: "no session", problem: false },
+      { id: "a", name: "⭐ Alpha", initials: "AL", state: "answering", stateText: "answering", problem: false, dot: "work", tone: "acc" },
+      { id: "b", name: "Beta Two", initials: "BT", state: "idle", stateText: "folder /x does not exist", problem: true, dot: "wait", tone: "warn" },
+      { id: "c", name: "gamma", initials: "GA", state: "none", stateText: "no session", problem: false, dot: "idle", tone: "neutral" },
     ]);
   });
 });

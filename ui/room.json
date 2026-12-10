@@ -24,6 +24,36 @@
               }
             },
             {
+              "kind": "Each",
+              "props": {
+                "items": "/header/summary"
+              },
+              "item": {
+                "kind": "Badge",
+                "props": {
+                  "text": "item:/text",
+                  "tone": "item:/tone"
+                }
+              }
+            },
+            {
+              "kind": "Button",
+              "expose": "soksak-plugin-agents-clubhouse.resume",
+              "props": {
+                "label": "/header/resumeLabel"
+              },
+              "press": {
+                "command": "soksak-plugin-agents-clubhouse.conversation.resume",
+                "params": {}
+              },
+              "when": {
+                "eq": [
+                  "/header/resumable",
+                  true
+                ]
+              }
+            },
+            {
               "kind": "Button",
               "expose": "soksak-plugin-agents-clubhouse.fold",
               "props": {
@@ -55,44 +85,24 @@
                 "kind": "Row",
                 "children": [
                   {
-                    "kind": "Avatar",
+                    "kind": "Dot",
                     "props": {
-                      "text": "item:/initials"
+                      "state": "item:/dot"
                     }
                   },
                   {
-                    "kind": "Column",
-                    "children": [
-                      {
-                        "kind": "Text",
-                        "props": {
-                          "text": "item:/name",
-                          "weight": "strong"
-                        }
-                      },
-                      {
-                        "kind": "Switch",
-                        "on": "item:/problem",
-                        "cases": {
-                          "true": {
-                            "kind": "Text",
-                            "props": {
-                              "text": "item:/stateText",
-                              "tone": "warn",
-                              "size": "caption"
-                            }
-                          }
-                        },
-                        "default": {
-                          "kind": "Text",
-                          "props": {
-                            "text": "item:/stateText",
-                            "tone": "muted",
-                            "size": "caption"
-                          }
-                        }
-                      }
-                    ]
+                    "kind": "Text",
+                    "props": {
+                      "text": "item:/name",
+                      "weight": "strong"
+                    }
+                  },
+                  {
+                    "kind": "Badge",
+                    "props": {
+                      "text": "item:/stateText",
+                      "tone": "item:/tone"
+                    }
                   }
                 ]
               }
@@ -157,11 +167,9 @@
                     }
                   },
                   {
-                    "kind": "Text",
+                    "kind": "Chip",
                     "props": {
-                      "text": "item:/received",
-                      "size": "caption",
-                      "tone": "muted"
+                      "text": "item:/received"
                     },
                     "when": {
                       "not": {
@@ -191,18 +199,46 @@
                       "items": "item:/notes"
                     },
                     "item": {
-                      "kind": "Text",
-                      "props": {
-                        "text": {
-                          "format": "{kind} · {text}",
-                          "values": {
-                            "kind": "item:/kind",
-                            "text": "item:/text"
+                      "kind": "Column",
+                      "children": [
+                        {
+                          "kind": "Text",
+                          "props": {
+                            "text": {
+                              "format": "{kind} · {text}",
+                              "values": {
+                                "kind": "item:/kind",
+                                "text": "item:/text"
+                              }
+                            },
+                            "size": "caption",
+                            "tone": "muted"
                           }
                         },
-                        "size": "caption",
-                        "tone": "muted"
-                      }
+                        {
+                          "kind": "Row",
+                          "children": [
+                            {
+                              "kind": "Badge",
+                              "props": {
+                                "text": "item:/progress",
+                                "tone": "acc"
+                              }
+                            },
+                            {
+                              "kind": "Progress",
+                              "props": {
+                                "fraction": "item:/fraction"
+                              }
+                            }
+                          ],
+                          "when": {
+                            "not": {
+                              "empty": "item:/progress"
+                            }
+                          }
+                        }
+                      ]
                     }
                   }
                 ]
@@ -214,16 +250,65 @@
                 },
                 "children": [
                   {
-                    "kind": "Row",
+                    "kind": "Text",
+                    "props": {
+                      "text": "item:/who",
+                      "weight": "strong",
+                      "size": "caption"
+                    }
+                  },
+                  {
+                    "kind": "Card",
+                    "props": {
+                      "tone": "item:/side",
+                      "color": "item:/color"
+                    },
                     "children": [
                       {
-                        "kind": "Text",
-                        "props": {
-                          "text": "item:/who",
-                          "weight": "strong",
-                          "size": "caption"
+                        "kind": "Switch",
+                        "on": "item:/sectioned",
+                        "cases": {
+                          "true": {
+                            "kind": "Each",
+                            "props": {
+                              "items": "item:/sections"
+                            },
+                            "item": {
+                              "kind": "Column",
+                              "children": [
+                                {
+                                  "kind": "Text",
+                                  "props": {
+                                    "text": "item:/to",
+                                    "weight": "strong",
+                                    "size": "caption",
+                                    "tone": "accent"
+                                  }
+                                },
+                                {
+                                  "kind": "RichText",
+                                  "props": {
+                                    "blocks": "item:/blocks",
+                                    "onAccent": "item:/owner"
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        "default": {
+                          "kind": "RichText",
+                          "props": {
+                            "blocks": "item:/blocks",
+                            "onAccent": "item:/owner"
+                          }
                         }
-                      },
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "Row",
+                    "children": [
                       {
                         "kind": "ElapsedText",
                         "props": {
@@ -250,52 +335,15 @@
                             "empty": "item:/elapsed"
                           }
                         }
-                      }
-                    ]
-                  },
-                  {
-                    "kind": "Card",
-                    "props": {
-                      "tone": "item:/side",
-                      "color": "item:/color"
-                    },
-                    "children": [
+                      },
                       {
-                        "kind": "Switch",
-                        "on": "item:/sectioned",
-                        "cases": {
-                          "true": {
-                            "kind": "Each",
-                            "props": {
-                              "items": "item:/sections"
-                            },
-                            "item": {
-                              "kind": "Column",
-                              "children": [
-                                {
-                                  "kind": "Text",
-                                  "props": {
-                                    "text": "item:/to",
-                                    "weight": "strong",
-                                    "size": "caption"
-                                  }
-                                },
-                                {
-                                  "kind": "RichText",
-                                  "props": {
-                                    "blocks": "item:/blocks",
-                                    "onAccent": "item:/owner"
-                                  }
-                                }
-                              ]
-                            }
-                          }
+                        "kind": "Chip",
+                        "props": {
+                          "text": "item:/received"
                         },
-                        "default": {
-                          "kind": "RichText",
-                          "props": {
-                            "blocks": "item:/blocks",
-                            "onAccent": "item:/owner"
+                        "when": {
+                          "not": {
+                            "empty": "item:/received"
                           }
                         }
                       }
@@ -307,31 +355,46 @@
                       "items": "item:/notes"
                     },
                     "item": {
-                      "kind": "Text",
-                      "props": {
-                        "text": {
-                          "format": "{kind} · {text}",
-                          "values": {
-                            "kind": "item:/kind",
-                            "text": "item:/text"
+                      "kind": "Column",
+                      "children": [
+                        {
+                          "kind": "Text",
+                          "props": {
+                            "text": {
+                              "format": "{kind} · {text}",
+                              "values": {
+                                "kind": "item:/kind",
+                                "text": "item:/text"
+                              }
+                            },
+                            "size": "caption",
+                            "tone": "muted"
                           }
                         },
-                        "size": "caption",
-                        "tone": "muted"
-                      }
-                    }
-                  },
-                  {
-                    "kind": "Text",
-                    "props": {
-                      "text": "item:/received",
-                      "size": "caption",
-                      "tone": "muted"
-                    },
-                    "when": {
-                      "not": {
-                        "empty": "item:/received"
-                      }
+                        {
+                          "kind": "Row",
+                          "children": [
+                            {
+                              "kind": "Badge",
+                              "props": {
+                                "text": "item:/progress",
+                                "tone": "acc"
+                              }
+                            },
+                            {
+                              "kind": "Progress",
+                              "props": {
+                                "fraction": "item:/fraction"
+                              }
+                            }
+                          ],
+                          "when": {
+                            "not": {
+                              "empty": "item:/progress"
+                            }
+                          }
+                        }
+                      ]
                     }
                   }
                 ]
