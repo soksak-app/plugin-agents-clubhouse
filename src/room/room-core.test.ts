@@ -50,6 +50,8 @@ interface Core {
   ports: RoomCorePorts;
   // Publishes core.sessions with the sessions that agents started, each owned by the agents service and shown by a tab.
   list(sessions: { session: string; state: "idle" | "working" | "blocked" }[]): void;
+  // Appends items to the session of a tab, a change of its row in agents.session.list.
+  add(session: string, ...items: Record<string, unknown>[]): void;
   settled(): Promise<void>;
 }
 
@@ -65,6 +67,8 @@ function core(data: Collections, state: unknown = tabState()): Core {
   let started = 0;
   let listed: { session: string; state: "idle" | "working" | "blocked" }[] = [];
   const pending = new Set<Promise<unknown>>();
+  // The items of each tab, as agents.session.read serves them, and a counter that changes the row of a tab at each new item.
+  const items = new Map<string, Record<string, unknown>[]>();
   const ports: RoomCorePorts = {
     surface: "room-1",
     projectRoot: "/work/app",
@@ -82,7 +86,12 @@ function core(data: Collections, state: unknown = tabState()): Core {
       if (name === "agents.session.send" || name === "agents.session.sendnow" || name === "agents.session.end") return null;
       if (name === "core.layout.plan") return { feasible: true };
       if (name.startsWith("core.layout.")) return null;
-      if (name === "agents.session.read") return { tab: (params as { tab: string }).tab, generation: 0, total: 0, from: 0, next: 0, items: [], tools: {} };
+      if (name === "agents.session.read") {
+        const { tab, from, count } = params as { tab: string; from: number; count: number };
+        const all = items.get(tab) ?? [];
+        const page = all.slice(from, from + count);
+        return { tab, generation: 0, total: all.length, from, next: from + page.length, items: page, tools: {} };
+      }
       if (name === "agents.session.meta") return { read: true, queue: [], wait: null };
       if (name.startsWith("core.session.")) throw new Error(`the room called ${name}`);
       return null;
@@ -126,10 +135,18 @@ function core(data: Collections, state: unknown = tabState()): Core {
         input: { steer: "\r" },
       })));
   }
+  function publishRows() {
+    publish("agents.session.list", listed.map(({ session, state: program }) => ({ tab: `tab-${session}`, kind: "claude", session, state: program === "working" ? "working" : "idle", last: String(items.get(`tab-${session}`)?.length ?? 0) })));
+  }
   return {
     calls,
     reports,
     ports,
+    add: (session, ...added) => {
+      const tab = `tab-${session}`;
+      items.set(tab, [...(items.get(tab) ?? []), ...added]);
+      publishRows();
+    },
     list: (sessions) => {
       listed = [...sessions];
       publishList();
@@ -140,6 +157,33 @@ function core(data: Collections, state: unknown = tabState()): Core {
     },
   };
 }
+
+// Review 5 §2.5: without the turn token, "claims end with the turn" needs the turn end that the room reads from the session; the claims
+// of a member end when it has no waiting line (docs/spec/room.md#work-reports, docs/spec/room.md#replies).
+describe("the claims of a member through its key (C221, C272)", () => {
+  it("names the member of a claim by its key and releases the claim at the item turn of its turn", async () => {
+    const data = projectData();
+    const c = core(data);
+    const room = await createRoom(c.ports, "en");
+    c.list([]);
+    await c.settled();
+    void room.commands[`${P}.message.send`]({ text: "build it" });
+    await c.settled();
+    const sends = c.calls.filter((call) => call.name === "agents.session.send").map((call) => String(call.params.text));
+    const key = /your member key is (\S+);/.exec(sends.find((text) => text.includes("your member key is")) ?? "")?.[1];
+    expect(key).toBeDefined();
+    const turn = sends.at(-1)!;
+    expect(turn).toContain("[@owner] build it");
+    c.add("s-1", { kind: "user", text: turn });
+    await c.settled();
+    expect(await room.commands[`${P}.claim`]({ key, paths: ["src/a.ts"] })).toEqual({ member: "lead", paths: ["src/a.ts"] });
+    await expect(room.commands[`${P}.claim`]({ key: "no-key", paths: ["src/b.ts"] })).rejects.toThrow("key no-key is not a member key of this room");
+    c.add("s-1", { kind: "text", text: "built" }, { kind: "turn" });
+    await c.settled();
+    await expect(room.commands[`${P}.release`]({ key, paths: ["src/a.ts"] })).rejects.toThrow("path src/a.ts is not claimed by lead");
+    room.dispose();
+  });
+});
 
 describe("member sessions through agents (C206 rev 8)", () => {
   it("starts a member with agents.session.start in its folder and types its lines with agents.session.send, never core.session", async () => {
