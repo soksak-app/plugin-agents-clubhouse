@@ -9,6 +9,7 @@ describe("systemText", () => {
     const lines: [string, string][] = [
       ["the conversation settled", "대화가 마무리되었습니다"],
       ["the conversation ended: the owner stopped it", "방장이 대화를 멈췄습니다"],
+      ["the conversation waits for the owner to answer @Lead, @W1", "대화가 방장의 답을 기다립니다: @Lead, @W1"],
       ["the owner resumed the conversation: go on from where it stopped", "방장이 대화를 다시 시작했습니다"],
       ["the relay failed: core refused the paste", "전달하지 못했습니다: core refused the paste"],
       [

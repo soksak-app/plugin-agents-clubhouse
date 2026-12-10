@@ -24,6 +24,7 @@ describe("conversationStart", () => {
     expect(conversationStart([line("owner", "go", 1000), line("clubhouse", "the conversation settled", 2000)])).toBeNull();
     expect(conversationStart([line("owner", "go", 1000), line("clubhouse", "the conversation ended: the owner stopped it", 2000)])).toBeNull();
     expect(conversationStart([line("owner", "go", 1000), line("clubhouse", "the relay failed: member a: turn failed", 2000)])).toBeNull();
+    expect(conversationStart([line("owner", "go", 1000), line("clubhouse", "the conversation waits for the owner to answer @A", 2000)])).toBeNull();
     expect(conversationStart([line("clubhouse", "lead starts a new session", 1000)])).toBeNull();
     expect(conversationStart([line("owner", "old", null), line("owner", "new", 5000)])).toBeNull();
     expect(conversationStart([])).toBeNull();

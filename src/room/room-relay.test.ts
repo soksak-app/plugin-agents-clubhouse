@@ -574,6 +574,49 @@ describe("an owner line during a relay (docs/spec/room.md#owner-follow-up)", () 
   });
 });
 
+// The question mark of C241 replaces the status continue of an answer at the end of a conversation (review 5 §2.4): a member whose last
+// reply of the relay asks the owner with a section `@owner?:` holds the conversation for the owner (docs/spec/room.md#settling).
+describe("the end line of a conversation that waits for the owner", () => {
+  it("ends with the line that waits for the owner and names each member whose last reply asks the owner", async () => {
+    const core = mockCore([IDLE("s-l"), IDLE("s-1"), IDLE("s-2")], { manual: true });
+    const record = leaderRecord();
+    const relay = lead(core, record, "@W1 @W2 pick the engine");
+    await core.submits(3);
+    core.reply("s-1", "@owner?: may I use the paid engine?");
+    core.reply("s-2", "@owner: done");
+    await settle();
+    core.reply("s-l", "noted");
+    await settle();
+    core.reply("s-l", "@owner?: which release date?");
+    await relay;
+    expect(record.lines.at(-1)).toMatchObject({ speaker: "clubhouse", text: "the conversation waits for the owner to answer @Lead, @W1" });
+  });
+
+  it("settles when the question of a member was answered by a later owner line, or a reply only addresses the owner", async () => {
+    const core = mockCore([IDLE("s-l"), IDLE("s-1"), IDLE("s-2")], { manual: true });
+    const record = leaderRecord();
+    const followUps = new Set<() => void>();
+    const relay = lead(core, record, "@W1 go", { followUps: (listener) => (followUps.add(listener), () => void followUps.delete(listener)) });
+    await core.submits(2);
+    core.reply("s-1", "@owner?: may I?");
+    await settle();
+    record.append("owner", "yes");
+    for (const listener of [...followUps]) listener();
+    await settle();
+    core.reply("s-l", "@owner: ok");
+    await settle();
+    // Every turn that is still open ends with a reply that mentions no worker, so the conversation ends.
+    let ended = false;
+    void relay.finally(() => (ended = true));
+    for (let round = 0; round < 10 && !ended; round += 1) {
+      for (const session of ["s-1", "s-l"]) if (core.harvester.awaiting(session)) core.reply(session, "@owner: fine");
+      await settle();
+    }
+    await relay;
+    expect(record.lines.at(-1)).toMatchObject({ speaker: "clubhouse", text: "the conversation settled" });
+  });
+});
+
 describe("a relay with a leader (docs/spec/room.md#leader)", () => {
   it("starts the leader alone, starts the workers that a leader reply mentions together, and appends each reply when it is read", async () => {
     const core = mockCore([IDLE("s-l"), IDLE("s-1"), IDLE("s-2")], { manual: true });
