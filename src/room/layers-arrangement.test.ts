@@ -69,7 +69,7 @@ describe("arrangeLayers (C211)", () => {
     const h = host();
     const result = await arrangeLayers(h, { roomTab: "tab-room", roomCard: "room-card", group: "group-1", members: members(3), grid: emptyGrid, owner: "tab-room" });
     expect(result).toEqual({ state: "layers", group: "group-1", layers: ["tab-s1", "tab-s2", "tab-s3"], kept: [] });
-    expect(h.calls.map((call) => call.name)).toEqual(["core.layout.open", "core.layout.open", "core.layout.open", "core.layout.apply"]);
+    expect(h.calls.map((call) => call.name)).toEqual(["core.layout.open", "core.layout.open", "core.layout.open", "core.layout.apply", "core.card.sidebar.show"]);
     expect(h.calls[0]!.params).toEqual({ plugin: "terminal", params: { session: "s1", title: "m1" }, presentation: "layer", shown: false });
     expect(h.calls[3]!.params).toEqual({ group: "group-1", tree: { tabs: [{ tab: "tab-room" }] }, owner: "tab-room" });
     expect(h.layers).toEqual(["tab-s1", "tab-s2", "tab-s3"].map((tab) => ({ tab, shown: false, home: null })));
@@ -88,7 +88,7 @@ describe("arrangeLayers (C211)", () => {
     const result = await arrangeLayers(h, { roomTab: "tab-room", roomCard: "room-card", group: "group-1", members: members(3), grid, owner: "tab-room" });
     expect(result).toEqual({ state: "layers", group: "group-1", layers: ["tab-s1", "tab-s2", "tab-s3"], kept: [] });
     expect(h.calls.map((call) => `${call.name} ${call.params.tab ?? call.params.params?.session ?? ""}`)).toEqual([
-      "core.layer.place tab-s1", "core.layout.open s3", "core.layout.apply ",
+      "core.layer.place tab-s1", "core.layout.open s3", "core.layout.apply ", "core.card.sidebar.show ",
     ]);
     expect(h.calls[0]!.params).toEqual({ tab: "tab-s1", shown: false });
     expect(h.layers.find((layer) => layer.tab === "tab-s1")).toEqual({ tab: "tab-s1", shown: false, home: null });
@@ -100,7 +100,7 @@ describe("arrangeLayers (C211)", () => {
     const result = await arrangeLayers(h, { roomTab: "tab-room", roomCard: "room-card", group: null, name: "moai", members: members(3), grid: emptyGrid, owner: "tab-room", report: (text) => reports.push(text) });
     expect(result).toEqual({ state: "layers", group: "group-1", layers: ["tab-s1", "tab-s3"], kept: ["tab-s2"] });
     expect(reports).toEqual(["member m2: plugin terminal does not declare the presentation layer"]);
-    expect(h.calls.at(-1)!.params).toEqual({
+    expect(h.calls.find((call) => call.name === "core.layout.apply")!.params).toEqual({
       group: { name: "moai", card: "room-card" },
       tree: { direction: "row", children: [{ tabs: [{ tab: "tab-room" }], weight: 1 }, { tabs: [{ plugin: "terminal", params: { session: "s2", title: "m2" } }] }] },
       owner: "tab-room",

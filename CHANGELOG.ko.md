@@ -14,7 +14,7 @@
 - C211: member 줄을 누르면 core.grid가 그 tab을 `layer` true로 표시할 때 `core.layer.show`로 layer를 보이고, 아니면 tab을 선택한다. 방은 core.layers를 읽지 않고, 그 때문에 더 새 core가 필요하지 않다.
 - C211: src/room/layers-arrangement.ts의 레이어로 배치. `core.layer.*` 대역으로 시험했다. 모든 member를 닫힌 채 place하고 방 card만 apply하며, member를 누르면 그 layer를 보인다. 방은 core와 agents plugin이 layer를 다룰 때 이를 부른다.
 - C211: 레이어로의 spec. 모든 member terminal은 core F1980의 닫힌 layer가 되고 방 card만 group에 남는다. 코드는 spec의 열린 점 다음에 온다.
-- C244: group arrangement는 펼치기에서 방 card의 멤버 섹션을 숨기고 탭으로에서 보인다. core F2013의 `core.card.sidebar.show`를 쓴다.
+- C244: group arrangement는 펼치기에서 방 card의 멤버 섹션을 숨기고 탭으로와 레이어로에서 보인다. core F2013의 `core.card.sidebar.show`를 쓴다.
 - C243: 보고 말풍선은 진행 막대, 곧 core F1985의 kit Progress로 끝난다. 그것이 없는 core는 Badge만 보인다.
 - C242: 탭으로는 모든 member terminal을 작업 card 하나의 tab으로 두고, 방 card는 그 옆에서 660pt가 되는 weight를 가진다(core F1974).
 - C241: member는 `@owner?:`로 시작하는 section으로 owner에게 묻는다. protocol의 decision line이 이제 그렇게 알린다. 말풍선은 owner의 다음 줄까지 warn Badge `답 기다림`을 보인다.
