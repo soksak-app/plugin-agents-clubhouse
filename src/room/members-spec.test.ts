@@ -4,8 +4,7 @@
 // press, so a press is never refused.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { COMPOSITIONS } from "./room-spec";
-import { MEMBERS_SPEC } from "./members-spec";
+import { COMPOSITIONS, MEMBERS_SPEC } from "./room-spec";
 
 const P = "soksak-plugin-agents-clubhouse";
 
@@ -32,7 +31,7 @@ describe("ui/members.json", () => {
     expect(JSON.stringify(row.default.children)).toContain('"text":"item:/detail"');
   });
 
-  it("is the tree of src/room/members-spec.ts, and the section is the spec surface members", () => {
+  it("is the tree of MEMBERS_SPEC of src/room/room-spec.ts, and the section is the spec surface members", () => {
     expect(JSON.parse(readFileSync(new URL("../../ui/members.json", import.meta.url), "utf8"))).toEqual(MEMBERS_SPEC);
     const manifest = JSON.parse(readFileSync(new URL("../../plugin.json", import.meta.url), "utf8"));
     expect(manifest.ui.surfaces.members).toEqual({ spec: "ui/members.json" });

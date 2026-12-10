@@ -6,7 +6,7 @@
 // the DOM, so a test drives it through its ports.
 
 import type { Room, StatusSource } from "./room-core";
-import { LIST_NAMES, uiPatch, uiState, type RoomUiView } from "./room-ui";
+import { uiPatch, uiState, type RoomUiView, type SurfaceView } from "./room-ui";
 
 /** The context that a command handler receives: the caller of the request and, for a press of a spec surface, its ui. */
 export interface CommandContext {
@@ -25,7 +25,20 @@ export interface ServicePorts {
   status(name: string, surface: string, source: StatusSource): Promise<void>;
   /** Builds the room of a mounted surface; `changed` runs after each change of what the room shows. */
   room(surface: string, start: Record<string, unknown>, changed: () => void): Promise<Room>;
+  /** Builds the member section of a mounted section surface (src/room/members-surface.ts); `changed` runs after each change. */
+  section(surface: string, start: Record<string, unknown>, changed: () => void): Section;
 }
+
+/** A member section surface that the service serves: its view and the room tab that it follows. */
+export interface Section {
+  view(): SurfaceView;
+  followed(): string | null;
+  dispose(): void;
+}
+
+// The surface names of ui.surfaces in plugin.json: the room tab and the member section of the room card (C205).
+const ROOM_UI = "room";
+const MEMBERS_UI = "members";
 
 // A watch of a status of a surface: its listener and the end of its subscription to the room that serves the surface now.
 interface Watch {
@@ -40,14 +53,24 @@ export interface ServiceDeclarations {
   statuses: string[];
 }
 
-interface Served {
+// A served surface: its view at the last revision that core took, the publish that runs, which the next one follows, and whether a change
+// waits for the next publish.
+interface Drawn {
   surface: string;
-  room: Room;
-  view: RoomUiView;
+  current(): SurfaceView;
+  view: SurfaceView;
   revision: number;
-  // The publish that runs, which the next one follows, and whether a change waits for the next publish.
   running: Promise<void>;
   dirty: boolean;
+}
+
+interface Served extends Drawn {
+  room: Room;
+  view: RoomUiView;
+}
+
+interface SectionServed extends Drawn {
+  section: Section;
 }
 
 // The commands of a member CLI, each of which names the token of a turn (src/room/answer.ts, src/room/work-reports.ts).
@@ -57,6 +80,8 @@ const text = (error: unknown): string => String((error as Error)?.message ?? err
 /** The service of the rooms of the plugin in a window. */
 export function createRoomService(ports: ServicePorts, declared: ServiceDeclarations) {
   const rooms = new Map<string, Served>();
+  const sections = new Map<string, SectionServed>();
+  const drawn = (surface: string): Drawn | undefined => rooms.get(surface) ?? sections.get(surface);
   // The mounts whose room is being built, so a second mount of the same surface waits for none.
   const building = new Map<string, Promise<void>>();
   const failed = (where: string) => (error: unknown) => ports.report(where, text(error));
@@ -65,9 +90,9 @@ export function createRoomService(ports: ServicePorts, declared: ServiceDeclarat
   const watches = new Map<string, Set<Watch>>();
 
   /** Sends the change of `served` as ui.patch; a patch that core does not take is answered with the whole ui.state. */
-  async function publish(served: Served): Promise<void> {
+  async function publish(served: Drawn): Promise<void> {
     served.dirty = false;
-    const next = served.room.view();
+    const next = served.current();
     const patch = uiPatch(served.surface, served.revision, served.view, next);
     if (patch === null) return;
     const reply = (await ports.request("ui.patch", patch)) as { outcome: string; current: number } | null;
@@ -83,21 +108,41 @@ export function createRoomService(ports: ServicePorts, declared: ServiceDeclarat
 
   // A change marks the room and queues one publish after the running one, so changes in one turn send one patch.
   function changed(surface: string): void {
-    const served = rooms.get(surface);
+    const served = drawn(surface);
     if (served === undefined || served.dirty) return;
     served.dirty = true;
-    served.running = served.running.then(() => (rooms.get(surface) === served && served.dirty ? publish(served) : undefined)).catch(failed(`ui ${surface}`));
+    served.running = served.running.then(() => (drawn(surface) === served && served.dirty ? publish(served) : undefined)).catch(failed(`ui ${surface}`));
+  }
+
+  // A member section surface: the service builds its section and sends its view; it holds no status of its own (C205).
+  async function mountedSection(surface: string, data: Record<string, unknown>): Promise<void> {
+    const start = (data.start ?? {}) as Record<string, unknown>;
+    let ready = false;
+    const section = ports.section(surface, start, () => {
+      if (ready) changed(surface);
+    });
+    const view = section.view();
+    const served: SectionServed = { surface, section, current: () => section.view(), view, revision: Number(data.revision ?? 0) + 1, running: Promise.resolve(), dirty: false };
+    sections.get(surface)?.section.dispose();
+    sections.set(surface, served);
+    ready = true;
+    await ports.request("ui.state", uiState(surface, served.revision, view));
+    // A change that came before the first state is sent after it.
+    if (JSON.stringify(section.view()) !== JSON.stringify(view)) changed(surface);
   }
 
   async function mounted(data: Record<string, unknown>): Promise<void> {
     const surface = String(data.surface);
+    const ui = data.ui === undefined ? ROOM_UI : String(data.ui);
+    if (ui === MEMBERS_UI) return mountedSection(surface, data);
+    if (ui !== ROOM_UI) throw new Error(`ui ${surface}: the service serves no surface ${ui}`);
     const start = (data.start ?? {}) as Record<string, unknown>;
     let ready = false;
     const room = await ports.room(surface, start, () => {
       if (ready) changed(surface);
     });
     const view = room.view();
-    const served: Served = { surface, room, view, revision: Number(data.revision ?? 0) + 1, running: Promise.resolve(), dirty: false };
+    const served: Served = { surface, room, current: () => room.view(), view, revision: Number(data.revision ?? 0) + 1, running: Promise.resolve(), dirty: false };
     const replaced = rooms.get(surface);
     rooms.set(surface, served);
     // The watches of the replaced room follow the new one and get its value; then the replaced room is disposed.
@@ -130,6 +175,12 @@ export function createRoomService(ports: ServicePorts, declared: ServiceDeclarat
   }
 
   function unmounted(surface: string): void {
+    const section = sections.get(surface);
+    if (section !== undefined) {
+      sections.delete(surface);
+      section.section.dispose();
+      return;
+    }
     const served = rooms.get(surface);
     if (served === undefined) return;
     rooms.delete(surface);
@@ -147,9 +198,9 @@ export function createRoomService(ports: ServicePorts, declared: ServiceDeclarat
   // ui.rows asks for a range of a list at the current revision; the service holds every row, so it answers from its view.
   async function rows(data: Record<string, unknown>): Promise<void> {
     const surface = String(data.surface);
-    const served = rooms.get(surface);
+    const served = drawn(surface);
     if (served === undefined) return;
-    const list = String(data.list) as (typeof LIST_NAMES)[number];
+    const list = String(data.list);
     const from = Number(data.from);
     const count = Number(data.count);
     const held = served.view.lists[list];
@@ -157,9 +208,13 @@ export function createRoomService(ports: ServicePorts, declared: ServiceDeclarat
     await ports.request("ui.rows.reply", { surface, list, revision: served.revision, from, rows: held.slice(from, from + count) });
   }
 
-  // The room of a command: the surface of the press or of the caller, or the one room of the window.
+  // The room of a command: the surface of the press or of the caller, the room tab that a pressed member section follows (C205), or the
+  // one room of the window.
   function roomOf(name: string, context: CommandContext): Served {
-    const surface = context?.ui?.surface ?? context?.caller?.surface;
+    const pressed = context?.ui?.surface ?? context?.caller?.surface;
+    const section = typeof pressed === "string" ? sections.get(pressed) : undefined;
+    const surface = section === undefined ? pressed : section.section.followed();
+    if (section !== undefined && (typeof surface !== "string" || !rooms.has(surface))) throw new Error(`ui ${pressed}: the member section follows no mounted room`);
     if (typeof surface === "string" && rooms.has(surface)) return rooms.get(surface)!;
     if (typeof surface === "string" && context?.caller?.kind === "surface") throw new Error(`ui ${surface}: not a mounted room`);
     if (rooms.size === 1) return [...rooms.values()][0];
@@ -170,7 +225,7 @@ export function createRoomService(ports: ServicePorts, declared: ServiceDeclarat
   // surface the service runs it in each room until one takes it.
   async function run(name: string, params: unknown, context: CommandContext): Promise<unknown> {
     const surface = context?.ui?.surface ?? context?.caller?.surface;
-    if (!TOKEN_COMMANDS.has(name) || (typeof surface === "string" && rooms.has(surface)) || rooms.size <= 1) {
+    if (!TOKEN_COMMANDS.has(name) || (typeof surface === "string" && (rooms.has(surface) || sections.has(surface))) || rooms.size <= 1) {
       const served = roomOf(name, context);
       const handler = served.room.commands[name];
       if (handler === undefined) throw new Error(`command ${name} has no handler`);
@@ -213,11 +268,11 @@ export function createRoomService(ports: ServicePorts, declared: ServiceDeclarat
       await ports.request("ui.on", {});
     },
     /** The surfaces that the service serves. */
-    surfaces: (): string[] => [...rooms.keys()],
+    surfaces: (): string[] => [...rooms.keys(), ...sections.keys()],
     /** Waits for the mounts and publishes that run. */
     settled: async (): Promise<void> => {
       await Promise.all(building.values());
-      await Promise.all([...rooms.values()].map((served) => served.running));
+      await Promise.all([...rooms.values(), ...sections.values()].map((served) => served.running));
     },
   };
 }

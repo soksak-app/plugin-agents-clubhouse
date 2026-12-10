@@ -1,0 +1,150 @@
+{
+  "kind": "Column",
+  "props": {
+    "scroll": "y",
+    "fill": true
+  },
+  "children": [
+    {
+      "kind": "Text",
+      "props": {
+        "text": "/head",
+        "size": "caption",
+        "tone": "muted"
+      }
+    },
+    {
+      "kind": "Text",
+      "props": {
+        "text": "/emptyText",
+        "tone": "muted"
+      },
+      "when": {
+        "eq": [
+          "/empty",
+          true
+        ]
+      }
+    },
+    {
+      "kind": "List",
+      "id": "members",
+      "item": {
+        "kind": "Switch",
+        "on": "item:/shown",
+        "cases": {
+          "true": {
+            "kind": "Card",
+            "expose": "soksak-plugin-agents-clubhouse.member",
+            "props": {
+              "tone": "item:/tone"
+            },
+            "press": {
+              "command": "soksak-plugin-agents-clubhouse.member.show",
+              "params": {
+                "member": "item:/id"
+              }
+            },
+            "children": [
+              {
+                "kind": "Row",
+                "children": [
+                  {
+                    "kind": "Dot",
+                    "props": {
+                      "state": "item:/dot"
+                    }
+                  },
+                  {
+                    "kind": "Text",
+                    "props": {
+                      "text": "item:/name",
+                      "weight": "strong"
+                    }
+                  },
+                  {
+                    "kind": "Badge",
+                    "props": {
+                      "text": "item:/badgeText",
+                      "tone": "item:/tone"
+                    },
+                    "when": {
+                      "not": {
+                        "empty": "item:/badgeText"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "Text",
+                "props": {
+                  "text": "item:/detail",
+                  "size": "caption",
+                  "tone": "muted"
+                },
+                "when": {
+                  "not": {
+                    "empty": "item:/detail"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "default": {
+          "kind": "Card",
+          "expose": "soksak-plugin-agents-clubhouse.member",
+          "props": {
+            "tone": "item:/tone"
+          },
+          "children": [
+            {
+              "kind": "Row",
+              "children": [
+                {
+                  "kind": "Dot",
+                  "props": {
+                    "state": "item:/dot"
+                  }
+                },
+                {
+                  "kind": "Text",
+                  "props": {
+                    "text": "item:/name",
+                    "weight": "strong"
+                  }
+                },
+                {
+                  "kind": "Badge",
+                  "props": {
+                    "text": "item:/badgeText",
+                    "tone": "item:/tone"
+                  },
+                  "when": {
+                    "not": {
+                      "empty": "item:/badgeText"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "Text",
+              "props": {
+                "text": "item:/detail",
+                "size": "caption",
+                "tone": "muted"
+              },
+              "when": {
+                "not": {
+                  "empty": "item:/detail"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,7 +1,21 @@
 // The rows of the member section (C205, C230, docs/spec/room.md#header and #member-section). The room publishes them in the status members,
-// and the member section of the room card draws one MemberRow per row.
+// and the member section of the room card draws one memberRow of ui/members.json per row.
 import { t } from "../i18n";
-import type { MemberRowProps, RowState } from "./components";
+
+// The state of a member row: work while the room waits for its answer, wait while its program asks a question, idle while its session is
+// open, none without an open session.
+export type RowState = "work" | "wait" | "idle" | "none";
+
+/** A row of the status members: the props of a member row of the section (src/room/members-surface.ts). */
+export interface MemberRowProps {
+  id: string;
+  name: string;
+  state: RowState;
+  badge: { text: string; tone: "ok" | "warn" | "err" | "acc" | "neutral"; title?: string | null } | null;
+  // Whether a tab shows the session of the member, which the press of the row makes active.
+  shown: boolean;
+  title: string;
+}
 
 // The state of a member: none without an open session, wait while its program asks a question, work while the room waits for its
 // answer, and idle otherwise. The row shows nothing of the login of an account (docs/spec/room.md#header).

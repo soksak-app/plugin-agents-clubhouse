@@ -21,8 +21,7 @@
     "ui/room.json",
     "ui/service.html",
     "ui/service.js",
-    "ui/members.html",
-    "ui/members.js",
+    "ui/members.json",
     "bin/first-start.mjs"
   ],
   "scripts": {

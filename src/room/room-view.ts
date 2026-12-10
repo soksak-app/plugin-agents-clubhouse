@@ -7,7 +7,7 @@ import { t, tp } from "../i18n";
 import { conversationView, drawsItem, elapsedLabel } from "./bubbles";
 import type { ConversationValue, WaitingMember } from "./conversation-status";
 import { memberRows, type RowFacts } from "./member-card";
-import type { MemberRowProps } from "./components";
+import type { MemberRowProps } from "./member-card";
 import type { RoomMember } from "./members";
 import { drawnText } from "./record-file";
 import { noteText, systemText, waitText } from "./system-text";

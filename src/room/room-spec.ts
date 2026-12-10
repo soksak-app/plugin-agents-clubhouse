@@ -14,17 +14,24 @@ const maybe = (pointer: string, child: Node): Node => when({ not: { empty: point
 // The room parts of the core inventory (docs/spec/component-inventory.json of soksak, F1987-6.94) are the named compositions below,
 // collected in COMPOSITIONS; core holds no component of them.
 
-// memberRow: a row of the member section, a state Dot, the name and the Badge of its state (C239); its press shows the tab of the
-// session of the member (member.show, docs/spec/room.md#member-section).
-const memberRow = node("Card", { expose: `${EXPOSE}.member`, props: { tone: "item:/state" }, press: { command: `${EXPOSE}.member.show`, params: { member: "item:/id" } } }, [
+// memberRow: a row of the member section, the MemberRow of the room design v19 (`.mrow`): a state Dot, the name, the Badge of its state
+// (C239) and the problem of a failed row; a press on a row whose session a tab shows runs member.show, which shows the terminal of the
+// member (docs/spec/room.md#member-section). A row that no tab shows has no press, so a press is never refused (C205).
+const memberLine = [
   node("Row", {}, [
     node("Dot", { props: { state: "item:/dot" } }),
     text("item:/name", { weight: "strong" }),
     maybe("item:/badgeText", node("Badge", { props: { text: "item:/badgeText", tone: "item:/tone" } })),
   ]),
-]);
+  maybe("item:/detail", text("item:/detail", { size: "caption", tone: "muted" })),
+];
+const memberRow = node("Switch", {
+  on: "item:/shown",
+  cases: { true: node("Card", { expose: `${EXPOSE}.member`, props: { tone: "item:/tone" }, press: { command: `${EXPOSE}.member.show`, params: { member: "item:/id" } } }, memberLine) },
+  default: node("Card", { expose: `${EXPOSE}.member`, props: { tone: "item:/tone" } }, memberLine),
+});
 // memberSection: the member rows (C230). The section of the room card shows the members from the status members, with its head
-// `멤버 N` (C234); the room view holds no member list (docs/spec/room.md#member-section).
+// `멤버 N` (C234), in the tree of ui/members.json (MEMBERS_SPEC); the room view holds no member list.
 const memberSection = node("List", { id: "members", item: memberRow });
 
 // name: the name of the assigned group, which is also the group select.
@@ -139,6 +146,17 @@ const view: Node = node("Column", { props: { fill: true } }, [head, messages, st
 
 /** The tree of ui/room.json. */
 export const ROOM_SPEC: Node = view;
+
+// The tree of ui/members.json, the member section of the room card (C205, C230, docs/spec/room.md#member-section): the head `멤버 <n>`
+// (C234), the empty text while it shows no member and the member rows, which src/room/members-surface.ts sends.
+const membersView: Node = node("Column", { props: { scroll: "y", fill: true } }, [
+  text("/head", { size: "caption", tone: "muted" }),
+  when({ eq: ["/empty", true] }, text("/emptyText", { tone: "muted" })),
+  memberSection,
+]);
+
+/** The tree of ui/members.json. */
+export const MEMBERS_SPEC: Node = membersView;
 
 /** The room parts by the name of their composition, which the core inventory names. */
 export const COMPOSITIONS: Readonly<Record<string, Node>> = Object.freeze({

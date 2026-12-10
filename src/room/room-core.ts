@@ -41,7 +41,7 @@ import { groupCardName, roomTitle } from "./title";
 import { createRoomOperations } from "./operations";
 import { conversationStart, minutesLabel, nextMinuteChange, stoppedLast } from "./summary";
 import { memberRows } from "./member-card";
-import type { MemberRowProps } from "./components";
+import type { MemberRowProps } from "./member-card";
 import { roomUiLists, type RoomUiView } from "./room-ui";
 
 const EXPOSE = "soksak-plugin-agents-clubhouse";

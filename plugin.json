@@ -9,7 +9,8 @@
   "ui": {
     "vocabulary": "1.0",
     "surfaces": {
-      "room": { "spec": "ui/room.json", "state": { "maxBytes": 1048576 } }
+      "room": { "spec": "ui/room.json", "state": { "maxBytes": 1048576 } },
+      "members": { "spec": "ui/members.json" }
     }
   },
   "service": { "page": "ui/service.html" },
@@ -24,7 +25,7 @@
     {
       "id": "soksak-plugin-agents-clubhouse.members",
       "name": "멤버",
-      "composition": { "kind": "view", "page": "ui/members.html" },
+      "composition": { "kind": "spec", "ui": "members" },
       "height": "fill"
     }
   ],
