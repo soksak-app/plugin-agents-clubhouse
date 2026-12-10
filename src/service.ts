@@ -98,6 +98,8 @@ const service = createRoomService(
     // The member section of the room card (C205): the service follows the room tab of the section with the status watches of the window.
     section: (_surface, start, changed) =>
       createMembersSurface({ section: start.section ?? null, watch: (name, listener, options) => watchOn(name, listener, options), report, changed }, lang),
+    // The presence of the rooms (C213): the service reads core.grid and core.projects at each change.
+    watch,
   },
   {
     commands: manifest.exposes.commands.map((one) => one.name),

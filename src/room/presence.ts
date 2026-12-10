@@ -71,10 +71,11 @@ function projectHasTab(project: unknown, surface: string): boolean | null {
 }
 
 /**
- * Whether the room tab exists in this window's live grid or any saved project layout. This candidate predicate does not end resources.
- * A missing snapshot is unknown, not absent, so callers never end room resources from incomplete status data.
+ * The presence of a room (docs/spec/room.md#restart): present while its tab is in the live grid of the window (`core.grid`, its cards
+ * or its layers) or in the saved layout of a project (`core.projects`, the state root or the layers of a space). A missing or malformed
+ * value is unknown, not absent, so the service never ends the resources of a room from incomplete status data.
  */
-export function roomIsPresentCandidate(surface: string, grid: unknown, projects: unknown): RoomPresenceState {
+export function roomPresence(surface: string, grid: unknown, projects: unknown): RoomPresenceState {
   const live = gridHasTab(grid, surface);
   if (live === true) return "present";
   if (live === null || !Array.isArray(projects)) return "unknown";

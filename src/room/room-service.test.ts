@@ -58,6 +58,7 @@ function fakeRoom(surface: string, ran: [string, string, unknown][]) {
     }])),
     view: () => viewWith(texts),
     scrolled: (scrolled) => void ran.push([surface, "scrolled", scrolled]),
+    end: async () => {},
     dispose: () => {},
   };
   return { room, setChanged: (next: () => void) => (changed = next) };
@@ -93,6 +94,7 @@ function ports(patchOutcome = "applied") {
     section: () => {
       throw new Error("no member section is mounted");
     },
+    watch: async () => () => {},
   };
   return { port, calls, ran, commands, listeners, statuses, sources };
 }
@@ -354,7 +356,7 @@ describe("the presence of a room (C213)", () => {
     await emit("core.grid", gridWith("tab-1"));
     await emit("core.projects", savedWith("other"));
     await emit("core.grid", { cards: "broken" });
-    await emit("core.grid", null);
+    await emit("core.grid", {});
     await emit("core.projects", [{ root: "/work", spaces: [] }]);
     await emit("core.projects", null);
     expect(ends).toEqual([]);

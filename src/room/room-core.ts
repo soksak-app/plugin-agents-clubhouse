@@ -109,6 +109,12 @@ export interface Room {
   view(): RoomUiView;
   /** The view of a list of the surface that core reports with ui.scrolled (core docs/spec/plugin-ui.md#messages). */
   scrolled(view: ScrolledView & { list: string }): void;
+  /**
+   * Ends what the room holds once the service read it absent (docs/spec/room.md#restart): the waits of its relay and of its lines, the
+   * keep of its tab, and each member session that it opened and that core.sessions lists, through agents.session.end of the agents
+   * service that owns them. A second call ends nothing again; it may run after dispose.
+   */
+  end(): Promise<void>;
   dispose(): void;
 }
 
@@ -1105,6 +1111,19 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
     persist();
   }).catch(failed("room restart"));
 
+  // The end of an absent room (C213), which runs once.
+  let endRun: Promise<void> | null = null;
+  async function endRoom(): Promise<void> {
+    if (busy || harvester.waiting().length > 0) {
+      await operations[`${EXPOSE}.conversation.stop`]({}).catch(failed("room end"));
+    }
+    await ports.keep(false).catch(failed("room end"));
+    const opened = new Set([...roomSessions, ...memberSessions.values()].filter((session) => openSessionIds.has(session)));
+    for (const session of opened) {
+      await room.commands.execute("agents.session.end", { session }).catch((error: unknown) => report("room end", `agents.session.end ${session} failed: ${message(error)}`));
+    }
+  }
+
   const P = EXPOSE;
   return {
     commands: {
@@ -1152,6 +1171,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
     scrolled: (scrolled) => {
       if (scrolled.list === "conversation") follow.scrolled(scrolled);
     },
+    end: () => (endRun ??= endRoom()),
     dispose: () => {
       for (const end of ends.splice(0)) end();
     },
