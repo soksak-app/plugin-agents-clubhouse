@@ -150,6 +150,24 @@ describe("ui/room.json", () => {
     expect(JSON.stringify(children[0])).not.toContain('"/header/transport"');
   });
 
+  // C227 (docs/spec/room.md#conversation-view): the room design v19 draws the bubbles one after another, so the tree that core draws
+  // holds no Divider and no row of the conversation is a divider, whatever the turns of the members.
+  it("draws no divider between the turns of the members, in the tree and in the rows (C227)", () => {
+    expect(JSON.stringify(ROOM_SPEC)).not.toContain('"kind":"Divider"');
+    const shown = view([entry("owner", "go"), entry("a", "1"), entry("a", "(claim) src/x.ts"), entry("a", "2"), entry("owner", "next"), entry("a", "3")]);
+    expect(shown.lists.conversation.map((row) => (row.value as { kind: string }).kind)).toEqual(["bubble", "bubble", "bubble", "bubble", "bubble"]);
+    expect(JSON.stringify(shown.lists.conversation)).not.toMatch(/round/u);
+  });
+
+  // C226 (docs/spec/room.md#mood): the message input is two lines high, as the composer of the room design v19 (`rows="2"`), so its
+  // placeholder of two lines shows whole; the TextArea of core grows from its rows to the lines of its content (fitLines).
+  it("draws the message input two lines high with the placeholder of the design (C226)", () => {
+    const composer = COMPOSITIONS.composer as unknown as { children: { kind: string; props?: Record<string, unknown> }[] };
+    const input = composer.children.find((child) => child.kind === "TextArea")!;
+    expect(input.props).toMatchObject({ hint: "/composer/hint", rows: 2 });
+    expect(Number(input.props!.maxRows)).toBeGreaterThan(2);
+  });
+
   it("is the tree of src/room/room-spec.ts", async () => {
     const { readFileSync } = await import("node:fs");
     expect(JSON.parse(readFileSync(new URL("../../ui/room.json", import.meta.url), "utf8"))).toEqual(ROOM_SPEC);
@@ -213,18 +231,32 @@ describe("the room parts", () => {
   });
 
   it("composes a member row of a state Dot, the name and a Badge of its state (F1987-6.94)", () => {
-    expect([...kindsOf(COMPOSITIONS.memberRow)].sort()).toEqual(["Badge", "Card", "Dot", "Row", "Text"]);
+    // A row that no tab shows has no press (C205), so the row is a Switch of the shown and the other Card.
+    expect([...kindsOf(COMPOSITIONS.memberRow)].sort()).toEqual(["Badge", "Card", "Dot", "Row", "Switch", "Text"]);
     expect(COMPOSITIONS.memberSection).toEqual({ kind: "List", id: "members", item: COMPOSITIONS.memberRow });
     // A press of a row shows the tab of the session of the member (C230).
-    expect(COMPOSITIONS.memberRow).toMatchObject({ press: { command: "soksak-plugin-agents-clubhouse.member.show", params: { member: "item:/id" } } });
+    expect(COMPOSITIONS.memberRow).toMatchObject({ cases: { true: { press: { command: "soksak-plugin-agents-clubhouse.member.show", params: { member: "item:/id" } } } } });
   });
 
-  it("composes the bubble meta of the line time, the earlier report time, the elapsed time, the waits-for-owner Badge and the received Chip, and the report bar of a Badge and a Progress (F1987-6.94)", () => {
+  it("composes the bubble meta of the line time, the earlier report time, the elapsed time, the waits-for-owner Badge and the received Chip, and the report bar of a Progress (F1987-6.94)", () => {
     expect([...kindsOf(COMPOSITIONS.bubbleMeta)].sort()).toEqual(["Badge", "Chip", "ElapsedText", "Row", "Text"]);
-    expect([...kindsOf(COMPOSITIONS.reportBar)].sort()).toEqual(["Badge", "Progress", "Row"]);
-    expect(JSON.stringify(COMPOSITIONS.reportBar)).toContain('{"kind":"Progress","props":{"fraction":"item:/fraction"}}');
+    // The Badge of the progress stands in the head of the report bubble (C204), so the bar is the Progress alone.
+    expect([...kindsOf(COMPOSITIONS.reportBar)].sort()).toEqual(["Progress"]);
+    expect(COMPOSITIONS.reportBar).toMatchObject({ kind: "Progress", props: { fraction: "item:/fraction" } });
     expect(COMPOSITIONS.mention).toEqual({ kind: "Text", props: { text: "item:/to", weight: "strong", size: "caption", tone: "accent" } });
     expect(COMPOSITIONS.statusLine).toEqual({ kind: "Text", props: { text: "/header/transport", size: "caption", tone: "muted" }, when: { eq: ["/header/transportShown", true] } });
+  });
+
+  // C204 (docs/spec/room.md#conversation-view): the head of a report bubble is the name, ` · 진행 보고` and the Badge `<done>/<total>`, and
+  // its body ends with the bar, as the room design v19 draws `.bub .who` with the Badge and `.bub .body .bar`; the texts of the meta line
+  // are joined with ` · `, `14:09 · 이전 보고 14:05`, and the turn time follows the line time the same way.
+  it("puts the progress Badge of a report in its head, the bar at the end of its body, and joins the meta texts with a dot (C204)", () => {
+    const who = JSON.stringify(COMPOSITIONS.who);
+    expect(who).toContain('{"kind":"Badge","props":{"text":"item:/progress","tone":"acc"},"when":{"not":{"empty":"item:/progress"}}}');
+    expect([...kindsOf(COMPOSITIONS.reportBar)]).toEqual(["Progress"]);
+    const meta = JSON.stringify(COMPOSITIONS.bubbleMeta);
+    expect(meta).toContain('"prefix":{"format":"· {label} ","values":{"label":"item:/previousLabel"}}');
+    expect(meta).toContain('{"kind":"Text","props":{"text":{"format":"· {elapsed}","values":{"elapsed":"item:/elapsed"}},"size":"caption","tone":"muted"}');
   });
 
   it("gives a member row its dot and Badge tone, and a report bubble its progress (F1987-6.94)", () => {

@@ -9,5 +9,4 @@ node_modules/
 secret/
 dist/
 ui/service.js
-ui/members.js
 bin/first-start.mjs

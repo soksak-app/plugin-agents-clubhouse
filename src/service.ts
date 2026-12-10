@@ -11,6 +11,7 @@ import manifest from "../plugin.json";
 import { createProjectCollections } from "./room/collections";
 import { createRoom } from "./room/room-core";
 import { viewTabFile } from "./room/record-store";
+import { createMembersSurface } from "./room/members-surface";
 import { createRoomService } from "./room/room-service";
 import type { ProgramReply } from "./room/login";
 
@@ -19,8 +20,10 @@ const handler = window.webkit.messageHandlers["sok-view"];
 const bridge = createViewBridge({ handler, report: () => {} });
 const report = (where: string, text: string): void => void bridge.calls.request("tab.error", { place: `ui ${where}`, text }).catch(() => {});
 const lang = navigator.language.startsWith("ko") ? "ko" : "en";
-const watch = (name: string, listener: (value: unknown) => void): Promise<() => void> =>
-  Promise.resolve(bridge.runtime.status.watch(name, listener)).then((end: unknown) => (typeof end === "function" ? (end as () => void) : () => {}));
+// A status watch of the window, of a surface of the plugin with {surface}; the returned function ends it.
+const watchOn = (name: string, listener: (value: unknown) => void, options?: { surface: string }): Promise<() => void> =>
+  Promise.resolve(bridge.runtime.status.watch(name, listener, options)).then((end: unknown) => (typeof end === "function" ? (end as () => void) : () => {}));
+const watch = (name: string, listener: (value: unknown) => void): Promise<() => void> => watchOn(name, listener);
 
 // The exposure of the service, which registers the statuses of each room on its spec surface and answers the requests that the
 // workbench forwards with `served` (core docs/spec/plugin-ui.md#elements-and-statuses-of-a-spec-surface).
@@ -80,11 +83,18 @@ const service = createRoomService(
           clear: () => void bridge.calls.request("tab.error", null).catch(() => {}),
           changed,
           now: () => Date.now(),
+          after: (ms, run) => {
+            const timer = setTimeout(run, ms);
+            return () => clearTimeout(timer);
+          },
           uuid: () => crypto.randomUUID(),
         },
         lang,
       );
     },
+    // The member section of the room card (C205): the service follows the room tab of the section with the status watches of the window.
+    section: (_surface, start, changed) =>
+      createMembersSurface({ section: start.section ?? null, watch: (name, listener, options) => watchOn(name, listener, options), report, changed }, lang),
   },
   {
     commands: manifest.exposes.commands.map((one) => one.name),

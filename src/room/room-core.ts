@@ -40,9 +40,9 @@ import { conversationView } from "./bubbles";
 import { createLoginGate, type ProgramReply } from "./login";
 import { groupCardName, roomTitle } from "./title";
 import { createRoomOperations } from "./operations";
-import { conversationStart, minutesLabel, stoppedLast } from "./summary";
+import { conversationStart, minutesLabel, nextMinuteChange, stoppedLast } from "./summary";
 import { memberRows } from "./member-card";
-import type { MemberRowProps } from "./components";
+import type { MemberRowProps } from "./member-card";
 import { roomUiLists, type RoomUiView } from "./room-ui";
 
 const EXPOSE = "soksak-plugin-agents-clubhouse";
@@ -93,6 +93,8 @@ export interface RoomCorePorts {
   /** Runs after each change of what the room shows. */
   changed(): void;
   now(): number;
+  /** Runs `run` once after `ms` milliseconds; the returned function cancels it. The minutes of the working Badge use it (C229). */
+  after(ms: number, run: () => void): () => void;
   uuid(): string;
 }
 
@@ -1015,6 +1017,25 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
 
   // The view of the room for the spec surface: the state of the tree and its list rows (src/room/room-spec.ts).
   const waitStarts = new Map<string, number>();
+  // The minutes of the working Badge (C229, docs/spec/room.md#timing): no event announces a minute, so one timer runs to the next change
+  // of the label and draws again; a draw that shows no minutes ends it, and so does the end of the view.
+  let minuteTimer: { due: number; end: () => void } | null = null;
+  const armMinute = (start: number | null): void => {
+    const now = ports.now();
+    const due = start === null ? null : now + nextMinuteChange(now - start);
+    if (minuteTimer !== null && minuteTimer.due === due) return;
+    minuteTimer?.end();
+    minuteTimer = null;
+    if (due === null) return;
+    minuteTimer = {
+      due,
+      end: ports.after(due - now, () => {
+        minuteTimer = null;
+        ports.changed();
+      }),
+    };
+  };
+  ends.push(() => armMinute(null));
   const view = (): RoomUiView => {
     const groupIds = Object.keys(groups).sort();
     const placeholder = { value: "", label: groupIds.length === 0 ? t("groupNone", lang) : t("groupChoose", lang) };
@@ -1032,6 +1053,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
     const working = rows.members.filter((row) => row.state === "work").length;
     const asking = rows.members.filter((row) => row.state === "wait").length;
     const start = working > 0 ? conversationStart(shown.entries) : null;
+    armMinute(start);
     const workingText = tp("summaryWorking", lang, { count: String(working) }) + (start === null ? "" : ` · ${minutesLabel(ports.now() - start, lang)}`);
     const summary = [
       ...(working > 0 ? [{ text: workingText, tone: "acc" as const }] : []),

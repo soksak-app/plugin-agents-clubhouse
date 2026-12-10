@@ -90,6 +90,9 @@ function ports(patchOutcome = "applied") {
       made.setChanged(changed);
       return made.room;
     },
+    section: () => {
+      throw new Error("no member section is mounted");
+    },
   };
   return { port, calls, ran, commands, listeners, statuses, sources };
 }
@@ -225,6 +228,7 @@ describe("the commands of the room (C264)", () => {
         clear: () => {},
         changed: () => {},
         now: () => 0,
+        after: () => () => {},
         uuid: () => "u",
       },
       "en",
@@ -243,5 +247,48 @@ describe("the commands of the room (C264)", () => {
     await room.commands[`${P}.conversation.scroll.bottom`]({});
     expect(scrolls).toEqual([["conversation", "end"]]);
     room.dispose();
+  });
+});
+
+// C205 (docs/spec/room.md#member-section): the member section of the room card is the spec surface members, which the service serves
+// beside the rooms: a mount of the ui members builds its section and sends its view, a change is a ui.patch, and a press on a row of the
+// section runs member.show in the room that the section follows.
+describe("the member section surface (C205)", () => {
+  it("serves a mounted section, patches its changes and runs a press of its rows in the room that it follows", async () => {
+    const p = ports();
+    let followed: string | null = "tab-1";
+    let head = "Members";
+    let changed = () => {};
+    const disposed: string[] = [];
+    p.port.section = (surface, start, change) => {
+      changed = change;
+      expect(start).toEqual({ section: { id: `${P}.members`, sidebar: "card-1:right" } });
+      return {
+        view: () => ({ state: { head, empty: true, emptyText: "No members" }, lists: { members: [] } }),
+        followed: () => followed,
+        dispose: () => void disposed.push(surface),
+      };
+    };
+    const service = createRoomService(p.port, declared);
+    await service.start();
+    p.listeners.get("ui.mounted")!({ surface: "tab-1", ui: "room", start: {}, revision: 0 });
+    p.listeners.get("ui.mounted")!({ surface: "section-1", ui: "members", start: { section: { id: `${P}.members`, sidebar: "card-1:right" } }, revision: 0 });
+    await service.settled();
+    expect(service.surfaces().sort()).toEqual(["section-1", "tab-1"]);
+    expect(p.calls.find(([name, params]) => name === "ui.state" && params.surface === "section-1")![1]).toMatchObject({ revision: 1, state: { head: "Members" }, lists: { members: { length: 0 } } });
+    // The section registers no status of the room.
+    expect(p.statuses.filter(([, surface]) => surface === "section-1")).toEqual([]);
+    head = "Members 2";
+    changed();
+    await service.settled();
+    expect(p.calls.at(-1)).toEqual(["ui.patch", { surface: "section-1", base: 1, revision: 2, ops: [{ op: "replace", path: "/head", value: "Members 2" }] }]);
+    const show = p.commands.get(`${P}.member.show`)!;
+    await expect(show({ member: "lead" }, { caller: { kind: "surface", surface: "section-1" }, ui: { surface: "section-1", revision: 2 } })).resolves.toEqual({ surface: "tab-1" });
+    expect(p.ran).toEqual([["tab-1", `${P}.member.show`, { member: "lead" }]]);
+    followed = null;
+    await expect(show({ member: "lead" }, { caller: { kind: "surface", surface: "section-1" } })).rejects.toThrow("ui section-1: the member section follows no mounted room");
+    p.listeners.get("ui.unmounted")!({ surface: "section-1" });
+    expect(disposed).toEqual(["section-1"]);
+    expect(service.surfaces()).toEqual(["tab-1"]);
   });
 });

@@ -134,6 +134,7 @@ function core(data: Collections, state: unknown = tabState(), grid: unknown = { 
     clear: () => {},
     changed: () => {},
     now: () => 1,
+    after: () => () => {},
     uuid: () => "6f1c2b9e-1d2a-4c3b-9e8f-1a2b3c4d5e6f",
   };
   function publish(name: string, value: unknown) {
@@ -276,6 +277,90 @@ describe("member sessions through agents (C206 rev 8)", () => {
     await c.settled();
     expect(c.calls.filter((call) => call.name === "agents.session.start")).toEqual([]);
     expect(room.statuses[`${P}.members`]!.read()).toMatchObject({ members: [{ id: "lead", state: "idle" }] });
+    room.dispose();
+  });
+});
+
+// C229 (docs/spec/room.md#header, #timing): the working Badge carries the whole minutes since the conversation started, `<n> working ·
+// <m> min`. No event announces a passing minute, so the room arms one timer to the next change of the label, as the host clock of an
+// ElapsedText does, and draws again when it fires; the timer ends when no member works and when the view ends. No interval polls.
+describe("the minutes of the working Badge (C229)", () => {
+  it("draws the minutes again at the next change of the label through one timer, which ends with the work and with the view", async () => {
+    const data = projectData();
+    const c = core(data);
+    let clock = 60_000;
+    c.ports.now = () => clock;
+    let changes = 0;
+    c.ports.changed = () => void (changes += 1);
+    const armed: { ms: number; run: () => void; cancelled: boolean }[] = [];
+    Object.assign(c.ports, {
+      after: (ms: number, run: () => void) => {
+        // A timer that fired is gone, as one that was cancelled.
+        const timer = { ms, run: () => ((timer.cancelled = true), run()), cancelled: false };
+        armed.push(timer);
+        return () => void (timer.cancelled = true);
+      },
+    });
+    const live = () => armed.filter((timer) => !timer.cancelled);
+    const working = () => room.view().state.header.summary.map((badge) => badge.text);
+    const room = await createRoom(c.ports, "en");
+    c.list([]);
+    await c.settled();
+    void room.commands[`${P}.message.send`]({ text: "build it" });
+    await c.settled();
+    expect(working()).toEqual(["1 working · 0 min"]);
+    expect(live().map((timer) => timer.ms)).toEqual([60_000]);
+    // A draw before the change keeps the one timer.
+    clock = 90_000;
+    expect(working()).toEqual(["1 working · 0 min"]);
+    expect(live()).toHaveLength(1);
+    clock = 120_000;
+    const before = changes;
+    live()[0]!.run();
+    expect(changes).toBe(before + 1);
+    expect(working()).toEqual(["1 working · 1 min"]);
+    expect(live().map((timer) => timer.ms)).toEqual([60_000]);
+    // The reply ends the work: the Badge goes and so does the timer.
+    const turn = c.calls.filter((call) => call.name === "agents.session.send").map((call) => String(call.params.text)).at(-1)!;
+    c.add("s-1", { kind: "user", text: turn }, { kind: "text", text: "built" }, { kind: "turn" });
+    await c.settled();
+    expect(working()).toEqual([]);
+    expect(live()).toEqual([]);
+    void room.commands[`${P}.message.send`]({ text: "again" });
+    await c.settled();
+    expect(working()).toEqual(["1 working · 0 min"]);
+    expect(live()).toHaveLength(1);
+    room.dispose();
+    expect(live()).toEqual([]);
+  });
+});
+
+// C228 (docs/spec/room.md#mood): the mood of the owner is the setting mood of the room, not a choice of the composer; message.send puts
+// its emoji before the text, a change of the setting applies to the next message, and a mood of the params wins over it.
+describe("the mood of the owner as a room setting (C228)", () => {
+  it("puts the emoji of the setting mood before the owner line, follows a change of the setting and draws no mood in the composer", async () => {
+    const data = projectData();
+    const c = core(data);
+    c.ports.settings = { acceptAll: "ask", mood: "glad" };
+    let settingsListener: ((values: Record<string, unknown>) => void) | null = null;
+    c.ports.onSettings = (listener) => void (settingsListener = listener);
+    const room = await createRoom(c.ports, "en");
+    c.list([]);
+    await c.settled();
+    const owners = () => room.view().lists.conversation.map((row) => row.value as Record<string, unknown>).filter((row) => row.owner === true).map((row) => row.text);
+    void room.commands[`${P}.message.send`]({ text: "build it" });
+    await c.settled();
+    expect(owners()).toEqual(["\u{1F60A} build it"]);
+    settingsListener!({ acceptAll: "ask", mood: "none", reports: true });
+    void room.commands[`${P}.message.send`]({ text: "plain" });
+    await c.settled();
+    void room.commands[`${P}.message.send`]({ text: "worried", mood: "worried" });
+    await c.settled();
+    expect(owners()).toEqual(["\u{1F60A} build it", "plain", "\u{1F61F} worried"]);
+    // The composer of the tree holds the input, the stop and the send button, and no mood choice.
+    const { ROOM_SPEC } = await import("./room-spec");
+    expect(JSON.stringify(ROOM_SPEC)).not.toMatch(/mood/u);
+    expect(JSON.stringify(room.view().state)).not.toMatch(/mood/u);
     room.dispose();
   });
 });
