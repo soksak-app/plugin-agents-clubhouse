@@ -7,6 +7,7 @@ import { t, tp } from "../i18n";
 import type { RoomState } from "./commands";
 import { createRoomCommands } from "./commands";
 import { closeEndedTabs, createArrangementStatus, endedRoomSession, roomGroupOf } from "./arrangement";
+import { arrangeRoom, arrangementCommand, openedMembers, type ArrangementMode } from "./arrangement-choice";
 import { isolatedProgram } from "./isolation";
 import { createFollow, type ScrolledView } from "./follow";
 import { createStopState } from "./stop-state";
@@ -47,6 +48,8 @@ import { roomUiLists, type RoomUiView } from "./room-ui";
 const EXPOSE = "soksak-plugin-agents-clubhouse";
 // The plugin whose stored definitions and accounts the room reads (agents docs/spec/definitions.md, dependencies in plugin.json).
 const AGENTS_PLUGIN = "agents";
+const ARRANGEMENT_CHOICES: Record<string, ArrangementMode> = { "탭으로": "tabs", "펼치기": "spread", "레이어로": "layers" };
+const ARRANGEMENT_LABELS: Record<ArrangementMode, string> = { tabs: "탭으로", spread: "펼치기", layers: "레이어로" };
 // The rows of the agent tabs that the agents plugin follows, whose changes tell the room to read the items of a member
 // (agents docs/spec/sessions.md#rows, docs/spec/room.md#delivery).
 const AGENTS_ROWS = "agents.session.list";
@@ -73,6 +76,8 @@ export interface RoomCorePorts {
   collections: Collections;
   /** Follows a status of core; the returned function ends the watch. */
   watch(name: string, listener: (value: unknown) => void): Promise<() => void>;
+  /** Follows a native event of this view; the returned function ends the subscription. */
+  onNative(name: string, listener: (value: unknown) => void): Promise<() => void>;
   /** The record file room.jsonl of the room tab (C252, docs/spec/room.md#record-file). */
   recordFile: TabFile;
   /** The settings of the plugin at each change (C228, C240). */
@@ -142,6 +147,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
   const resuming = new Map<string, string>();
   const memories = new Map<string, string>();
   let group: string | null = saved?.group ?? null;
+  let arrangementMode: ArrangementMode = saved?.arrangement ?? "tabs";
   let groups: Record<string, AgentGroup> = {};
   const roomSessions = new Set<string>(saved?.sessions ?? []);
   const taughtSessions = new Set<string>(saved?.protocolSessions ?? []);
@@ -183,6 +189,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
       conversations: Object.fromEntries(conversations),
       harvest: harvester.cursors(),
       keys: Object.fromEntries(memberKeys),
+      arrangement: arrangementMode,
     };
     let json: string;
     try {
@@ -203,6 +210,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
   const loginGate = createLoginGate({ run: (program, args) => ports.run(program, args) });
   const openSessionIds = new Set<string>();
   const runTrigger = serialRunner();
+  let ownedGroup: string | null = null;
   type Transport = { state: "unavailable" | "ready"; reason: string; notIsolated: string[] };
   const transport: Transport = { state: "unavailable", reason: t("transportUnavailable", lang), notIsolated: [] };
   const transportListeners = listeners<Transport>();
@@ -353,6 +361,11 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
       // The group card of the room tab after the apply, whose name decides a rename (C246).
       groupCard: async () => roomGroupOf(await readGrid(), surface),
     },
+    arrangeWith: async (opened) => {
+      const result = await arrangeInMode(opened);
+      if (result.state === "group") await syncArrangementChoice();
+      return result;
+    },
     status: arrangement,
   };
   const ended = (session: string): boolean => endedRoomSession(session, roomSessions, taughtSessions, openSessionIds);
@@ -364,10 +377,13 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
     if (record.forgetUnless((session) => openSessionIds.has(session) || unlisted.has(session)).length > 0) publishMemory();
   };
   // The first value of core.grid, whose cards list every tab with its params; the watch ends with that value.
+  let readGridValue: unknown = null;
   const readGrid = (): Promise<unknown> => new Promise((resolve, reject) => {
     let stop: (() => void) | null = null;
     let read = false;
     ports.watch("core.grid", (value) => {
+      readGridValue = value;
+      ownedGroup = roomGroupOf(value, surface)?.group ?? ownedGroup;
       if (read) return;
       read = true;
       resolve(value);
@@ -377,6 +393,58 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
       if (read) end();
     }, reject);
   });
+  const arrangeInMode = async (opened: { plugin: string; session: string; title: string }[], mode: ArrangementMode = arrangementMode) => {
+    const arranged = await arrangeRoom(
+      { commands: room.commands, grid: readGrid, report },
+      { mode, roomTab: surface, members: opened, owner: surface, name: groupCardName(group === null ? null : (groups[group]?.name ?? null)) },
+    );
+    return arranged;
+  };
+  const syncArrangementChoice = async (groupId?: string): Promise<void> => {
+    let current = groupId ?? ownedGroup;
+    if (current === null) {
+      const grid = await readGrid();
+      current = roomGroupOf(grid, surface)?.group ?? null;
+      ownedGroup = current;
+    }
+    if (current === null) return;
+    await room.commands.execute("core.group.choices", {
+      group: current,
+      choices: Object.keys(ARRANGEMENT_CHOICES),
+      choice: ARRANGEMENT_LABELS[arrangementMode],
+    });
+  };
+  const setArrangement = arrangementCommand({
+    mode: () => arrangementMode,
+    setMode: (mode) => {
+      arrangementMode = mode;
+      persist();
+    },
+    opened: () => openedMembers(members, memberSessions, definitions, openSessionIds),
+    run: runTrigger,
+    arrange: async (mode, opened) => {
+      const state = await arrangeInMode(opened, mode);
+      if (state.state === "group") await syncArrangementChoice();
+      return state;
+    },
+    status: arrangement,
+  });
+  const runArrangement = async (params: unknown) => {
+    const result = await setArrangement(params);
+    await syncArrangementChoice();
+    return result;
+  };
+  void ports.onNative("group-choice", (value) => {
+    const event = value as { group?: unknown; choice?: unknown } | null;
+    if (event === null || typeof event?.group !== "string" || typeof event.choice !== "string") return;
+    const mode = ARRANGEMENT_CHOICES[event.choice];
+    if (mode === undefined) return;
+    void (async () => {
+      const grid = await readGrid();
+      if (roomGroupOf(grid, surface)?.group !== event.group) return;
+      await runArrangement({ mode });
+    })().catch((error: unknown) => report("room arrangement", message(error)));
+  }).then((end) => ends.push(end), (error: unknown) => report("group choice", message(error)));
   const isClaude = (id: string): boolean => definitions.find((one) => one.id === id)?.program === "claude";
   const agentPlaceOf = async (id: string): Promise<AgentPlace | null> => {
     const file = roleFileOf(id, rolesValue);
@@ -1020,6 +1088,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
     commands: {
       ...createRoomCommands({ state }),
       ...operations,
+      [`${P}.arrangement.set`]: runArrangement,
       [`${P}.login.check`]: async () => checkLogins(),
       [`${P}.mention.insert`]: async (params: unknown) => insertMentionName(params),
       [`${P}.question.answer`]: async (params: unknown) => {

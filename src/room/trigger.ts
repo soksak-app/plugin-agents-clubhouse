@@ -6,6 +6,7 @@ import { summonMembers, type LaunchOptions, type MemberDefinition, type SummonDe
 export interface TriggerDeps {
   summon: SummonDeps;
   arrange: ArrangementPort;
+  arrangeWith?: (members: Member[]) => Promise<ArrangementState>;
   status: ArrangementStatus;
 }
 
@@ -25,6 +26,11 @@ export async function summonAndArrange(
   if (members.length === 0) {
     deps.status.set({ state: "idle" });
     return { state: "idle" };
+  }
+  if (deps.arrangeWith !== undefined) {
+    const arranged = await deps.arrangeWith(members);
+    deps.status.set(arranged);
+    return arranged;
   }
   return arrangeMembers(deps.arrange, members, deps.status);
 }

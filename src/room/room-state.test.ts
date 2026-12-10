@@ -19,6 +19,7 @@ const state: RoomState = {
   conversations: { "harness-harness": { home: "/home/p/accounts/a", folder: "/home/p/soksak/worktrees/game-1a2b3c4d/tab-1/harness-harness", id: "6f1c2b9e-1d2a-4c3b-9e8f-0a1b2c3d4e5f" } },
   harvest: { "owned-1": { generation: 0, from: 12, lines: [{ hash: "0123456789abcdef", count: 2, state: "sent" }] } },
   keys: { "owned-1": "k-1" },
+  arrangement: "tabs",
 };
 
 describe("parseRoomState", () => {
@@ -82,6 +83,16 @@ describe("parseRoomState", () => {
   it("refuses a stored mode other than turn and simul", () => {
     expect(() => parseRoomState({ ...state, mode: "all" })).toThrow('room tab state: mode must be turn or simul, got "all"');
     expect(() => parseRoomState({ ...state, mode: null })).toThrow("room tab state: mode must be turn or simul, got null");
+  });
+
+  it("reads the selected arrangement and defaults earlier states to tabs", () => {
+    const { arrangement: _arrangement, ...earlier } = state;
+    expect(parseRoomState(earlier)?.arrangement).toBe("tabs");
+    for (const arrangement of ["tabs", "spread", "layers"] as const) {
+      expect(parseRoomState({ ...state, arrangement })?.arrangement).toBe(arrangement);
+    }
+    expect(() => parseRoomState({ ...state, arrangement: "tiles" })).toThrow('room tab state: arrangement must be tabs, spread or layers, got "tiles"');
+    expect(JSON.parse(serializedRoomState(state))).toHaveProperty("arrangement", "tabs");
   });
 
   it("reads null as a room without a stored state", () => {

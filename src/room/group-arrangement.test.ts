@@ -55,6 +55,7 @@ function mockHost(width: number, height: number, existingGroup: string | null = 
   };
   const execute = async (name: string, params: any) => {
     calls.push({ name, params });
+    if ((name === "core.layout.plan" || name === "core.layout.apply") && params.owner !== "tab-room" && params.owner !== "room-tab-a") throw new Error(`owner ${String(params.owner)} is not a tab`);
     if (name === "core.layout.plan") return plan(params);
     if (name === "core.card.sidebar.show") return { card: params.card, side: params.side, shown: params.shown };
     if (name === "core.group.rename") return { group: params.group, name: params.name };
@@ -134,18 +135,20 @@ describe("roomWeight (C202)", () => {
 describe("arrangeGroup (C202)", () => {
   it("makes the group card of the room in the place of the room card on the first arrangement and keeps it after", async () => {
     const host = mockHost(1400, 640);
-    const first = await arrangeGroup(host, { mode: "tabs", roomTab: "tab-room", roomCard: "card-1", group: null, members: members(2) });
+    const first = await arrangeGroup(host, { mode: "tabs", roomTab: "room-tab-a", owner: "room-tab-a", roomCard: "card-1", group: null, members: members(2) });
     expect(first).toEqual({ state: "group", group: "card-9", mode: "tabs", columns: null });
     const plans = host.calls.filter((call) => call.name === "core.layout.plan");
     expect(plans[0].params.group).toEqual({ name: "Room", card: "card-1" });
+    expect(plans.every((plan) => plan.params.owner === "room-tab-a")).toBe(true);
     const apply = host.calls.find((call) => call.name === "core.layout.apply")!;
     expect(apply.params.group).toEqual({ name: "Room", card: "card-1" });
+    expect(apply.params.owner).toBe("room-tab-a");
     // The room card is the design width: the weight comes from the plane of the first plan.
     const applied = apply.params.tree;
-    expect(applied.children[0]).toMatchObject({ tabs: [{ tab: "tab-room" }] });
+    expect(applied.children[0]).toMatchObject({ tabs: [{ tab: "room-tab-a" }] });
     expect(applied.children[0].weight).toBeCloseTo(roomWeight({ plane: 1400, others: 1, gap: 12, minimum: 127 }), 9);
     host.calls.length = 0;
-    const second = await arrangeGroup(host, { mode: "tabs", roomTab: "tab-room", roomCard: "card-1", group: "card-9", members: members(2) });
+    const second = await arrangeGroup(host, { mode: "tabs", roomTab: "room-tab-a", owner: "room-tab-a", roomCard: "card-1", group: "card-9", members: members(2) });
     expect(second).toMatchObject({ state: "group", group: "card-9" });
     expect(host.calls.filter((call) => call.name.startsWith("core.layout.")).every((call) => call.params.group === "card-9")).toBe(true);
   });
@@ -155,7 +158,7 @@ describe("arrangeGroup (C202)", () => {
   // smallest member card has the largest area.
   it("spreads the members in the number of columns whose smallest member card is the largest, the room card keeping its width", async () => {
     const host = mockHost(1400, 640);
-    const result = await arrangeGroup(host, { mode: "spread", roomTab: "tab-room", roomCard: "card-1", group: "card-9", members: members(11) });
+    const result = await arrangeGroup(host, { mode: "spread", roomTab: "room-tab-a", owner: "room-tab-a", roomCard: "card-1", group: "card-9", members: members(11) });
     // Beside a room card of 660 points, 4 columns of 3, 3, 3 and 2 rows give member cards of at least 173 × 205 points; 6 to 9 columns would
     // give 127 × 314 but only by narrowing the room card below its width, so they do not count.
     expect(result).toEqual({ state: "group", group: "card-9", mode: "spread", columns: 4 });
@@ -167,7 +170,7 @@ describe("arrangeGroup (C202)", () => {
   it("takes the largest terminals over the most square ones (A9)", async () => {
     // 5 members in a plane of 1800 × 1000: 3 columns are the most square (368 × 494), one row of 5 cards of 216 × 1000 is the largest.
     const host = mockHost(1800, 1000);
-    expect(await arrangeGroup(host, { mode: "spread", roomTab: "tab-room", roomCard: "card-1", group: "card-9", members: members(5) })).toEqual({
+    expect(await arrangeGroup(host, { mode: "spread", roomTab: "room-tab-a", owner: "room-tab-a", roomCard: "card-1", group: "card-9", members: members(5) })).toEqual({
       state: "group",
       group: "card-9",
       mode: "spread",
@@ -177,17 +180,28 @@ describe("arrangeGroup (C202)", () => {
 
   it("gathers the members as tabs when no number of columns is feasible, and reports the reason when the tabs are not either", async () => {
     const tight = mockHost(420, 300);
-    const result = await arrangeGroup(tight, { mode: "spread", roomTab: "tab-room", roomCard: "card-1", group: "card-9", members: members(6) });
+    const result = await arrangeGroup(tight, { mode: "spread", roomTab: "room-tab-a", owner: "room-tab-a", roomCard: "card-1", group: "card-9", members: members(6) });
     expect(result).toEqual({ state: "group", group: "card-9", mode: "tabs", columns: null });
     const none = mockHost(200, 300);
-    const refused = await arrangeGroup(none, { mode: "tabs", roomTab: "tab-room", roomCard: "card-1", group: "card-9", members: members(2) });
+    const refused = await arrangeGroup(none, { mode: "tabs", roomTab: "room-tab-a", owner: "room-tab-a", roomCard: "card-1", group: "card-9", members: members(2) });
     expect(refused).toEqual({ state: "tabs", reason: "card 1 of the tree would be below the minimum" });
     expect(none.calls.some((call) => call.name === "core.layout.apply")).toBe(false);
   });
 
+  it("passes the room tab id as owner in both plan and apply, and models the owner-not-tab refusal", async () => {
+    const host = mockHost(1400, 640);
+    await arrangeGroup(host, { mode: "tabs", roomTab: "room-tab-a", owner: "room-tab-a", roomCard: "card-1", group: null, members: members(2) });
+    const owned = host.calls.filter((call) => call.name === "core.layout.plan" || call.name === "core.layout.apply");
+    expect(owned.length).toBeGreaterThan(1);
+    expect(owned.every((call) => call.params.owner === "room-tab-a")).toBe(true);
+    const notTab = mockHost(1400, 640);
+    const refused = await arrangeGroup(notTab, { mode: "tabs", roomTab: "room-tab-a", owner: "not-a-tab", roomCard: "card-1", group: null, members: members(2) });
+    expect(refused).toEqual({ state: "error", reason: "owner not-a-tab is not a tab" });
+  });
+
   it("reports a refused command as the error state", async () => {
     const host = { commands: { execute: async () => { throw new Error("unknown command core.layout.plan"); } } };
-    expect(await arrangeGroup(host, { mode: "tabs", roomTab: "tab-room", roomCard: "card-1", group: null, members: members(1) })).toEqual({
+    expect(await arrangeGroup(host, { mode: "tabs", roomTab: "room-tab-a", owner: "room-tab-a", roomCard: "card-1", group: null, members: members(1) })).toEqual({
       state: "error",
       reason: "unknown command core.layout.plan",
     });
@@ -202,16 +216,16 @@ describe("arrangeGroup member section (C244)", () => {
   const sidebar = (calls: { name: string; params: any }[]) => calls.filter((call) => call.name === "core.card.sidebar.show").map((call) => call.params);
   it("hides the member section of the room card in 펼치기 and shows it in 탭으로, after the apply", async () => {
     const spread = mockHost(1800, 1000);
-    await arrangeGroup(spread, { mode: "spread", roomTab: "tab-room", roomCard: "card-1", group: "card-9", members: members(5) });
+    await arrangeGroup(spread, { mode: "spread", roomTab: "room-tab-a", owner: "room-tab-a", roomCard: "card-1", group: "card-9", members: members(5) });
     expect(sidebar(spread.calls)).toEqual([{ card: "room-card", side: "right", shown: false }]);
     expect(spread.calls.at(-1)!.name).toBe("core.card.sidebar.show");
     const tabs = mockHost(1400, 640);
-    await arrangeGroup(tabs, { mode: "tabs", roomTab: "tab-room", roomCard: "card-1", group: "card-9", members: members(2) });
+    await arrangeGroup(tabs, { mode: "tabs", roomTab: "room-tab-a", owner: "room-tab-a", roomCard: "card-1", group: "card-9", members: members(2) });
     expect(sidebar(tabs.calls)).toEqual([{ card: "room-card", side: "right", shown: true }]);
   });
   it("shows it when 펼치기 falls back to 탭으로", async () => {
     const tight = mockHost(420, 300);
-    await arrangeGroup(tight, { mode: "spread", roomTab: "tab-room", roomCard: "card-1", group: "card-9", members: members(6) });
+    await arrangeGroup(tight, { mode: "spread", roomTab: "room-tab-a", owner: "room-tab-a", roomCard: "card-1", group: "card-9", members: members(6) });
     expect(sidebar(tight.calls)).toEqual([{ card: "room-card", side: "right", shown: true }]);
   });
 });
@@ -219,7 +233,7 @@ describe("arrangeGroup member section (C244)", () => {
 describe("arrangeGroup names a new group card after the assigned group (C245)", () => {
   it("plans and applies the first arrangement with the name of the option", async () => {
     const host = mockHost(1400, 640);
-    await arrangeGroup(host, { mode: "tabs", roomTab: "tab-room", roomCard: "card-1", group: null, members: members(2), name: "moai" });
+    await arrangeGroup(host, { mode: "tabs", roomTab: "room-tab-a", owner: "room-tab-a", roomCard: "card-1", group: null, members: members(2), name: "moai" });
     for (const call of host.calls.filter((call) => call.name === "core.layout.plan" || call.name === "core.layout.apply")) {
       expect(call.params.group).toEqual({ name: "moai", card: "card-1" });
     }
@@ -229,10 +243,10 @@ describe("arrangeGroup names a new group card after the assigned group (C245)", 
 describe("arrangeGroup renames a kept group card named Room after the assigned group (C246)", () => {
   it("renames the kept group card when the caller names it Room, and keeps another name", async () => {
     const renamed = mockHost(1400, 640);
-    await arrangeGroup(renamed, { mode: "tabs", roomTab: "tab-room", roomCard: "card-1", group: "card-9", members: members(2), name: "moai", keptName: "Room" });
+    await arrangeGroup(renamed, { mode: "tabs", roomTab: "room-tab-a", owner: "room-tab-a", roomCard: "card-1", group: "card-9", members: members(2), name: "moai", keptName: "Room" });
     expect(renamed.calls.filter((call) => call.name === "core.group.rename").map((call) => call.params)).toEqual([{ group: "card-9", name: "moai" }]);
     const kept = mockHost(1400, 640);
-    await arrangeGroup(kept, { mode: "tabs", roomTab: "tab-room", roomCard: "card-1", group: "card-9", members: members(2), name: "moai", keptName: "frontend" });
+    await arrangeGroup(kept, { mode: "tabs", roomTab: "room-tab-a", owner: "room-tab-a", roomCard: "card-1", group: "card-9", members: members(2), name: "moai", keptName: "frontend" });
     expect(kept.calls.filter((call) => call.name === "core.group.rename")).toEqual([]);
   });
 });

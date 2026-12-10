@@ -60,6 +60,7 @@ const service = createRoomService(
             change: (key, next) => bridge.runtime.data.change(key, next, { surface }),
           }),
           watch,
+          onNative: (event, listener) => Promise.resolve(bridge.runtime.native.on(event, listener as (data: unknown) => void)).then((end: unknown) => (typeof end === "function" ? (end as () => void) : () => {})),
           // The record file room.jsonl of the room tab (C252). The service names the spec surface in each call, as it does for its tab
           // state (core plugin-ui.md, the presenting calls of a spec surface).
           recordFile: viewTabFile((method, params) => bridge.calls.request(method, { ...(params as object), surface })),

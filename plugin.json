@@ -323,6 +323,20 @@
         }
       },
       {
+        "name": "soksak-plugin-agents-clubhouse.arrangement.set",
+        "description": "Choose the member arrangement as tabs, spread or layers, keep the choice in the room tab state, and arrange the open members in the room's owned group. Returns the chosen mode and the arrangement state.",
+        "params": {
+          "type": "object",
+          "properties": { "mode": { "type": "string", "enum": ["tabs", "spread", "layers"] } },
+          "required": ["mode"]
+        },
+        "result": {
+          "type": "object",
+          "properties": { "mode": { "type": "string", "enum": ["tabs", "spread", "layers"] }, "state": { "type": "string", "enum": ["idle", "group", "tabs", "error"] } },
+          "required": ["mode", "state"]
+        }
+      },
+      {
         "name": "soksak-plugin-agents-clubhouse.login.check",
         "description": "Read the login of the account homes again and summon the members, after the person logs in to an account in the agents plugin. The room opens no login: a member uses the login of its account.",
         "params": { "type": "object", "properties": {} },

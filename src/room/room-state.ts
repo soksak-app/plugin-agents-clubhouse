@@ -6,6 +6,7 @@
 import type { MemberWorktree } from "./protocol";
 import type { ConversationRecord } from "./resume";
 import { LINE_STATES, type SessionCursor } from "./harvest";
+import { ARRANGEMENT_MODES, type ArrangementMode } from "./arrangement-choice";
 
 export interface RoomState {
   // The identifier of the assigned group of the agents plugin, or null without one (docs/spec/room.md#group).
@@ -32,6 +33,7 @@ export interface RoomState {
   // The member key of each session that received the key line (C221, docs/spec/room.md#work-reports). A state written before 0.0.37 has
   // none and reads as {}.
   keys: Record<string, string>;
+  arrangement: ArrangementMode;
   // The record file of the room since C252 (docs/spec/room.md#record-file): with it, conversation and addressed are empty, and sent and
   // delivered are record indexes. A state written before C252 has none, and the room moves its conversation into the file at start.
   record?: RecordState;
@@ -67,7 +69,7 @@ export function serializedRoomState(state: RoomState | WrittenRoomState): string
 // The modes of the tab state of 0.0.36 and earlier. The room has one conversation and ignores a stored mode, because refusing it would leave
 // every room tab of those versions unreadable (docs/spec/room.md#restart).
 const EARLIER_MODES: readonly string[] = ["turn", "simul"];
-const FIELDS: readonly string[] = ["group", "mode", "folded", "conversation", "sessions", "protocolSessions", "addressed", "delivered", "sent", "turns", "worktrees", "conversations", "harvest", "keys", "record"];
+const FIELDS: readonly string[] = ["group", "mode", "folded", "conversation", "sessions", "protocolSessions", "addressed", "delivered", "sent", "turns", "worktrees", "conversations", "harvest", "keys", "record", "arrangement"];
 
 const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
 
@@ -237,6 +239,10 @@ export function parseRoomState(value: unknown): RoomState | null {
   if (typeof keys !== "object" || keys === null || Array.isArray(keys) || !Object.entries(keys).every(([session, key]) => session !== "" && isText(key))) {
     throw new Error(`room tab state: keys must be an object of session to member key, got ${JSON.stringify(keys)}`);
   }
+  const arrangement = state.arrangement ?? "tabs";
+  if (!ARRANGEMENT_MODES.includes(arrangement as ArrangementMode)) {
+    throw new Error(`room tab state: arrangement must be tabs, spread or layers, got ${JSON.stringify(arrangement)}`);
+  }
   return {
     group,
     conversation: conversation.map((entry) => ({ speaker: entry.speaker, text: entry.text, at: entry.at, elapsedMs: entry.elapsedMs, index: entry.index })),
@@ -248,6 +254,7 @@ export function parseRoomState(value: unknown): RoomState | null {
     worktrees: Object.fromEntries(Object.entries(worktrees as Record<string, MemberWorktree>).map(([member, tree]) => [member, { ...tree }])),
     conversations: Object.fromEntries(Object.entries(conversations as Record<string, ConversationRecord>).map(([member, entry]) => [member, { ...entry }])),
     keys: { ...(keys as Record<string, string>) },
+    arrangement: arrangement as ArrangementMode,
     harvest: Object.fromEntries(
       Object.entries(harvest as Record<string, SessionCursor>).map(([session, cursor]) => [session, { ...cursor, lines: cursor.lines.map((line) => ({ ...line })) }]),
     ),

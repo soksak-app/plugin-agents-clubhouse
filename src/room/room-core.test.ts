@@ -47,7 +47,9 @@ const programs = async (program: string, args: string[]) => {
 interface Core {
   calls: { name: string; params: Record<string, unknown> }[];
   reports: string[];
+  states: unknown[];
   ports: RoomCorePorts;
+  emit(name: string, value: unknown): void;
   // Publishes core.sessions with the sessions that agents started, each owned by the agents service and shown by a tab.
   list(sessions: { session: string; state: "idle" | "working" | "blocked" }[]): void;
   // Appends items to the session of a tab, a change of its row in agents.session.list.
@@ -60,9 +62,11 @@ const tabState = (sessions: string[] = []) => ({
   group: "makers", conversation: [], sessions, protocolSessions: [], addressed: {}, delivered: {}, sent: {}, worktrees: {}, conversations: {},
 });
 
-function core(data: Collections, state: unknown = tabState()): Core {
+function core(data: Collections, state: unknown = tabState(), grid: unknown = { cards: [{ id: "room-card", tabs: [{ tab: "room-1" }] }], groups: [] }): Core {
   const calls: Core["calls"] = [];
   const reports: string[] = [];
+  const states: unknown[] = [];
+  const nativeListeners = new Map<string, Set<(value: unknown) => void>>();
   const watchers = new Map<string, Set<(value: unknown) => void>>();
   let started = 0;
   let listed: { session: string; state: "idle" | "working" | "blocked" }[] = [];
@@ -84,8 +88,12 @@ function core(data: Collections, state: unknown = tabState()): Core {
         return { session };
       }
       if (name === "agents.session.send" || name === "agents.session.sendnow" || name === "agents.session.end") return null;
-      if (name === "core.layout.plan") return { feasible: true };
-      if (name.startsWith("core.layout.")) return null;
+      if (name === "core.group.choices") return null;
+      if (name === "core.layout.plan") return { feasible: true, plane: { width: 1400, height: 800 }, minimum: { width: 200, height: 100 }, cards: [{ frame: { x: 0, y: 0, width: 698, height: 800 } }, { frame: { x: 702, y: 0, width: 698, height: 800 } }] };
+      if (name === "core.layout.apply") {
+        for (const listener of [...(watchers.get("core.grid") ?? [])]) listener({ cards: [{ id: "room-card", parent: "group-1", tabs: [{ tab: "room-1" }] }], groups: [{ id: "group-1", group: { name: "Makers" } }] });
+        return { group: "group-1", cards: [{ card: "room-card", tabs: [{ tab: "room-1" }] }, { card: "work-card", tabs: [{ tab: "tab-s-1", params: { session: "s-1", title: "Lead" } }] }] };
+      }
       if (name === "agents.session.read") {
         const { tab, from, count } = params as { tab: string; from: number; count: number };
         const all = items.get(tab) ?? [];
@@ -100,11 +108,17 @@ function core(data: Collections, state: unknown = tabState()): Core {
     agentData: async (key) => AGENT_DATA[key] ?? null,
     onAgentData: () => {},
     collections: data,
+    onNative: async (name, listener) => {
+      const set = nativeListeners.get(name) ?? new Set();
+      set.add(listener);
+      nativeListeners.set(name, set);
+      return () => void set.delete(listener);
+    },
     watch: async (name, listener) => {
       const set = watchers.get(name) ?? new Set();
       set.add(listener);
       watchers.set(name, set);
-      if (name === "core.grid") listener({ cards: [], groups: [] });
+      if (name === "core.grid") listener(grid);
       if (name === "core.roles") listener({ seq: 1, roles: [] });
       if (name === "core.plugin-categories") listener({ terminal: [{ id: "terminal" }] });
       return () => void set.delete(listener);
@@ -112,7 +126,7 @@ function core(data: Collections, state: unknown = tabState()): Core {
     recordFile: memoryTabFile(),
     onSettings: () => {},
     readState: async () => state,
-    writeState: async () => {},
+    writeState: async (state) => { states.push(state); },
     title: async () => {},
     keep: async () => {},
     scroll: async () => {},
@@ -141,7 +155,11 @@ function core(data: Collections, state: unknown = tabState()): Core {
   return {
     calls,
     reports,
+    states,
     ports,
+    emit: (name, value) => {
+      for (const listener of [...(nativeListeners.get(name) ?? [])]) listener(value);
+    },
     add: (session, ...added) => {
       const tab = `tab-${session}`;
       items.set(tab, [...(items.get(tab) ?? []), ...added]);
@@ -219,6 +237,19 @@ describe("the receipts and times of the conversation rows (C207)", () => {
 });
 
 describe("member sessions through agents (C206 rev 8)", () => {
+  it("persists the selected arrangement mode for the room tab", async () => {
+    const grid = { cards: [{ id: "room-card", parent: "group-1", tabs: [{ tab: "room-1" }] }], groups: [{ id: "group-1", group: { name: "Makers" } }] };
+    const c = core(projectData(), tabState(), grid);
+    const room = await createRoom(c.ports, "en");
+    c.list([]);
+    await c.settled();
+    const result = await room.commands[`${P}.arrangement.set`]({ mode: "spread" });
+    expect(result).toEqual({ mode: "spread", state: "idle" });
+    expect(c.states.at(-1)).toMatchObject({ arrangement: "spread" });
+    expect(c.calls.some((call) => call.name === "core.layout.plan")).toBe(false);
+    room.dispose();
+  });
+
   it("starts a member with agents.session.start in its folder and types its lines with agents.session.send, never core.session", async () => {
     const data = projectData();
     const c = core(data);

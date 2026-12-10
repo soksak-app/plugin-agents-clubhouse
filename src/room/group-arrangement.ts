@@ -83,6 +83,8 @@ export interface ArrangeGroupOptions {
   // The group card of the room after an earlier arrangement, or null.
   group: string | null;
   members: GroupMember[];
+  // The layout tab of the owner view (F2140).
+  owner: string;
   // The name of a new group card, groupCardName of the assigned group (C245); GROUP_NAME without it.
   name?: string;
   // The name of the kept group card `group`, which the caller reads from core.grid; a kept group card named GROUP_NAME takes `name` (C246).
@@ -100,9 +102,9 @@ type Frame = { x: number; y: number; width: number; height: number };
 const smallestArea = (cards: { frame: Frame }[]): number => Math.min(...cards.map(({ frame }) => frame.width * frame.height));
 
 export async function arrangeGroup(port: GroupPort, options: ArrangeGroupOptions): Promise<GroupState> {
-  const { roomTab, roomCard, members } = options;
+  const { roomTab, roomCard, members, owner } = options;
   const group = options.group ?? { name: options.name ?? GROUP_NAME, card: roomCard };
-  const plan = (tree: unknown) => port.commands.execute("core.layout.plan", { group, tree });
+  const plan = (tree: unknown) => port.commands.execute("core.layout.plan", { group, tree, owner });
   try {
     // The first plan, with equal shares, gives the plane of the group, the minimum card and the gap between two cards.
     const probe = await plan(groupTree({ mode: "tabs", roomTab, members, weight: 1 }));
@@ -134,7 +136,7 @@ export async function arrangeGroup(port: GroupPort, options: ArrangeGroupOptions
       if (planned?.feasible !== true) return { state: "tabs", reason: String(planned?.reason) };
       chosen = { tree, mode: "tabs", columns: null };
     }
-    const applied = await port.commands.execute("core.layout.apply", { group, tree: chosen.tree });
+    const applied = await port.commands.execute("core.layout.apply", { group, tree: chosen.tree, owner });
     if (typeof applied?.group !== "string") throw new Error(`core.layout.apply named no group card: ${JSON.stringify(applied)}`);
     // A kept group card still named GROUP_NAME, which a room before C245 gave it, takes the name of the assigned group; a name that the
     // person gave it stays (C246).
