@@ -125,7 +125,8 @@ const composer = node("Row", {}, [
   node("TextArea", {
     expose: `${EXPOSE}.input`,
     autoFocus: true,
-    props: { hint: "/composer/hint", rows: 1, maxRows: 8, disabled: "/composer/disabled" },
+    // Two lines high, as the composer of the room design v19 (C226); core grows it to its content up to maxRows.
+    props: { hint: "/composer/hint", rows: 2, maxRows: 8, disabled: "/composer/disabled" },
     suggest: { list: "mentions", item: text("item:/name"), command: `${EXPOSE}.mention.insert` },
     commit: { command: `${EXPOSE}.message.send`, params: {}, valueName: "text", on: ["enter"] },
   }),

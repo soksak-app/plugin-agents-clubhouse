@@ -478,7 +478,7 @@
           "autoFocus": true,
           "props": {
             "hint": "/composer/hint",
-            "rows": 1,
+            "rows": 2,
             "maxRows": 8,
             "disabled": "/composer/disabled"
           },
