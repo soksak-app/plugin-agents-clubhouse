@@ -185,6 +185,39 @@ describe("the claims of a member through its key (C221, C272)", () => {
   });
 });
 
+// C207: the receipt and the times that the room sends in its conversation rows, which core draws as the received Chip, the line time and
+// the turn time of ui/room.json (C198, C199, C267, docs/spec/room.md#conversation-view, docs/spec/room.md#timing). It guards C204 and C205
+// through the real room: the receipt appears only when the agent took the line, not when agents accepted the send.
+describe("the receipts and times of the conversation rows (C207)", () => {
+  it("marks the owner line received by the leader only after its item user, and gives each row its time and the reply its turn time", async () => {
+    const data = projectData();
+    const c = core(data);
+    let clock = 1_000;
+    c.ports.now = () => clock;
+    const room = await createRoom(c.ports, "en");
+    c.list([]);
+    await c.settled();
+    void room.commands[`${P}.message.send`]({ text: "build it" });
+    await c.settled();
+    const rows = () => room.view().lists.conversation.map((row) => row.value as Record<string, unknown>);
+    const owner = () => rows().find((row) => row.text === "build it")!;
+    expect(owner()).toMatchObject({ kind: "bubble", owner: true, at: 1_000, received: null });
+    const turn = c.calls.filter((call) => call.name === "agents.session.send").map((call) => String(call.params.text)).at(-1)!;
+    clock = 2_000;
+    c.add("s-1", { kind: "user", text: turn });
+    await c.settled();
+    expect(owner()).toMatchObject({ received: "received by Lead" });
+    clock = 13_400;
+    c.add("s-1", { kind: "text", text: "built" }, { kind: "turn" });
+    await c.settled();
+    const reply = rows().find((row) => row.kind === "bubble" && row.owner === false)!;
+    // The turn time runs from the accepted send of the turn line (1000) to the reading of the reply (13400).
+    expect(reply).toMatchObject({ who: "Lead", at: 13_400, received: null, elapsed: "12.4 s" });
+    expect(rows().at(-1)).toMatchObject({ kind: "system", text: "the conversation settled", at: 13_400 });
+    room.dispose();
+  });
+});
+
 describe("member sessions through agents (C206 rev 8)", () => {
   it("starts a member with agents.session.start in its folder and types its lines with agents.session.send, never core.session", async () => {
     const data = projectData();
