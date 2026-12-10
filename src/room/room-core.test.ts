@@ -281,6 +281,42 @@ describe("member sessions through agents (C206 rev 8)", () => {
   });
 });
 
+// C213 (docs/spec/room.md#restart): when the service reads the room absent, the room ends what it holds: the waits of its lines and
+// relay, and each member session that it opened, through agents.session.end of the agents service that owns them. A second end ends
+// nothing again.
+describe("the end of an absent room (C213)", () => {
+  it("ends each member session that the room opened through agents once, and keeps the tab loaded no more", async () => {
+    const data = projectData();
+    const c = core(data);
+    const keeps: boolean[] = [];
+    c.ports.keep = async (on) => void keeps.push(on);
+    const room = await createRoom(c.ports, "en");
+    c.list([]);
+    await c.settled();
+    void room.commands[`${P}.message.send`]({ text: "hello" });
+    await c.settled();
+    expect(keeps.at(-1)).toBe(true);
+    await room.end();
+    await room.end();
+    expect(c.calls.filter((call) => call.name === "agents.session.end").map((call) => call.params)).toEqual([{ session: "s-1" }]);
+    expect(keeps.at(-1)).toBe(false);
+    expect(c.reports).toEqual([]);
+    room.dispose();
+  });
+
+  it("ends a session that the room reattached after a restart, and no session that core.sessions does not list", async () => {
+    const data = projectData();
+    await data.put("room_member_sessions", { surface: "room-1", agentId: "lead", sessionId: "s-kept", cwd: "/work/app", savedAt: 1 }, { id: "room-1/lead" });
+    const c = core(data, tabState(["s-kept", "s-gone"]));
+    const room = await createRoom(c.ports, "en");
+    c.list([{ session: "s-kept", state: "idle" }]);
+    await c.settled();
+    room.dispose();
+    await room.end();
+    expect(c.calls.filter((call) => call.name === "agents.session.end").map((call) => call.params)).toEqual([{ session: "s-kept" }]);
+  });
+});
+
 // C229 (docs/spec/room.md#header, #timing): the working Badge carries the whole minutes since the conversation started, `<n> working ·
 // <m> min`. No event announces a passing minute, so the room arms one timer to the next change of the label, as the host clock of an
 // ElapsedText does, and draws again when it fires; the timer ends when no member works and when the view ends. No interval polls.
