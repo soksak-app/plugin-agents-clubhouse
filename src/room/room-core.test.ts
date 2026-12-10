@@ -303,3 +303,33 @@ describe("the minutes of the working Badge (C229)", () => {
     expect(live()).toEqual([]);
   });
 });
+
+// C228 (docs/spec/room.md#mood): the mood of the owner is the setting mood of the room, not a choice of the composer; message.send puts
+// its emoji before the text, a change of the setting applies to the next message, and a mood of the params wins over it.
+describe("the mood of the owner as a room setting (C228)", () => {
+  it("puts the emoji of the setting mood before the owner line, follows a change of the setting and draws no mood in the composer", async () => {
+    const data = projectData();
+    const c = core(data);
+    c.ports.settings = { acceptAll: "ask", mood: "glad" };
+    let settingsListener: ((values: Record<string, unknown>) => void) | null = null;
+    c.ports.onSettings = (listener) => void (settingsListener = listener);
+    const room = await createRoom(c.ports, "en");
+    c.list([]);
+    await c.settled();
+    const owners = () => room.view().lists.conversation.map((row) => row.value as Record<string, unknown>).filter((row) => row.owner === true).map((row) => row.text);
+    void room.commands[`${P}.message.send`]({ text: "build it" });
+    await c.settled();
+    expect(owners()).toEqual(["\u{1F60A} build it"]);
+    settingsListener!({ acceptAll: "ask", mood: "none", reports: true });
+    void room.commands[`${P}.message.send`]({ text: "plain" });
+    await c.settled();
+    void room.commands[`${P}.message.send`]({ text: "worried", mood: "worried" });
+    await c.settled();
+    expect(owners()).toEqual(["\u{1F60A} build it", "plain", "\u{1F61F} worried"]);
+    // The composer of the tree holds the input, the stop and the send button, and no mood choice.
+    const { ROOM_SPEC } = await import("./room-spec");
+    expect(JSON.stringify(ROOM_SPEC)).not.toMatch(/mood/u);
+    expect(JSON.stringify(room.view().state)).not.toMatch(/mood/u);
+    room.dispose();
+  });
+});
