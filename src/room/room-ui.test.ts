@@ -159,6 +159,15 @@ describe("ui/room.json", () => {
     expect(JSON.stringify(shown.lists.conversation)).not.toMatch(/round/u);
   });
 
+  // C226 (docs/spec/room.md#mood): the message input is two lines high, as the composer of the room design v19 (`rows="2"`), so its
+  // placeholder of two lines shows whole; the TextArea of core grows from its rows to the lines of its content (fitLines).
+  it("draws the message input two lines high with the placeholder of the design (C226)", () => {
+    const composer = COMPOSITIONS.composer as { children: { kind: string; props?: Record<string, unknown> }[] };
+    const input = composer.children.find((child) => child.kind === "TextArea")!;
+    expect(input.props).toMatchObject({ hint: "/composer/hint", rows: 2 });
+    expect(Number(input.props!.maxRows)).toBeGreaterThan(2);
+  });
+
   it("is the tree of src/room/room-spec.ts", async () => {
     const { readFileSync } = await import("node:fs");
     expect(JSON.parse(readFileSync(new URL("../../ui/room.json", import.meta.url), "utf8"))).toEqual(ROOM_SPEC);
