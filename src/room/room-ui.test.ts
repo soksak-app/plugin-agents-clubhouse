@@ -231,10 +231,11 @@ describe("the room parts", () => {
   });
 
   it("composes a member row of a state Dot, the name and a Badge of its state (F1987-6.94)", () => {
-    expect([...kindsOf(COMPOSITIONS.memberRow)].sort()).toEqual(["Badge", "Card", "Dot", "Row", "Text"]);
+    // A row that no tab shows has no press (C205), so the row is a Switch of the shown and the other Card.
+    expect([...kindsOf(COMPOSITIONS.memberRow)].sort()).toEqual(["Badge", "Card", "Dot", "Row", "Switch", "Text"]);
     expect(COMPOSITIONS.memberSection).toEqual({ kind: "List", id: "members", item: COMPOSITIONS.memberRow });
     // A press of a row shows the tab of the session of the member (C230).
-    expect(COMPOSITIONS.memberRow).toMatchObject({ press: { command: "soksak-plugin-agents-clubhouse.member.show", params: { member: "item:/id" } } });
+    expect(COMPOSITIONS.memberRow).toMatchObject({ cases: { true: { press: { command: "soksak-plugin-agents-clubhouse.member.show", params: { member: "item:/id" } } } } });
   });
 
   it("composes the bubble meta of the line time, the earlier report time, the elapsed time, the waits-for-owner Badge and the received Chip, and the report bar of a Progress (F1987-6.94)", () => {
