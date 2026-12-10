@@ -44,6 +44,7 @@ function host(options: { refuse?: string[] } = {}) {
       if (work.length > 0) cards.set("work-card", work.map((entry) => entry.tab));
       return { tree, cards: [{ card: "room-card", tabs: [{ tab: "tab-room" }] }, ...(work.length > 0 ? [{ card: "work-card", tabs: work }] : [])], kept: [], closed: [], group: "group-1" };
     }
+    if (name === "core.card.sidebar.show") return { card: params.card, side: params.side, shown: params.shown };
     throw new Error(`unknown command ${name}`);
   };
   return { commands: { execute }, calls, layers, cards, opened: () => opened };
@@ -105,6 +106,17 @@ describe("arrangeLayers (C211)", () => {
       owner: "tab-room",
     });
     expect(h.cards.get("work-card")).toEqual(["tab-s2"]);
+  });
+});
+
+// C244: the board `Room — 레이어로` (Layers.dc.html) draws the member section on the room card, so 레이어로 shows the right sidebar of the
+// room card again after a 펼치기 hid it, with core F2013 on the room card, the first card of the applied tree (docs/spec/room.md#layers).
+describe("arrangeLayers member section (C244)", () => {
+  it("shows the member section of the room card after the apply", async () => {
+    const h = host();
+    await arrangeLayers(h, { roomTab: "tab-room", roomCard: "room-card", group: "group-1", members: members(2), grid: emptyGrid, owner: "tab-room" });
+    expect(h.calls.at(-1)).toEqual({ name: "core.card.sidebar.show", params: { card: "room-card", side: "right", shown: true } });
+    expect(h.calls.filter((call) => call.name === "core.card.sidebar.show")).toHaveLength(1);
   });
 });
 
