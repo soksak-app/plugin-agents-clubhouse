@@ -150,6 +150,15 @@ describe("ui/room.json", () => {
     expect(JSON.stringify(children[0])).not.toContain('"/header/transport"');
   });
 
+  // C227 (docs/spec/room.md#conversation-view): the room design v19 draws the bubbles one after another, so the tree that core draws
+  // holds no Divider and no row of the conversation is a divider, whatever the turns of the members.
+  it("draws no divider between the turns of the members, in the tree and in the rows (C227)", () => {
+    expect(JSON.stringify(ROOM_SPEC)).not.toContain('"kind":"Divider"');
+    const shown = view([entry("owner", "go"), entry("a", "1"), entry("a", "(claim) src/x.ts"), entry("a", "2"), entry("owner", "next"), entry("a", "3")]);
+    expect(shown.lists.conversation.map((row) => (row.value as { kind: string }).kind)).toEqual(["bubble", "bubble", "bubble", "bubble", "bubble"]);
+    expect(JSON.stringify(shown.lists.conversation)).not.toMatch(/round/u);
+  });
+
   it("is the tree of src/room/room-spec.ts", async () => {
     const { readFileSync } = await import("node:fs");
     expect(JSON.parse(readFileSync(new URL("../../ui/room.json", import.meta.url), "utf8"))).toEqual(ROOM_SPEC);
