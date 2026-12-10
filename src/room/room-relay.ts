@@ -9,6 +9,7 @@ import { formatISO } from "date-fns";
 import { declaresSendNow, sessionProgram, type SessionCommandPort } from "./session-channel";
 import { OWNER_INJECT_TEXT } from "./work-reports";
 import { mentionedMembers, mentionsAll } from "./mention";
+import { answerSections } from "./sections";
 import type { HarvestEvent } from "./harvest";
 import type { QueuedLine, SubmitQueue } from "./submit-queue";
 import type { PendingLines, RoomRecord } from "./room-record";
@@ -169,13 +170,26 @@ function ownerTargets<T extends { id: string; name: string }>(message: string, l
   return [...named, ...rest, leader];
 }
 
+// The members, in group order, whose last reply of the relay asks the owner with a section `@owner?:` (C241) that no later owner line
+// answered: they wait for the owner when no line waits (docs/spec/room.md#settling).
+function askingOwner<T extends { id: string; name: string }>(replies: MemberReply[], members: T[], record: RoomRecord): T[] {
+  const last = new Map<string, MemberReply>();
+  for (const reply of replies) last.set(reply.id, reply);
+  return members.filter((member) => {
+    const reply = last.get(member.id);
+    if (reply === undefined || !answerSections(reply.text, members).some((section) => section.asks === true)) return false;
+    return !record.lines.some((line) => line.speaker === "owner" && line.record > reply.line);
+  });
+}
+
 // Runs the relay of a room with a leader by the relay rules (docs/spec/room.md#relay-rules). Only these rules type a line into a member: the
 // owner message and each owner line during the relay start the members that they mention and the leader, and each member of the relay
 // again (docs/spec/room.md#owner-follow-up); a reply starts the members that it mentions and, from a worker, the leader; and a member with a
 // waiting line receives each line addressed to it that arrives during its turn. Each line carries every addressed line that the member has
 // not been sent, so a line that no rule types reaches its member in its next line. The room appends each reply when it is read, and ends
-// the conversation with `the conversation settled`, or with the stop line after a stop, once no line waits to be typed and no member of
-// the relay has a waiting line; the relay has no turn limit (docs/spec/room.md#conversation).
+// the conversation with `the conversation settled`, with the line that waits for the owner when the last reply of a member asks the owner,
+// or with the stop line after a stop, once no line waits to be typed and no member of the relay has a waiting line; the relay has no turn
+// limit (docs/spec/room.md#conversation).
 async function runRelay(
   ports: RelayPorts,
   leader: RelayGroupMember,
@@ -296,7 +310,12 @@ async function runRelay(
     if (ended || typing.size > 0) return;
     for (const session of opened.values()) if (ports.harvest.awaiting(session)) return;
     ended = true;
-    if (failure === null) record.append("clubhouse", stopped() ? "the conversation ended: the owner stopped it" : "the conversation settled");
+    if (failure === null) {
+      const asking = askingOwner(replies, members, record).map((member) => `@${member.name}`).join(", ");
+      if (stopped()) record.append("clubhouse", "the conversation ended: the owner stopped it");
+      else if (asking === "") record.append("clubhouse", "the conversation settled");
+      else record.append("clubhouse", `the conversation waits for the owner to answer ${asking}`);
+    }
     finish();
   };
   // A reply of the leader or a worker during the relay: the room appends it and starts the members that it names. A reply is appended

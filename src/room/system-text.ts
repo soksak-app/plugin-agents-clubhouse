@@ -9,6 +9,7 @@ import type { NoteKind } from "./bubbles";
 const LINES: { key: I18nKey; pattern: RegExp; names: string[] }[] = [
   { key: "systemSettled", pattern: /^the conversation settled$/u, names: [] },
   { key: "systemStopped", pattern: /^the conversation ended: the owner stopped it$/u, names: [] },
+  { key: "systemWaitsOwner", pattern: /^the conversation waits for the owner to answer (.+)$/su, names: ["names"] },
   { key: "systemResumed", pattern: /^the owner resumed the conversation: go on from where it stopped$/u, names: [] },
   { key: "systemRelayFailed", pattern: /^the relay failed: (.*)$/su, names: ["error"] },
   {

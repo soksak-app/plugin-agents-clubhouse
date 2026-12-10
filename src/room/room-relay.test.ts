@@ -585,8 +585,7 @@ describe("the end line of a conversation that waits for the owner", () => {
     core.reply("s-1", "@owner?: may I use the paid engine?");
     core.reply("s-2", "@owner: done");
     await settle();
-    core.reply("s-l", "noted");
-    await settle();
+    // The lines of W1 and W2 went into the running turn of the leader, which ends with one reply.
     core.reply("s-l", "@owner?: which release date?");
     await relay;
     expect(record.lines.at(-1)).toMatchObject({ speaker: "clubhouse", text: "the conversation waits for the owner to answer @Lead, @W1" });

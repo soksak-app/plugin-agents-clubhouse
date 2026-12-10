@@ -4,8 +4,9 @@
 import type { StatusEntry } from "./conversation-status";
 
 const MINUTE_MS = 60_000;
-// The lines of the room that end a conversation: its settling, its stop and a failed relay (docs/spec/room.md#conversation).
-const ENDED = /^(the conversation settled$|the conversation ended:|the relay failed:)/;
+// The lines of the room that end a conversation: its settling, its wait for the owner, its stop and a failed relay
+// (docs/spec/room.md#conversation).
+const ENDED = /^(the conversation settled$|the conversation waits for the owner to answer |the conversation ended:|the relay failed:)/;
 const STOPPED = "the conversation ended: the owner stopped it";
 // The resume line of conversation.resume (RESUME_LINE of operations.ts), which starts a conversation as an owner line does (C235).
 const RESUMED = "the owner resumed the conversation: go on from where it stopped";
