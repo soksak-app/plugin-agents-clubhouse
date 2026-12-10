@@ -224,6 +224,7 @@ describe("the commands of the room (C264)", () => {
         clear: () => {},
         changed: () => {},
         now: () => 0,
+        after: () => () => {},
         uuid: () => "u",
       },
       "en",

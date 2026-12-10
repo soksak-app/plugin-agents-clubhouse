@@ -120,6 +120,7 @@ function core(data: Collections, state: unknown = tabState()): Core {
     clear: () => {},
     changed: () => {},
     now: () => 1,
+    after: () => () => {},
     uuid: () => "6f1c2b9e-1d2a-4c3b-9e8f-1a2b3c4d5e6f",
   };
   function publish(name: string, value: unknown) {
@@ -263,7 +264,8 @@ describe("the minutes of the working Badge (C229)", () => {
     const armed: { ms: number; run: () => void; cancelled: boolean }[] = [];
     Object.assign(c.ports, {
       after: (ms: number, run: () => void) => {
-        const timer = { ms, run, cancelled: false };
+        // A timer that fired is gone, as one that was cancelled.
+        const timer = { ms, run: () => ((timer.cancelled = true), run()), cancelled: false };
         armed.push(timer);
         return () => void (timer.cancelled = true);
       },

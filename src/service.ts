@@ -79,6 +79,10 @@ const service = createRoomService(
           clear: () => void bridge.calls.request("tab.error", null).catch(() => {}),
           changed,
           now: () => Date.now(),
+          after: (ms, run) => {
+            const timer = setTimeout(run, ms);
+            return () => clearTimeout(timer);
+          },
           uuid: () => crypto.randomUUID(),
         },
         lang,
