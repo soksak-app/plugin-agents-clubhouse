@@ -53,16 +53,14 @@ export type ConversationRow =
       index: number;
       owner: false;
       side: "start";
-      sectioned: false;
       color: number | null;
       who: string;
       role: string;
       blocks: RichBlock[];
-      sections: [];
       notes: [];
       elapsed: null;
       awaits: null;
-      received: null;
+      reads: [];
       at: number | null;
       // The start time of the report before the last, which the host clock draws after `previousLabel` (C204, C267); null without one.
       previous: number | null;
@@ -78,8 +76,6 @@ export type ConversationRow =
       owner: boolean;
       // The side of the bubble: end for the owner, start for a member.
       side: "start" | "end";
-      // Whether the bubble shows its sections instead of its text.
-      sectioned: boolean;
       color: number | null;
       who: string;
       // ` · 리더` after the name of the leader (C204).
@@ -95,15 +91,20 @@ export type ConversationRow =
       fraction: null;
       previous: null;
       previousLabel: string;
-      // The text of a bubble without sections, after the mentions of the speakers of the lines of its turn (C204).
+      // The text of the bubble as the record keeps it.
       text: string;
-      // The RichText blocks of the text (src/room/rich-text.ts).
+      // The RichText blocks of the body (src/room/rich-text.ts), which start with the mentions of its addressees (C204): each section a
+      // paragraph after the mention of its addressee, and a bubble without sections after the speakers of the lines of its turn.
       blocks: RichBlock[];
-      // Each section carries the owner flag of its bubble, as its RichText draws on the accent of the owner.
-      sections: { to: string; text: string; blocks: RichBlock[]; owner: boolean }[];
       notes: NoteRow[];
-      received: string | null;
+      // The members that received the line, one Chip each: `읽음 · <name>` and the name of each further member (C198, C204).
+      reads: ReadChip[];
     };
+
+/** A Chip of the meta line of a bubble: a member that received its line (C198). */
+export interface ReadChip {
+  text: string;
+}
 
 /** What the conversation rows read besides the status: the leader and whether the report bubbles show (C240). */
 export interface RowOptions {
@@ -124,17 +125,33 @@ export function conversationRows(
   options: RowOptions = { leader: null, reports: true },
 ): ConversationRow[] {
   const byRecord = new Map(value.entries.map((entry) => [entry.record, entry]));
-  // The small mark of the members that received a line, null for a line that no member received (C198).
+  const receivers = (index: number): string[] => (byRecord.get(index)?.receivedBy ?? []).map(memberName);
+  // The small quiet line under a line of the room of the members that received it, null for a line that no member received (C198).
   const received = (index: number): string | null => {
-    const names = (byRecord.get(index)?.receivedBy ?? []).map(memberName);
+    const names = receivers(index);
     return names.length === 0 ? null : tp("receivedBy", lang, { members: names.join(", ") });
   };
+  // The Chips of the members that received a bubble: the first `읽음 · <name>`, then one per further member (C198, C204).
+  const reads = (index: number): ReadChip[] =>
+    receivers(index).map((name, at) => ({ text: at === 0 ? `${t("readLabel", lang)} · ${name}` : name }));
   const at = (index: number): number | null => byRecord.get(index)?.at ?? null;
   const color = (place: number | null): number | null => (place === null ? null : place % MEMBER_COLORS);
   const owner = t("ownerName", lang);
   const names = [...order, ...order.map(memberName), "all", "owner", owner];
   // An addressee of a bubble as its mention: @<owner name>, @all or @<member name> (C204).
   const mention = (to: string): string => (to === "owner" ? `@${owner}` : to === "all" ? "@all" : `@${memberName(to)}`);
+  // The blocks of a body that starts with the mentions of `to`: the mentions and the first paragraph of the text are one paragraph; text
+  // that starts with another block, such as a list item, follows a paragraph of the mentions alone (C204).
+  const addressed = (to: readonly string[], body: string): RichBlock[] => {
+    const blocks = richBlocks(body, names);
+    if (to.length === 0) return blocks;
+    const lead: RichBlock = { block: "paragraph", runs: to.flatMap((one, at) => [...(at > 0 ? [{ text: " " }] : []), { text: mention(one), mention: true }]) };
+    const [first, ...rest] = blocks;
+    if (first?.block !== "paragraph") return [lead, ...blocks];
+    const [head, ...tail] = first.runs;
+    const runs = head !== undefined && head.mention !== true && head.code !== true ? [{ text: ` ${head.text}` }, ...tail] : [{ text: " " }, ...first.runs];
+    return [{ block: "paragraph", runs: [...lead.runs, ...runs] }, ...rest];
+  };
   const notes = (list: readonly { kind: "claim" | "release"; text: string }[]): NoteRow[] => list.map((note) => ({ kind: note.kind, text: noteText(note, lang) }));
   return conversationView(value.entries, order).flatMap((item): ConversationRow[] => {
     if (item.kind === "system") {
@@ -146,7 +163,6 @@ export function conversationRows(
     }
     if (item.kind === "report") {
       if (!drawsItem(item, options.reports)) return [];
-      const text = [...item.to.map(mention), item.text].join(" ");
       const progress = item.total === null || item.done === null ? null : `${item.done}/${item.total}`;
       const previous = item.previous === null ? null : at(item.previous);
       return [{
@@ -155,16 +171,14 @@ export function conversationRows(
         index: item.index,
         owner: false,
         side: "start",
-        sectioned: false,
         color: color(item.color),
         who: memberName(item.speaker),
         role: t("reportLabel", lang),
-        blocks: richBlocks(text, names),
-        sections: [],
+        blocks: addressed(item.to, item.text),
         notes: [],
         elapsed: null,
         awaits: null,
-        received: null,
+        reads: [],
         at: at(item.last),
         previous,
         previousLabel: tp("previousReport", lang, { time: "" }).trimEnd(),
@@ -174,16 +188,17 @@ export function conversationRows(
       }];
     }
     const fromOwner = item.side === "right";
-    // The sender stands outside the bubble and the addressees are mentions inside it (C204): a bubble without sections starts with the
-    // speakers of the lines of its turn.
-    const text = item.sections.length > 0 ? item.text : [...item.to.map(mention), item.text].join(" ");
+    // The sender stands outside the bubble and the addressees are mentions inside it (C204): each section is a paragraph after the mention
+    // of its addressee, and a bubble without sections starts with the speakers of the lines of its turn.
+    const blocks = item.sections.length > 0
+      ? item.sections.flatMap((section) => addressed([section.to], section.text))
+      : addressed(item.to, item.text);
     return [{
       kind: "bubble",
       key: `entry-${item.index}`,
       index: item.index,
       owner: fromOwner,
       side: fromOwner ? "end" : "start",
-      sectioned: item.sections.length > 0,
       color: color(item.color),
       who: fromOwner ? owner : memberName(item.speaker),
       role: !fromOwner && item.speaker === options.leader ? t("leader", lang) : null,
@@ -194,16 +209,10 @@ export function conversationRows(
       fraction: null,
       previous: null,
       previousLabel: "",
-      text,
-      blocks: richBlocks(text, names),
-      sections: item.sections.map((section) => ({
-        to: mention(section.to),
-        text: section.text,
-        blocks: richBlocks(section.text, names),
-        owner: fromOwner,
-      })),
+      text: item.text,
+      blocks,
       notes: notes(item.notes),
-      received: received(item.index),
+      reads: reads(item.index),
     }];
   });
 }

@@ -96,9 +96,11 @@
                     }
                   },
                   {
-                    "kind": "Chip",
+                    "kind": "Text",
                     "props": {
-                      "text": "item:/received"
+                      "text": "item:/received",
+                      "size": "caption",
+                      "tone": "muted"
                     },
                     "when": {
                       "not": {
@@ -231,43 +233,10 @@
                   },
                   "children": [
                     {
-                      "kind": "Switch",
-                      "on": "item:/sectioned",
-                      "cases": {
-                        "true": {
-                          "kind": "Each",
-                          "props": {
-                            "items": "item:/sections"
-                          },
-                          "item": {
-                            "kind": "Column",
-                            "children": [
-                              {
-                                "kind": "Text",
-                                "props": {
-                                  "text": "item:/to",
-                                  "weight": "strong",
-                                  "size": "caption",
-                                  "tone": "accent"
-                                }
-                              },
-                              {
-                                "kind": "RichText",
-                                "props": {
-                                  "blocks": "item:/blocks",
-                                  "onAccent": "item:/owner"
-                                }
-                              }
-                            ]
-                          }
-                        }
-                      },
-                      "default": {
-                        "kind": "RichText",
-                        "props": {
-                          "blocks": "item:/blocks",
-                          "onAccent": "item:/owner"
-                        }
+                      "kind": "RichText",
+                      "props": {
+                        "blocks": "item:/blocks",
+                        "onAccent": "item:/owner"
                       }
                     },
                     {
@@ -351,13 +320,14 @@
                       }
                     },
                     {
-                      "kind": "Chip",
+                      "kind": "Each",
                       "props": {
-                        "text": "item:/received"
+                        "items": "item:/reads"
                       },
-                      "when": {
-                        "not": {
-                          "empty": "item:/received"
+                      "item": {
+                        "kind": "Chip",
+                        "props": {
+                          "text": "item:/text"
                         }
                       }
                     }

@@ -52,8 +52,11 @@ const notes = node("Each", { props: { items: "item:/notes" }, item: note });
 // The time of a line: the time since it for its first hour, then HH:mm on its day and the date on another day, in the language of the
 // room (C199; core ElapsedText form time).
 const lineTime = node("ElapsedText", { props: { start: "item:/at", form: "time", lang: "/lang", tone: "muted" } });
-// The members that received a line, a Chip.
-const received = maybe("item:/received", node("Chip", { props: { text: "item:/received" } }));
+// reads: the members that received a bubble, one Chip each, the first `읽음 · <name>` (C198, C204), as the design draws
+// `읽음 · design`, `develop`, `advisor`; a bubble that no member received has none.
+const reads = node("Each", { props: { items: "item:/reads" }, item: node("Chip", { props: { text: "item:/text" } }) });
+// received: the small quiet line `<names> 받음` under a line of the room.
+const received = maybe("item:/received", text("item:/received", { size: "caption", tone: "muted" }));
 // who: the sender of a bubble outside it, and ` · 리더` of the leader or ` · 진행 보고` of a report with the Badge `<done>/<total>` of its
 // progress, as the design draws `.bub .who` (C204).
 const who = node("Row", {}, [
@@ -62,7 +65,7 @@ const who = node("Row", {}, [
   maybe("item:/progress", node("Badge", { props: { text: "item:/progress", tone: "acc" } })),
 ]);
 // bubbleMeta: the line of the time, the time of the report before it (C204), the finished time of the turn, the waits-for-owner Badge
-// and the received Chip under a bubble. Its texts are joined with ` · `, `14:09 · 이전 보고 14:05` (C204); a line without a time has no
+// and the read Chips under a bubble. Its texts are joined with ` · `, `14:09 · 이전 보고 14:05` (C204); a line without a time has no
 // turn time and no earlier report time either (docs/spec/room.md#timing), so a dot never starts the line.
 const bubbleMeta = node("Row", {}, [
   maybe("item:/at", lineTime),
@@ -70,26 +73,27 @@ const bubbleMeta = node("Row", {}, [
   maybe("item:/elapsed", text({ format: "· {elapsed}", values: { elapsed: "item:/elapsed" } }, { size: "caption", tone: "muted" })),
   // `답 기다림` while the bubble asks the owner (C241).
   maybe("item:/awaits", node("Badge", { props: { text: "item:/awaits", tone: "warn" } })),
-  received,
+  reads,
 ]);
-// body: the text of a bubble or a section as RichText blocks, which draw on the accent card of the owner.
+// body: the text of a bubble as RichText blocks, which draw on the accent card of the owner. The sender stands outside the bubble and
+// the addressees are mentions inside it (C204): the blocks start with them, a section of an answer as a paragraph after the mention of
+// its addressee.
 const body = node("RichText", { props: { blocks: "item:/blocks", onAccent: "item:/owner" } });
-// mention: the @name of the addressee of a section of an answer.
-const mention = text("item:/to", { weight: "strong", size: "caption", tone: "accent" });
-// The sections of an answer (Each draws its item for each element of an array of the row): one block per addressee under its @name.
-const sections = node("Each", { props: { items: "item:/sections" }, item: node("Column", {}, [mention, body]) });
+// mention: the @name of an addressee inside the body, a mention run of its RichText in the accent color, bold (core RichText look
+// `mention`), so the composition roomMention of the core inventory is the body that draws it.
+const mention = body;
 // bubble: a card with the tone of its side, owner at the end on the accent, a member at the start in the color of its member; a report
 // bubble ends with its bar (C243).
 const bubble = node("Column", { props: { align: "item:/side" } }, [
   who,
   node("Card", { props: { tone: "item:/side", color: "item:/color" } }, [
-    node("Switch", { on: "item:/sectioned", cases: { true: sections }, default: body }),
+    body,
     reportBar,
   ]),
   bubbleMeta,
   notes,
 ]);
-// systemLine: a centered line of the room with its time and its received Chip.
+// systemLine: a centered line of the room with its time and the quiet line of the members that received it.
 const systemLine = node("Column", { props: { align: "center" } }, [text("item:/text", { tone: "muted", size: "caption" }), maybe("item:/at", lineTime), received]);
 
 // A row of the conversation: a room line, the notes of an open turn, or a bubble, which also draws the reports of one turn of a member

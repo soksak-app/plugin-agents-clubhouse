@@ -57,7 +57,8 @@ function slots(node: unknown, list: string | null, found: { list: string | null;
 
 describe("the room tree", () => {
   it("reads only members that the state or the rows of its list hold", () => {
-    const shown = view([entry("owner", "go"), entry("a", "(claim) src/x.ts"), entry("a", "done", [{ to: "owner", text: "yes" }]), entry("clubhouse", "settled")]);
+    // The owner line was received by a member, so a row holds the read Chips (C204).
+    const shown = view([{ ...entry("owner", "go"), receivedBy: ["a"] }, entry("a", "(claim) src/x.ts"), entry("a", "done", [{ to: "owner", text: "yes" }]), entry("clubhouse", "settled")]);
     const found = slots(ROOM_SPEC, null);
     expect(found.length).toBeGreaterThan(20);
     for (const { list, pointer } of found) {
@@ -267,8 +268,8 @@ describe("the room parts", () => {
     expect(card.children).toEqual([COMPOSITIONS.body, COMPOSITIONS.reportBar]);
     // The mention of the core inventory (roomMention) is a mention run of that RichText, so its composition is the body.
     expect(COMPOSITIONS.mention).toBe(COMPOSITIONS.body);
-    expect(JSON.stringify(ROOM_SPEC)).not.toContain("item:/to");
-    expect(JSON.stringify(ROOM_SPEC)).not.toContain("item:/sections");
+    expect(JSON.stringify(ROOM_SPEC)).not.toContain('"item:/to"');
+    expect(JSON.stringify(ROOM_SPEC)).not.toContain('"item:/sections"');
     const meta = JSON.stringify(COMPOSITIONS.bubbleMeta);
     expect(meta).toContain('{"kind":"Each","props":{"items":"item:/reads"},"item":{"kind":"Chip","props":{"text":"item:/text"}}}');
     expect(meta).not.toContain("item:/received");
