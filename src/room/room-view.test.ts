@@ -50,8 +50,8 @@ describe("conversationRows", () => {
       "en",
     );
     expect(rows.map((row) => [row.kind, row.key])).toEqual([["bubble", "entry-0"], ["bubble", "entry-1"], ["system", "entry-2"]]);
-    expect(rows[0]).toMatchObject({ owner: true, who: "owner", color: null, text: "build it", received: null });
-    expect(rows[1]).toMatchObject({ owner: false, who: "Beta Two", color: 1, received: "received by Alpha" });
+    expect(rows[0]).toMatchObject({ owner: true, who: "owner", color: null, text: "build it", reads: [] });
+    expect(rows[1]).toMatchObject({ owner: false, who: "Beta Two", color: 1, reads: [{ text: "read · Alpha" }] });
     expect(rows[2]).toMatchObject({ text: "settled", at: null });
     expect(conversationRows(value({ entries: [entry("owner", "go")] }), [], memberName, "ko")[0]).toMatchObject({ who: "방장" });
   });
@@ -76,7 +76,39 @@ describe("conversationRows", () => {
       "en",
     );
     const bubble = rows.find((row) => row.kind === "bubble" && !row.owner);
-    expect(bubble).toMatchObject({ color: 0, sections: [{ to: "@all", text: "1" }, { to: "@owner", text: "2" }, { to: "@Beta Two", text: "3" }] });
+    // C204: each section is a paragraph of the body that starts with the mention of its addressee, no heading line above it.
+    expect(bubble).toMatchObject({
+      color: 0,
+      blocks: [
+        { block: "paragraph", runs: [{ text: "@all", mention: true }, { text: " 1" }] },
+        { block: "paragraph", runs: [{ text: "@owner", mention: true }, { text: " 2" }] },
+        { block: "paragraph", runs: [{ text: "@Beta Two", mention: true }, { text: " 3" }] },
+      ],
+    });
+    expect(bubble).not.toHaveProperty("sections");
+    expect(bubble).not.toHaveProperty("sectioned");
+  });
+
+  // C204 (docs/spec/room.md#conversation-view): the addressees of a bubble are mentions at the start of its body, a name with a space too.
+  it("starts the body of a bubble with the mentions of its addressees, before a list item in a paragraph of their own (C204)", () => {
+    const rows = conversationRows(
+      value({ entries: [entry("owner", "go", { receivedBy: ["a", "b"] }), entry("b", "hi", { receivedBy: ["a"] }), entry("a", "done"), entry("a", "- one\n- two", { sections: [{ to: "b", text: "- one" }] })] }),
+      ["a", "b"],
+      memberName,
+      "ko",
+    );
+    expect(rows[2]).toMatchObject({ blocks: [{ block: "paragraph", runs: [{ text: "@방장", mention: true }, { text: " " }, { text: "@Beta Two", mention: true }, { text: " done" }] }] });
+    expect(rows[3]).toMatchObject({ blocks: [{ block: "paragraph", runs: [{ text: "@Beta Two", mention: true }] }, { block: "item", runs: [{ text: "one" }] }] });
+  });
+
+  // C198, C204 (docs/spec/room.md#conversation-view): the members that received a bubble are kit Chips, the first `읽음 · <name>` and one
+  // Chip with the name of each further member, as the board `Room — 탭으로` draws `읽음 · design`, `develop`, `advisor`.
+  it("names the members that received a bubble as Chips, the first with the read label (C204)", () => {
+    const rows = conversationRows(value({ entries: [entry("owner", "go", { receivedBy: ["a", "b"] }), entry("clubhouse", "the conversation settled", { receivedBy: ["a", "b"] })] }), ["a", "b"], memberName, "ko");
+    expect(rows[0]).toMatchObject({ reads: [{ text: "읽음 · Alpha" }, { text: "Beta Two" }] });
+    expect(rows[0]).not.toHaveProperty("received");
+    // A line of the room keeps the quiet line under it.
+    expect(rows[1]).toMatchObject({ kind: "system", received: "Alpha, Beta Two 받음" });
   });
 
   it("draws the reports of a turn as one report bubble with its progress, and none while the setting hides them (C204, C240)", () => {
@@ -89,8 +121,7 @@ describe("conversationRows", () => {
   it("gives each bubble and section the RichText blocks of its text, with mentions of the members (C266)", () => {
     const rows = conversationRows(value({ entries: [entry("a", "hi @b", { sections: [{ to: "b", text: "- @all" }] })] }), ["a", "b"], memberName, "en");
     expect(rows.find((row) => row.kind === "bubble")).toMatchObject({
-      blocks: [{ block: "paragraph", runs: [{ text: "hi " }, { text: "@b", mention: true }] }],
-      sections: [{ to: "@Beta Two", text: "- @all", blocks: [{ block: "item", runs: [{ text: "@all", mention: true }] }] }],
+      blocks: [{ block: "paragraph", runs: [{ text: "@Beta Two", mention: true }] }, { block: "item", runs: [{ text: "@all", mention: true }] }],
     });
   });
 });

@@ -196,7 +196,7 @@ Room이 메시지를 전달하는 동안 owner가 보낸 메시지는 바로 own
 
 ## Sections
 
-여러 화자에게 답하는 답은 말한 화자의 순서대로 화자마다 section 하나를 둔다. Section은 자기 줄의 `@<name>:`로 시작하며, `<name>`은 member의 이름이나 identifier 또는 `owner`이고 대소문자를 구분하지 않는다. `@all:`은 [mention 규칙](#mention)으로 모두에게 가고, 첫 section 앞의 text는 `all`에 속한다. Record는 답의 text를 바꾸지 않는다. Room view는 section마다 addressee를 머리로 단 block 하나를 그리고, [conversation status](#conversation-status)의 각 항목은 `sections: [{to, text}]`를 가지며 `to`는 `owner`, `all` 또는 member identifier다. Section 줄이 없는 답은 `[]`이다.
+여러 화자에게 답하는 답은 말한 화자의 순서대로 화자마다 section 하나를 둔다. Section은 자기 줄의 `@<name>:`로 시작하며, `<name>`은 member의 이름이나 identifier 또는 `owner`이고 대소문자를 구분하지 않는다. `@all:`은 [mention 규칙](#mention)으로 모두에게 가고, 첫 section 앞의 text는 `all`에 속한다. Record는 답의 text를 바꾸지 않는다. Room view는 각 section을 머리 줄 없이 그 addressee의 mention으로 시작하는 말풍선의 문단으로 그리고(C204), [conversation status](#conversation-status)의 각 항목은 `sections: [{to, text}]`를 가지며 `to`는 `owner`, `all` 또는 member identifier다. Section 줄이 없는 답은 `[]`이다.
 
 owner에게 묻는 질문은 표시한다(C241). `@owner?:`로 시작하는 section은 owner에게 묻는 것이고, `sections`의 그 항목은 `asks: true`를 가진다. room protocol의 [decision line](#decisions)이 이 표시를 알려 주므로, 방은 어느 줄이 묻는지 추측하지 않고 표시를 읽는다. 다른 이름 뒤의 `?`는 아무것도 바꾸지 않는다. view는 그런 section이 있는 member 말풍선의 meta 줄에 owner의 다음 줄까지 warn Badge `답 기다림`(`awaits your answer`)을 그린다. board `Room — 탭으로`가 `@방장 e2e 스펙 범위를 정해 주세요` 아래에 그리는 대로다.
 

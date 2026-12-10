@@ -220,18 +220,18 @@ describe("the receipts and times of the conversation rows (C207)", () => {
     await c.settled();
     const rows = () => room.view().lists.conversation.map((row) => row.value as Record<string, unknown>);
     const owner = () => rows().find((row) => row.text === "build it")!;
-    expect(owner()).toMatchObject({ kind: "bubble", owner: true, at: 1_000, received: null });
+    expect(owner()).toMatchObject({ kind: "bubble", owner: true, at: 1_000, reads: [] });
     const turn = c.calls.filter((call) => call.name === "agents.session.send").map((call) => String(call.params.text)).at(-1)!;
     clock = 2_000;
     c.add("s-1", { kind: "user", text: turn });
     await c.settled();
-    expect(owner()).toMatchObject({ received: "received by Lead" });
+    expect(owner()).toMatchObject({ reads: [{ text: "read · Lead" }] });
     clock = 13_400;
     c.add("s-1", { kind: "text", text: "built" }, { kind: "turn" });
     await c.settled();
     const reply = rows().find((row) => row.kind === "bubble" && row.owner === false)!;
     // The turn time runs from the accepted send of the turn line (1000) to the reading of the reply (13400).
-    expect(reply).toMatchObject({ who: "Lead", at: 13_400, received: null, elapsed: "12.4 s" });
+    expect(reply).toMatchObject({ who: "Lead", at: 13_400, reads: [], elapsed: "12.4 s" });
     expect(rows().at(-1)).toMatchObject({ kind: "system", text: "the conversation settled", at: 13_400 });
     room.dispose();
   });

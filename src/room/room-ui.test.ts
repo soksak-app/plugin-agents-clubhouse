@@ -239,11 +239,10 @@ describe("the room parts", () => {
   });
 
   it("composes the bubble meta of the line time, the earlier report time, the elapsed time, the waits-for-owner Badge and the received Chip, and the report bar of a Progress (F1987-6.94)", () => {
-    expect([...kindsOf(COMPOSITIONS.bubbleMeta)].sort()).toEqual(["Badge", "Chip", "ElapsedText", "Row", "Text"]);
+    expect([...kindsOf(COMPOSITIONS.bubbleMeta)].sort()).toEqual(["Badge", "Chip", "Each", "ElapsedText", "Row", "Text"]);
     // The Badge of the progress stands in the head of the report bubble (C204), so the bar is the Progress alone.
     expect([...kindsOf(COMPOSITIONS.reportBar)].sort()).toEqual(["Progress"]);
     expect(COMPOSITIONS.reportBar).toMatchObject({ kind: "Progress", props: { fraction: "item:/fraction" } });
-    expect(COMPOSITIONS.mention).toEqual({ kind: "Text", props: { text: "item:/to", weight: "strong", size: "caption", tone: "accent" } });
     expect(COMPOSITIONS.statusLine).toEqual({ kind: "Text", props: { text: "/header/transport", size: "caption", tone: "muted" }, when: { eq: ["/header/transportShown", true] } });
   });
 
@@ -257,6 +256,24 @@ describe("the room parts", () => {
     const meta = JSON.stringify(COMPOSITIONS.bubbleMeta);
     expect(meta).toContain('"prefix":{"format":"· {label} ","values":{"label":"item:/previousLabel"}}');
     expect(meta).toContain('{"kind":"Text","props":{"text":{"format":"· {elapsed}","values":{"elapsed":"item:/elapsed"}},"size":"caption","tone":"muted"}');
+  });
+
+  // C204 (docs/spec/room.md#conversation-view): the sender stands outside the bubble and the addressees are mentions inside its body, so
+  // the card holds one RichText, whose blocks start each section with the mention of its addressee, and no heading Text of an addressee;
+  // the members that received the bubble are one Chip each in its meta line, `읽음 · design`, `develop`, as the board `Room — 탭으로` draws.
+  it("draws the body of a bubble as one RichText with no addressee heading, and one Chip per member that received it (C204)", () => {
+    const card = (COMPOSITIONS.bubble as unknown as { children: Record<string, unknown>[] }).children[1] as { kind: string; children: unknown[] };
+    expect(card.kind).toBe("Card");
+    expect(card.children).toEqual([COMPOSITIONS.body, COMPOSITIONS.reportBar]);
+    // The mention of the core inventory (roomMention) is a mention run of that RichText, so its composition is the body.
+    expect(COMPOSITIONS.mention).toBe(COMPOSITIONS.body);
+    expect(JSON.stringify(ROOM_SPEC)).not.toContain("item:/to");
+    expect(JSON.stringify(ROOM_SPEC)).not.toContain("item:/sections");
+    const meta = JSON.stringify(COMPOSITIONS.bubbleMeta);
+    expect(meta).toContain('{"kind":"Each","props":{"items":"item:/reads"},"item":{"kind":"Chip","props":{"text":"item:/text"}}}');
+    expect(meta).not.toContain("item:/received");
+    // A line of the room keeps the small quiet line `<names> 받음` under its text.
+    expect(COMPOSITIONS.systemLine).toMatchObject({ children: [{ kind: "Text" }, { kind: "ElapsedText" }, { kind: "Text", props: { text: "item:/received", size: "caption", tone: "muted" } }] });
   });
 
   it("gives a member row its dot and Badge tone, and a report bubble its progress (F1987-6.94)", () => {
