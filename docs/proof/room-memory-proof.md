@@ -21,20 +21,22 @@ The commands `sok status <name> [window] [--surface <id>]` and `sok status <name
 
 1. Read the starting `reads` value with `sok status soksak-plugin-agents-clubhouse.memory <window> --surface <room-tab>`.
 2. Start `sok status soksak-plugin-agents-clubhouse.memory <window> --surface <room-tab> --watch`.
-3. Cause one identifiable change at a time by sending a one-turn room message with `sok soksak-plugin-agents-clubhouse.message.send <window> --surface <room-tab> --text "<message>"`, choosing text that causes one owner line, member reply, wait transition, or `core.sessions` change at a time. Note `reads` before and after each change. For each operation, compare the delta with the number of semantic state changes it caused. One change should build the conversation status once, not once per row, resume button, or question consumer.
+3. Cause one identifiable change at a time: send a one-turn message with `sok soksak-plugin-agents-clubhouse.message.send <window> --surface <room-tab> --text "<message>"`, then let the turn complete. Record `reads` before and after the owner line, each member reply, and wait/session transitions shown in the status watch. Compare each delta with the number of semantic state changes. A single change should build the conversation status once, not once per row, resume button, or question consumer.
 4. Note `draws` and `built` too, but judge status-build count from `reads` only. Stop the watch with Ctrl-C when finished.
 
 ## C250 — rows built per change
 
+The `built` status measures rows newly built by the in-memory conversation view model, not DOM elements; compare it with changes to record, waits, and sessions. The keyed DOM rows reuse unchanged elements separately.
+
 1. Read `sok status soksak-plugin-agents-clubhouse.memory <window> --surface <room-tab>` and note `built`.
-2. Start the same memory watch. Send one owner message with `sok soksak-plugin-agents-clubhouse.message.send <window> --surface <room-tab> --text "<message>"` to cause a new owner line; wait for that turn’s reply, then choose a message that causes one wait transition separately. Record `built` before and after each change. The delta is newly built conversation rows only; it should include rows that actually changed, not all existing rows redrawn.
-3. When measuring a long record, also record `lines`, `total`, and `draws` beside each `built` delta. Stop the watch with Ctrl-C.
+2. Start the same memory watch. Send one owner message with `sok soksak-plugin-agents-clubhouse.message.send <window> --surface <room-tab> --text "<message>"` and wait for its reply. Record the `built` delta at the owner line and at the member reply. Observe a wait transition separately by recording `built` immediately before and after the corresponding watched status change. The delta is newly built conversation rows only; it should include rows whose content changed, not all existing rows redrawn.
+3. For a long record, also record `lines`, `total`, and `draws` beside each `built` delta. `built` counts changed view-model rows, while `draws` counts view-model construction calls, so keep the two measures distinct. Stop the watch with Ctrl-C.
 
 ## C251 — session counts after a member restart
 
 1. Record the room and member baseline: `sok status core.sessions <window>`, `sok status core.grid <window>`, and `sok status soksak-plugin-agents-clubhouse.memory <window> --surface <room-tab>`. Keep the member session IDs from `core.sessions` and the corresponding `owner`, `shownBy`, and `params` values; `core.sessions` does not expose a `root` field.
 2. End one member CLI with that program’s own exit command (for Claude Code, run `/exit` in the member terminal tab). Do not use `agents.session.end`, which explicitly ends the owned session and does not measure a CLI exit. Then read `sok status core.sessions <window>` and `sok status soksak-plugin-agents-clubhouse.memory <window> --surface <room-tab>` again. Record `sessions` before/after and whether it falls after the room forgets the ended session.
-3. To start the replacement session, use the room composer to send a message mentioning that member. Wait until the new member session appears in `core.sessions`, then record its ID and the memory status. The status `sessions` should rise by one for the new live session; old ended-session positions must not remain. The current C252 status schema has no `indexes` field, so record `sessions`, not `indexes`.
+3. Start the replacement member using the room UI; it opens a new session when that member next gets a turn, typically by an owner message that mentions them. Wait for `core.sessions` to list its new ID, then read memory again. The status `sessions` should rise by one for the new live session; the old ended-session positions must not remain. The current C252 status schema has no `indexes` field, so record `sessions`, not `indexes`.
 4. Repeat for a second member restart if available. Record each `core.sessions`/memory pair and whether old session IDs disappear. Do not use sleeps to infer readiness; proceed on the status/event change.
 
 ## C252 — `room.jsonl` record file and paging
