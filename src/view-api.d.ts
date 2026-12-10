@@ -113,3 +113,10 @@ declare module "@soksak/plugin-api/ui" {
   }): Kit;
   export const UI_STYLE: string;
 }
+
+// The constructors of the generic kinds of core (core docs/spec/plugin-ui.md#surface-spec), generated from its component specs; the room
+// test reads their names as the kinds that the pinned core draws.
+declare module "@soksak/plugin-api/ui-kinds" {
+  const kinds: Record<string, unknown>;
+  export = kinds;
+}

@@ -1,7 +1,7 @@
 // The service side of the room as a spec surface (src/room/room-ui.ts) and its tree (src/room/room-spec.ts): every slot of the tree
 // reads a member that the state or the rows of its list hold, ui.state carries the whole windows, and ui.patch carries only what changed.
 import { describe, expect, it } from "vitest";
-import { COMPOSITIONS, ROOM_SPEC } from "./room-spec";
+import { COMPOSITIONS, MEMBERS_SPEC, ROOM_SPEC } from "./room-spec";
 import { LIST_NAMES, roomUiLists, uiOps, uiPatch, uiState, type RoomUiView } from "./room-ui";
 import { conversationRows, memberCards, questionRows, waitRows } from "./room-view";
 import type { StatusEntry } from "./conversation-status";
@@ -189,6 +189,22 @@ describe("the kinds of the room tree", () => {
     walk(ROOM_SPEC);
     const generic = ["Avatar", "Badge", "Button", "Chip", "Card", "ChoiceGroup", "Column", "Divider", "Dot", "Each", "ElapsedText", "List", "Progress", "RichText", "Row", "Select", "Switch", "Text", "TextArea"];
     expect([...kinds].sort().filter((kind) => !generic.includes(kind))).toEqual([]);
+  });
+
+  // The kinds of the pinned core are the constructors of @soksak/plugin-api/ui-kinds, which core generates from its component specs, and
+  // List of the builder; a tree kind that the pin does not hold is a kind that the drawing core does not know (C263, C266).
+  it("are kinds of the pinned @soksak/plugin-api, in the room tree and in the member section (C263, C266)", async () => {
+    const pinned = new Set(Object.keys(await import("@soksak/plugin-api/ui-kinds")));
+    const kindsOf = (value: unknown, kinds = new Set<string>()): Set<string> => {
+      if (Array.isArray(value)) value.forEach((each) => kindsOf(each, kinds));
+      else if (value !== null && typeof value === "object") {
+        const record = value as Record<string, unknown>;
+        if (typeof record.kind === "string" && !record.kind.startsWith("item:") && !record.kind.startsWith("/")) kinds.add(record.kind);
+        Object.values(record).forEach((each) => kindsOf(each, kinds));
+      }
+      return kinds;
+    };
+    expect([...kindsOf([ROOM_SPEC, MEMBERS_SPEC])].sort().filter((kind) => !pinned.has(kind))).toEqual([]);
   });
 });
 
