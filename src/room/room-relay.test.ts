@@ -112,6 +112,32 @@ describe("relayMessage one member at a time", () => {
     expect(core.status.read().waiting).toEqual([]);
   });
 
+  it("fails with the error when the row of its tab shows failed during its turn, and ends its wait (review 5 §3)", async () => {
+    const core = mockCore([IDLE("s-1")], { stuckOn: "s-1" });
+    const record = roomRecord("hi");
+    const relay = relayMessage(core.ports, [MEMBERS[0]], "hi", record, open("reviewer"));
+    relay.catch(() => {});
+    await core.submits(1);
+    await settle();
+    core.failRow("s-1", "exit 1");
+    await expect(relay).rejects.toThrow("member reviewer: the program of tab tab-s-1 failed: exit 1");
+    expect(core.harvester.awaiting("s-1")).toBe(false);
+    expect(core.status.read().waiting).toEqual([]);
+  });
+
+  it("fails with the reason when the row of its tab leaves agents.session.list during its turn, and ends its wait (review 5 §3)", async () => {
+    const core = mockCore([IDLE("s-1")], { stuckOn: "s-1" });
+    const record = roomRecord("hi");
+    const relay = relayMessage(core.ports, [MEMBERS[0]], "hi", record, open("reviewer"));
+    relay.catch(() => {});
+    await core.submits(1);
+    await settle();
+    core.dropRow("s-1");
+    await expect(relay).rejects.toThrow("member reviewer: the agents plugin no longer follows tab tab-s-1");
+    expect(core.harvester.awaiting("s-1")).toBe(false);
+    expect(core.status.read().waiting).toEqual([]);
+  });
+
   it("rejects with the member and the refusal of core when a submit is refused", async () => {
     const core = mockCore([IDLE("s-1")]);
     core.ports.commands.execute = async () => {

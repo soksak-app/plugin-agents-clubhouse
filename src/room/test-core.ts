@@ -48,8 +48,15 @@ export function mockCore(initial: MockSession[], options: MockOptions = {}) {
   // The record whose delivered positions the taken lines raise; send binds it.
   const bound: { record: RoomRecord | null } = { record: null };
   const sessionValue = () => sessions.map((entry) => ({ ...entry }));
+  // The row of a session that the test set: `failed` with its error, or null for a row that left agents.session.list.
+  const rowOverrides = new Map<string, { state: "failed"; error: string } | null>();
   const rows = () =>
-    sessions.map((entry) => ({ tab: entry.shownBy, kind: "claude", session: entry.session, state: entry.program?.state === "working" ? "working" : "idle", last: `${generations.get(entry.session) ?? 0}:${itemsOf(entry.session).length}` }));
+    sessions.flatMap((entry) => {
+      const override = rowOverrides.get(entry.session);
+      if (override === null) return [];
+      const row = { tab: entry.shownBy, kind: "claude", session: entry.session, state: entry.program?.state === "working" ? "working" : "idle", last: `${generations.get(entry.session) ?? 0}:${itemsOf(entry.session).length}` };
+      return [override === undefined ? row : { ...row, ...override }];
+    });
   const publish = () => {
     for (const listener of [...sessionListeners]) listener(sessionValue());
     for (const listener of [...rowListeners]) listener(rows());
@@ -145,13 +152,23 @@ export function mockCore(initial: MockSession[], options: MockOptions = {}) {
     sessions = sessions.filter((entry) => entry.session !== session);
     publish();
   };
+  // The row of the tab of the session shows failed, as for a StopFailure of its program.
+  const failRow = (session: string, error: string) => {
+    rowOverrides.set(session, { state: "failed", error });
+    publish();
+  };
+  // The row of the tab of the session leaves agents.session.list, as when the agents plugin no longer follows the tab.
+  const dropRow = (session: string) => {
+    rowOverrides.set(session, null);
+    publish();
+  };
   // The agents plugin reads the items of the session again from their start with the given items, as when it takes back an interrupt.
   const regenerate = (session: string, next: Item[]) => {
     items.set(session, [...next]);
     generations.set(session, (generations.get(session) ?? 0) + 1);
     publish();
   };
-  return { ports, submitted, commands, submits, finish, reply, add, status, bound, setState, vanish, regenerate, items: itemsOf, harvester, events };
+  return { ports, submitted, commands, submits, finish, reply, add, status, bound, setState, vanish, failRow, dropRow, regenerate, items: itemsOf, harvester, events };
 }
 
 // Resolves after every pending macrotask and microtask of the mock, so the reader of each row change has read.

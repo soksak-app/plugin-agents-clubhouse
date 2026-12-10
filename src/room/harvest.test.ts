@@ -189,22 +189,34 @@ describe("the reply of a turn (C217)", () => {
     expect(events.filter((event) => event.kind === "reply").map((event) => (event as { text: string }).text)).toEqual(["one", "two"]);
   });
 
-  it("ends the waiting lines when the program fails, when the row leaves the list and when the session ends", async () => {
-    for (const ending of ["failed", "row", "session"] as const) {
-      const { agents, harvester, events } = start();
-      agents.row({ state: "idle", last: null });
-      harvester.sent("s-1", "line", 1);
-      if (ending === "failed") agents.row({ state: "failed", last: null, error: "exit 1" });
-      if (ending === "row") agents.row(null);
-      if (ending === "session") agents.end();
-      await flush();
-      expect(harvester.awaiting("s-1")).toBe(false);
-      expect(events.at(-1)).toEqual({
-        kind: "ended",
-        session: "s-1",
-        reason: { failed: "the program of tab tab-1 failed: exit 1", row: "the agents plugin no longer follows tab tab-1", session: "session s-1 ended" }[ending],
-      });
-    }
+  // A member whose row never turns idle again ends its wait with a reason, so a crashed member does not hold the conversation open
+  // until conversation.stop (review 5 §3, docs/spec/room.md#replies).
+  const endsWith = async (ending: (agents: ReturnType<typeof mockAgents>) => void, reason: string) => {
+    const { agents, harvester, events } = start();
+    agents.row({ state: "idle", last: null });
+    harvester.sent("s-1", "line", 1);
+    ending(agents);
+    await flush();
+    expect(harvester.awaiting("s-1")).toBe(false);
+    expect(harvester.waiting()).toEqual([]);
+    expect(events.at(-1)).toEqual({ kind: "ended", session: "s-1", reason });
+    // A turn end that arrives after the end answers nothing.
+    agents.state.items.push({ kind: "user", text: "line" }, { kind: "text", text: "late" }, { kind: "turn" });
+    agents.row({ state: "idle", last: "late" });
+    await flush();
+    expect(events.filter((event) => event.kind === "reply")).toEqual([]);
+  };
+
+  it("ends the waiting lines with the error when the row of the tab shows failed", async () => {
+    await endsWith((agents) => agents.row({ state: "failed", last: null, error: "exit 1" }), "the program of tab tab-1 failed: exit 1");
+  });
+
+  it("ends the waiting lines when the row of the tab leaves agents.session.list after the room saw it", async () => {
+    await endsWith((agents) => agents.row(null), "the agents plugin no longer follows tab tab-1");
+  });
+
+  it("ends the waiting lines when the session leaves core.sessions", async () => {
+    await endsWith((agents) => agents.end(), "session s-1 ended");
   });
 
   // After a reload of the room page the room may never see the row of a member tab, such as while core gives the program of a reattached
