@@ -35,13 +35,13 @@ const memberRow = node("Switch", {
 const memberSection = node("List", { id: "members", item: memberRow });
 
 // name: the name of the assigned group, which is also the group select.
-const name = node("Select", { expose: `${EXPOSE}.group`, props: { options: "/header/groups", now: "/header/group" }, select: { command: `${EXPOSE}.group.set`, params: {}, valueName: "group" } });
-// head: the group name, the summary Badges and 다시 시작 while the last conversation ended with the stop of the owner (C235). The members
-// are a section of the room card (C230), so the head has no fold.
-const head = node("Row", {}, [
+const name = node("Select", { expose: `${EXPOSE}.group`, props: { options: "/header/groups", now: "/header/group", shrink: true }, select: { command: `${EXPOSE}.group.set`, params: {}, valueName: "group" } });
+// head: the group name, the summary Badges and 다시 시작 while the last conversation ended with the stop of the owner (C235). At narrow
+// widths, the name and resume control stay together while the summary may wrap to the next line (C231).
+const head = node("Row", { props: { wrap: true } }, [
   name,
-  node("Each", { props: { items: "/header/summary" }, item: node("Badge", { props: { text: "item:/text", tone: "item:/tone" } }) }),
   when({ eq: ["/header/resumable", true] }, node("Button", { expose: `${EXPOSE}.resume`, props: { label: "/header/resumeLabel" }, press: { command: `${EXPOSE}.conversation.resume`, params: {} } })),
+  node("Each", { props: { items: "/header/summary" }, item: node("Badge", { props: { text: "item:/text", tone: "item:/tone" } }) }),
 ]);
 
 // reportBar: the bar of the progress of a report at the end of its body (C243); its Badge `<done>/<total>` stands in the head (C204).

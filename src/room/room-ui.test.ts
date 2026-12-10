@@ -185,10 +185,17 @@ describe("ui/room.json", () => {
     expect(sends).toHaveLength(2);
   });
 
-  it("keeps the group selector in the head tree under core's responsive wrapping behavior (C231)", () => {
-    const head = COMPOSITIONS.head as unknown as { kind: string; children: { kind: string }[] };
+  it("wraps the head and shrinks the group selector without cutting the summary or stop control (C231)", () => {
+    const head = COMPOSITIONS.head as unknown as {
+      kind: string;
+      props?: Record<string, unknown>;
+      children: { kind: string; props?: Record<string, unknown>; item?: { kind: string } }[];
+    };
     expect(head.kind).toBe("Row");
-    expect(head.children.map((child) => child.kind)).toEqual(["Select", "Each", "Button"]);
+    expect(head.props).toMatchObject({ wrap: true });
+    expect(head.children.map((child) => child.kind)).toEqual(["Select", "Button", "Each"]);
+    expect(head.children[0].props).toMatchObject({ shrink: true });
+    expect(head.children[2].item?.kind).toBe("Badge");
   });
 
   it("is the tree of src/room/room-spec.ts", async () => {
@@ -262,11 +269,11 @@ describe("the room parts", () => {
   it("composes the head of the group name, the summary Badges and the resume, with no fold (C230, F1987-6.94)", () => {
     const head = COMPOSITIONS.head as { kind: string; children: { kind: string }[] };
     expect(head.kind).toBe("Row");
-    expect(head.children.map((child) => child.kind)).toEqual(["Select", "Each", "Button"]);
+    expect(head.children.map((child) => child.kind)).toEqual(["Select", "Button", "Each"]);
     // 다시 시작 (C235), only while the last conversation ended with the stop of the owner.
-    expect(head.children[2]).toEqual({ kind: "Button", expose: "soksak-plugin-agents-clubhouse.resume", props: { label: "/header/resumeLabel" },
+    expect(head.children[1]).toEqual({ kind: "Button", expose: "soksak-plugin-agents-clubhouse.resume", props: { label: "/header/resumeLabel" },
       press: { command: "soksak-plugin-agents-clubhouse.conversation.resume", params: {} }, when: { eq: ["/header/resumable", true] } });
-    expect(head.children[1]).toEqual({ kind: "Each", props: { items: "/header/summary" }, item: { kind: "Badge", props: { text: "item:/text", tone: "item:/tone" } } });
+    expect(head.children[2]).toEqual({ kind: "Each", props: { items: "/header/summary" }, item: { kind: "Badge", props: { text: "item:/text", tone: "item:/tone" } } });
   });
 
   it("composes a member row of a state Dot, the name and a Badge of its state (F1987-6.94)", () => {
