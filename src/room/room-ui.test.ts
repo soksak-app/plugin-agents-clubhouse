@@ -160,13 +160,35 @@ describe("ui/room.json", () => {
     expect(JSON.stringify(shown.lists.conversation)).not.toMatch(/round/u);
   });
 
-  // C226 (docs/spec/room.md#mood): the message input is two lines high, as the composer of the room design v19 (`rows="2"`), so its
-  // placeholder of two lines shows whole; the TextArea of core grows from its rows to the lines of its content (fitLines).
-  it("draws the message input two lines high with the placeholder of the design (C226)", () => {
+  // C226 (docs/spec/room.md#mood): the message input starts two lines high, as the composer of the room design v19 (`rows="2"`).
+  it("draws the message input at least two lines high with the placeholder of the design (C226)", () => {
     const composer = COMPOSITIONS.composer as unknown as { children: { kind: string; props?: Record<string, unknown> }[] };
     const input = composer.children.find((child) => child.kind === "TextArea")!;
     expect(input.props).toMatchObject({ hint: "/composer/hint", rows: 2 });
     expect(Number(input.props!.maxRows)).toBeGreaterThan(2);
+  });
+
+  // The generic TextArea draws its own placeholder as a single line even though its entered text wraps. Core must provide a wrapping
+  // placeholder treatment in the generic renderer, not in this plugin's spec tree, so the same field works at every room width (C232).
+  it("uses the localized design placeholder in the input field without requiring plugin-specific UI", () => {
+    const composer = COMPOSITIONS.composer as unknown as { children: { kind: string; expose?: string; props?: Record<string, unknown> }[] };
+    const input = composer.children.find((child) => child.kind === "TextArea")!;
+    expect(input.kind).toBe("TextArea");
+    expect(input.props).toMatchObject({ hint: "/composer/hint", rows: 2, maxRows: 8 });
+    expect(input.expose).toBe("soksak-plugin-agents-clubhouse.input");
+  });
+
+  it("keeps the composer mood-free while both controls send messages (C228)", () => {
+    const composer = COMPOSITIONS.composer as unknown as { children: { kind: string; [key: string]: unknown }[] };
+    expect(JSON.stringify(composer)).not.toContain("mood");
+    const sends = composer.children.filter((child) => JSON.stringify(child).includes("soksak-plugin-agents-clubhouse.message.send"));
+    expect(sends).toHaveLength(2);
+  });
+
+  it("keeps the group selector in the head tree under core's responsive wrapping behavior (C231)", () => {
+    const head = COMPOSITIONS.head as unknown as { kind: string; children: { kind: string }[] };
+    expect(head.kind).toBe("Row");
+    expect(head.children.map((child) => child.kind)).toEqual(["Select", "Each", "Button"]);
   });
 
   it("is the tree of src/room/room-spec.ts", async () => {
