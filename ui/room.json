@@ -142,6 +142,18 @@
                             "empty": "item:/role"
                           }
                         }
+                      },
+                      {
+                        "kind": "Badge",
+                        "props": {
+                          "text": "item:/progress",
+                          "tone": "acc"
+                        },
+                        "when": {
+                          "not": {
+                            "empty": "item:/progress"
+                          }
+                        }
                       }
                     ]
                   },
@@ -196,6 +208,18 @@
                           "empty": "item:/role"
                         }
                       }
+                    },
+                    {
+                      "kind": "Badge",
+                      "props": {
+                        "text": "item:/progress",
+                        "tone": "acc"
+                      },
+                      "when": {
+                        "not": {
+                          "empty": "item:/progress"
+                        }
+                      }
                     }
                   ]
                 },
@@ -247,22 +271,10 @@
                       }
                     },
                     {
-                      "kind": "Row",
-                      "children": [
-                        {
-                          "kind": "Badge",
-                          "props": {
-                            "text": "item:/progress",
-                            "tone": "acc"
-                          }
-                        },
-                        {
-                          "kind": "Progress",
-                          "props": {
-                            "fraction": "item:/fraction"
-                          }
-                        }
-                      ],
+                      "kind": "Progress",
+                      "props": {
+                        "fraction": "item:/fraction"
+                      },
                       "when": {
                         "not": {
                           "empty": "item:/progress"
@@ -295,7 +307,7 @@
                         "form": "time",
                         "lang": "/lang",
                         "prefix": {
-                          "format": "{label} ",
+                          "format": "· {label} ",
                           "values": {
                             "label": "item:/previousLabel"
                           }
@@ -311,7 +323,12 @@
                     {
                       "kind": "Text",
                       "props": {
-                        "text": "item:/elapsed",
+                        "text": {
+                          "format": "· {elapsed}",
+                          "values": {
+                            "elapsed": "item:/elapsed"
+                          }
+                        },
                         "size": "caption",
                         "tone": "muted"
                       },

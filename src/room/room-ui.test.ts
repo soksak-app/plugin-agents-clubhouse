@@ -241,7 +241,7 @@ describe("the room parts", () => {
     expect([...kindsOf(COMPOSITIONS.bubbleMeta)].sort()).toEqual(["Badge", "Chip", "ElapsedText", "Row", "Text"]);
     // The Badge of the progress stands in the head of the report bubble (C204), so the bar is the Progress alone.
     expect([...kindsOf(COMPOSITIONS.reportBar)].sort()).toEqual(["Progress"]);
-    expect(JSON.stringify(COMPOSITIONS.reportBar)).toContain('{"kind":"Progress","props":{"fraction":"item:/fraction"}}');
+    expect(COMPOSITIONS.reportBar).toMatchObject({ kind: "Progress", props: { fraction: "item:/fraction" } });
     expect(COMPOSITIONS.mention).toEqual({ kind: "Text", props: { text: "item:/to", weight: "strong", size: "caption", tone: "accent" } });
     expect(COMPOSITIONS.statusLine).toEqual({ kind: "Text", props: { text: "/header/transport", size: "caption", tone: "muted" }, when: { eq: ["/header/transportShown", true] } });
   });

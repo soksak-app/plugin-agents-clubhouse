@@ -37,11 +37,8 @@ const head = node("Row", {}, [
   when({ eq: ["/header/resumable", true] }, node("Button", { expose: `${EXPOSE}.resume`, props: { label: "/header/resumeLabel" }, press: { command: `${EXPOSE}.conversation.resume`, params: {} } })),
 ]);
 
-// reportBar: the progress `<done>/<total>` of a report as a Badge and a Progress bar (C243).
-const reportBar = maybe("item:/progress", node("Row", {}, [
-  node("Badge", { props: { text: "item:/progress", tone: "acc" } }),
-  node("Progress", { props: { fraction: "item:/fraction" } }),
-]));
+// reportBar: the bar of the progress of a report at the end of its body (C243); its Badge `<done>/<total>` stands in the head (C204).
+const reportBar = maybe("item:/progress", node("Progress", { props: { fraction: "item:/fraction" } }));
 // note: a claim or a release of a turn, the caption line `<kind> · <paths>` in the language of the room.
 const note = text("item:/text", { size: "caption", tone: "muted" });
 const notes = node("Each", { props: { items: "item:/notes" }, item: note });
@@ -50,17 +47,20 @@ const notes = node("Each", { props: { items: "item:/notes" }, item: note });
 const lineTime = node("ElapsedText", { props: { start: "item:/at", form: "time", lang: "/lang", tone: "muted" } });
 // The members that received a line, a Chip.
 const received = maybe("item:/received", node("Chip", { props: { text: "item:/received" } }));
-// who: the sender of a bubble, and ` · 리더` of the leader or ` · 진행 보고` of a report (C204).
+// who: the sender of a bubble outside it, and ` · 리더` of the leader or ` · 진행 보고` of a report with the Badge `<done>/<total>` of its
+// progress, as the design draws `.bub .who` (C204).
 const who = node("Row", {}, [
   text("item:/who", { weight: "strong", size: "caption" }),
   maybe("item:/role", text({ format: "· {role}", values: { role: "item:/role" } }, { size: "caption", tone: "muted" })),
+  maybe("item:/progress", node("Badge", { props: { text: "item:/progress", tone: "acc" } })),
 ]);
 // bubbleMeta: the line of the time, the time of the report before it (C204), the finished time of the turn, the waits-for-owner Badge
-// and the received Chip under a bubble.
+// and the received Chip under a bubble. Its texts are joined with ` · `, `14:09 · 이전 보고 14:05` (C204); a line without a time has no
+// turn time and no earlier report time either (docs/spec/room.md#timing), so a dot never starts the line.
 const bubbleMeta = node("Row", {}, [
   maybe("item:/at", lineTime),
-  maybe("item:/previous", node("ElapsedText", { props: { start: "item:/previous", form: "time", lang: "/lang", prefix: { format: "{label} ", values: { label: "item:/previousLabel" } }, tone: "muted" } })),
-  maybe("item:/elapsed", text("item:/elapsed", { size: "caption", tone: "muted" })),
+  maybe("item:/previous", node("ElapsedText", { props: { start: "item:/previous", form: "time", lang: "/lang", prefix: { format: "· {label} ", values: { label: "item:/previousLabel" } }, tone: "muted" } })),
+  maybe("item:/elapsed", text({ format: "· {elapsed}", values: { elapsed: "item:/elapsed" } }, { size: "caption", tone: "muted" })),
   // `답 기다림` while the bubble asks the owner (C241).
   maybe("item:/awaits", node("Badge", { props: { text: "item:/awaits", tone: "warn" } })),
   received,
