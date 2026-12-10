@@ -4,7 +4,7 @@
 // card shows becomes a layer in place, so no member tab passes through the room card; the apply of the room card alone then closes the
 // other cards of the group, whose layers stay without a home (F1980-10), and the group shows the room card alone (note 1). The room calls
 // this module through arrangeRoom (src/room/arrangement-choice.ts) for the arrangement 레이어로.
-import { groupTree, type GroupMember } from "./group-arrangement";
+import { SIDEBAR_SHOW, groupTree, type GroupMember } from "./group-arrangement";
 import { DEFAULT_GROUP_NAME } from "./title";
 
 export interface LayersPort {
@@ -76,6 +76,11 @@ export async function arrangeLayers(port: LayersPort, options: ArrangeLayersOpti
     const applied = await port.commands.execute("core.layout.apply", { group: options.group ?? { name: options.name ?? DEFAULT_GROUP_NAME, card: roomCard }, tree, owner });
     const group = applied?.group;
     if (typeof group !== "string") throw new Error(`core.layout.apply named no group card: ${JSON.stringify(applied)}`);
+    // The member section stays on the room card in 레이어로, as the board draws it, so the room shows the right sidebar of the room card,
+    // the first card of the applied tree, that a 펼치기 hid (C244, core F2013).
+    const card = applied?.cards?.[0]?.card;
+    if (typeof card !== "string") throw new Error(`core.layout.apply named no room card: ${JSON.stringify(applied)}`);
+    await port.commands.execute(SIDEBAR_SHOW, { card, side: "right", shown: true });
     const kept: string[] = [];
     for (const card of applied?.cards ?? []) {
       for (const entry of card?.tabs ?? []) {

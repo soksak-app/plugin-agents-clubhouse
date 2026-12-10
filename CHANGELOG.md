@@ -14,7 +14,7 @@
 - C211: A press of a member row shows its layer with `core.layer.show` when core.grid marks its tab with `layer` true, and selects the tab otherwise; the room reads no core.layers and needs no newer core for it.
 - C211: The arrangement 레이어로 in src/room/layers-arrangement.ts, tested with a double of `core.layer.*`: it places every member closed and applies the room card alone, and a member press shows its layer; the room calls it once core and the agents plugin hold layers.
 - C211: The spec of 레이어로: every member terminal becomes a closed layer of core F1980 and the room card stands alone in the group; the code follows after the open points of the spec.
-- C244: The group arrangement hides the member section of the room card in 펼치기 and shows it in 탭으로, with `core.card.sidebar.show` of core F2013.
+- C244: The group arrangement hides the member section of the room card in 펼치기 and shows it in 탭으로 and 레이어로, with `core.card.sidebar.show` of core F2013.
 - C243: A report bubble ends with the bar of its progress, the kit Progress of core F1985; a core without it shows the Badge alone.
 - C242: 탭으로 puts every member terminal as a tab of one work card, and the room card carries the weight that makes it 660 points wide beside it (core F1974).
 - C241: A member asks the owner with a section that starts `@owner?:`, as the decision line of the protocol now says; the bubble shows the warn Badge `답 기다림` until the owner's next line.

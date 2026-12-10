@@ -64,6 +64,7 @@ describe("the arrangement in the chosen mode", () => {
     expect(h.calls).toEqual([
       ["core.layout.open", { plugin: "terminal", params: { session: "s-a", title: "Alpha" }, presentation: "layer", shown: false }],
       ["core.layout.apply", { group: { name: "moai", card: "room-card" }, tree: { tabs: [{ tab: "tab-room" }] }, owner: "tab-room" }],
+      ["core.card.sidebar.show", { card: "room-card", side: "right", shown: true }],
     ]);
   });
 
