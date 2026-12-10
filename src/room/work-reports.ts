@@ -3,7 +3,7 @@
 // `(report) <text>`, `(claim) <paths>` or `(release) <paths>`, which each other member reads in its next turn line
 // (docs/spec/room.md#conversation-first). The room injects an owner line that the owner sent during a relay, as an owner instruction,
 // into each working session, and into a blocked session when the event of core.sessions shows it working again, with
-// core.session.sendnow to a session that declares sendNow and with core.session.send otherwise (docs/spec/room.md#owner-follow-up). The room decides each claim at once in the
+// agents.session.sendnow to a session that declares sendNow and with agents.session.send otherwise (docs/spec/room.md#owner-follow-up). The room decides each claim at once in the
 // handler, which runs to its end before another handler, so two overlapping claims never both succeed. The claims of a turn are released
 // when the turn closes.
 import { declaresSendNow, sessionProgram } from "./session-channel";

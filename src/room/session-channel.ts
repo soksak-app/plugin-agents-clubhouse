@@ -1,9 +1,8 @@
-// The owner side of an owned session (C5, core docs/spec/plugins.md#owned-sessions). The room is the owner surface of its member
-// sessions. It sends a line with core.session.send {session, text}, which core pastes and ends with the `steer` input of the session,
-// or with core.session.sendnow {session, text}, which ends it with the `sendNow` input that the session declares; core refuses CR and
-// LF in both (core F1972). It reads the program state and the input of a session from its entry of core.sessions, where core gives
-// `program` as {state} or null and `input` as {steer, sendNow?}. The room names no plugin and no sidecar: the session identifier comes
-// from the summon relation (C3).
+// The input side of a member session (C5, C206, docs/spec/room.md#isolation). The agents service starts and owns each member session
+// (agents.session.start), and the room types into it only through agents: agents.session.send {session, text}, which core ends with
+// the `steer` input of the session, or agents.session.sendnow {session, text}, which ends it with the `sendNow` input that the session
+// declares; agents refuses CR and LF in both and passes the refusal of core through. The room reads the program state and the input of
+// a session from its entry of core.sessions, where core gives `program` as {state} or null and `input` as {steer, sendNow?}.
 
 export interface SessionCommandPort {
   commands: { execute(name: string, params: Record<string, unknown>): Promise<any> };
@@ -17,18 +16,17 @@ function checkSession(session: string): void {
   if (typeof session !== "string" || session === "") throw new Error("session must be a non-empty text");
 }
 
-// How core types a line into the session: `send` with the steer input, `sendnow` with the sendNow input (core F1972).
+// How agents types a line into the session: `send` with the steer input, `sendnow` with the sendNow input (agents A201).
 export type SendInput = "send" | "sendnow";
 
-// Returns the function that sends a line to the session with core.session.send, or with core.session.sendnow for `sendnow`. A refusal
-// of core rejects with its text; nothing is sent for an invalid session or text.
+// Returns the function that sends a line to the session with agents.session.send, or with agents.session.sendnow for `sendnow`. A
+// refusal of agents rejects with its text unchanged; nothing is sent for an invalid session or text.
 export function sessionSend(port: SessionCommandPort, session: string, input: SendInput = "send"): (text: string) => Promise<void> {
   checkSession(session);
-  const command = `core.session.${input}`;
+  const command = `agents.session.${input}`;
   return async (text: string) => {
     if (typeof text !== "string") throw new Error("send text must be a string");
-    const reply = await port.commands.execute(command, { session, text });
-    if (reply === null || typeof reply !== "object") throw new Error(`${command} reply is not an object`);
+    await port.commands.execute(command, { session, text });
   };
 }
 
@@ -46,10 +44,11 @@ export function declaresSendNow(sessions: unknown, session: string): boolean {
   return input.sendNow !== undefined;
 }
 
-// The sessions of a value of core.sessions whose owner is the surface; a room reattaches only to its own sessions after a restart.
-export function ownedSessionIds(sessions: unknown, surface: string): Set<string> {
+// The sessions that a value of core.sessions lists, whatever their owner: the agents service owns the member sessions, so the room
+// reattaches to a stored session while core.sessions lists it (docs/spec/room.md#restart).
+export function listedSessionIds(sessions: unknown): Set<string> {
   if (!Array.isArray(sessions)) throw new Error("core.sessions is not a list");
-  return new Set(sessions.filter((entry) => entry?.owner === surface).map((entry) => String(entry.session)));
+  return new Set(sessions.map((entry) => entry?.session).filter((id): id is string => typeof id === "string" && id !== ""));
 }
 
 // The program state of session in a value of core.sessions, the list of open sessions. A session that the list does not hold is

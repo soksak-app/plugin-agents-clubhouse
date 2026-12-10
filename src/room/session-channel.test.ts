@@ -1,10 +1,10 @@
-// The owner side of an owned session (C5) against the declared owner commands of core (core docs/spec/plugins.md#owned-sessions):
-// core.session.send and core.session.sendnow {session, text} answer {}, and the program state and the input of a
-// session are read from its entry of core.sessions. The port double answers with those shapes; no module is mocked.
+// The input side of a member session (C5, C206) against the commands of agents (agents A201, plugin.json of agents):
+// agents.session.send and agents.session.sendnow {session, text} answer null and pass a refusal of core through, and the program state
+// and the input of a session are read from its entry of core.sessions. The port double answers with those shapes; no module is mocked.
 import { describe, expect, it, vi } from "vitest";
-import { declaresSendNow, sessionProgram, sessionSend } from "./session-channel";
+import { declaresSendNow, listedSessionIds, sessionProgram, sessionSend } from "./session-channel";
 
-function port(reply: (name: string, params: Record<string, unknown>) => unknown = () => ({})) {
+function port(reply: (name: string, params: Record<string, unknown>) => unknown = () => null) {
   const calls: Array<[string, Record<string, unknown>]> = [];
   const execute = vi.fn(async (name: string, params: Record<string, unknown>) => {
     calls.push([name, params]);
@@ -13,17 +13,17 @@ function port(reply: (name: string, params: Record<string, unknown>) => unknown 
   return { calls, port: { commands: { execute } } };
 }
 
-describe("sessionSend (core F1972)", () => {
-  it("sends the line with core.session.send, which pastes it and types the steer input of the session", async () => {
+describe("sessionSend (agents A201)", () => {
+  it("sends the line with agents.session.send, which types the steer input of the session", async () => {
     const { calls, port: p } = port();
     await sessionSend(p, "s-1")("hello");
-    expect(calls).toEqual([["core.session.send", { session: "s-1", text: "hello" }]]);
+    expect(calls).toEqual([["agents.session.send", { session: "s-1", text: "hello" }]]);
   });
 
-  it("sends the line with core.session.sendnow, which types the sendNow input of the session", async () => {
+  it("sends the line with agents.session.sendnow, which types the sendNow input of the session", async () => {
     const { calls, port: p } = port();
     await sessionSend(p, "s-1", "sendnow")("now");
-    expect(calls).toEqual([["core.session.sendnow", { session: "s-1", text: "now" }]]);
+    expect(calls).toEqual([["agents.session.sendnow", { session: "s-1", text: "now" }]]);
   });
 
   it("refuses a session that is not a non-empty text, and sends nothing", () => {
@@ -39,17 +39,13 @@ describe("sessionSend (core F1972)", () => {
     expect(calls).toEqual([]);
   });
 
-  it("rejects with the refusal of core unchanged, such as a line break", async () => {
-    const { port: p } = port(() => {
-      throw new Error("core.session.send text must not contain CR or LF");
+  it("rejects with the refusal of agents unchanged, such as a line break or a session without sendNow", async () => {
+    const { port: p } = port((name, params) => {
+      if (name === "agents.session.sendnow") throw new Error(`session ${params.session} declares no sendNow input`);
+      throw new Error("text must not contain CR or LF");
     });
-    await expect(sessionSend(p, "s-1")("a\nb")).rejects.toThrow("core.session.send text must not contain CR or LF");
-  });
-
-  it("rejects a reply that is not an object", async () => {
-    const { port: p } = port(() => "ok");
-    await expect(sessionSend(p, "s-1")("x")).rejects.toThrow("core.session.send reply is not an object");
-    await expect(sessionSend(p, "s-1", "sendnow")("x")).rejects.toThrow("core.session.sendnow reply is not an object");
+    await expect(sessionSend(p, "s-1")("a\nb")).rejects.toThrow("text must not contain CR or LF");
+    await expect(sessionSend(p, "s-1", "sendnow")("x")).rejects.toThrow("session s-1 declares no sendNow input");
   });
 });
 
@@ -96,14 +92,13 @@ describe("sessionProgram", () => {
   });
 });
 
-describe("ownedSessionIds (docs/spec/room.md#restart)", () => {
-  it("lists the sessions of core.sessions that this surface owns", async () => {
-    const { ownedSessionIds } = await import("./session-channel");
+describe("listedSessionIds (docs/spec/room.md#restart)", () => {
+  it("lists every session of core.sessions, whatever its owner, because the agents service owns the member sessions", () => {
     const value = [
-      { session: "owned-a", owner: "tab-room", program: null },
-      { session: "owned-b", owner: "tab-other", program: null },
+      { session: "s-a", owner: "agents-service", program: null },
+      { session: "s-b", owner: "tab-other", program: null },
     ];
-    expect([...ownedSessionIds(value, "tab-room")]).toEqual(["owned-a"]);
-    expect(() => ownedSessionIds({}, "tab-room")).toThrow("core.sessions is not a list");
+    expect([...listedSessionIds(value)]).toEqual(["s-a", "s-b"]);
+    expect(() => listedSessionIds({})).toThrow("core.sessions is not a list");
   });
 });

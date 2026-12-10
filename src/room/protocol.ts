@@ -1,6 +1,6 @@
 // The room protocol (docs/spec/room.md#room-protocol). Each member session receives one line before its first relayed message: the
 // speaker labels, the quoted-data rule, the mention rule, the turn rule and the other members. The line goes in when the session first
-// reports idle, and its turn ends when core accepts the send (docs/spec/room.md#turn-end). core.session.send refuses CR and LF, so the
+// reports idle, and its turn ends when agents accepts the send (docs/spec/room.md#turn-end). agents.session.send refuses CR and LF, so the
 // protocol is one line.
 import type { RelayPorts } from "./room-relay";
 import { sessionProgram, sessionSend } from "./session-channel";

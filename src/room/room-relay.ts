@@ -300,9 +300,9 @@ async function runLeader(
   // turn after it only for an answer that it was not sent.
   const carried = new Map<string, number[]>();
   // Sends the record lines that the member has not been sent into its open turn through the submit queue of its session, after its turn
-  // line, with STEER_TEXT and core.session.send, or as an owner instruction with OWNER_INJECT_TEXT, with core.session.sendnow when the
+  // line, with STEER_TEXT and agents.session.send, or as an owner instruction with OWNER_INJECT_TEXT, with agents.session.sendnow when the
   // session declares sendNow, when the lines hold an owner line (docs/spec/room.md#owner-follow-up). A blocked session receives nothing
-  // until a value of core.sessions shows it not blocked. The sent number rises only when core accepts the line while the turn is still
+  // until a value of core.sessions shows it not blocked. The sent number rises only when agents accepts the line while the turn is still
   // open, so a line that arrives after the answer stays unsent and the next turn line carries it.
   const steer = (member: RelayGroupMember): void => {
     const turn = queuedTurns.get(member.id);

@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { createAnswerChannel } from "./answer";
 import { createRoomRecord } from "./room-record";
 import { createSubmitQueue } from "./submit-queue";
+import { sessionSend } from "./session-channel";
 import { OWNER_INJECT_TEXT, createWorkReports } from "./work-reports";
 
 type State = "idle" | "working" | "blocked";
@@ -22,10 +23,10 @@ function room(states: Record<string, State>, sendNow: string[] = []) {
   let value = () => Object.entries(states).map(([session, state]) => ({ session, program: { state }, input: inputOf(session, sendNow) }));
   const commands = {
     execute: async (name: string, params: Record<string, unknown>) => {
-      if (name !== "core.session.send" && name !== "core.session.sendnow") throw new Error(`unexpected command ${name}`);
+      if (name !== "agents.session.send" && name !== "agents.session.sendnow") throw new Error(`unexpected command ${name}`);
       sent.push(name);
       submitted.push({ session: params.session as string, text: params.text as string });
-      return {};
+      return null;
     },
   };
   const reports: string[] = [];
@@ -39,7 +40,7 @@ function room(states: Record<string, State>, sendNow: string[] = []) {
     changed: () => {},
     closed: (token) => work?.closed(token),
   });
-  const lines = createSubmitQueue({ commands });
+  const lines = createSubmitQueue((session, input, text) => sessionSend({ commands }, session, input)(text));
   work = createWorkReports({ answers, lines, sessions: () => value(), report: (where, text) => void reports.push(`${where}: ${text}`) }, record, () => MEMBERS);
   const set = (session: string, state: State) => {
     states = { ...states, [session]: state };
@@ -82,16 +83,12 @@ describe("path claims", () => {
 });
 
 describe("the submit queue", () => {
-  it("builds the next line of a session only after core answered the previous submit", async () => {
+  it("builds the next line of a session only after agents answered the previous send", async () => {
     const order: string[] = [];
     let answer: () => void = () => {};
-    const queue = createSubmitQueue({
-      commands: {
-        execute: (_name, params) => {
-          order.push(`submit ${params.text}`);
-          return new Promise((resolve) => (answer = () => resolve({})));
-        },
-      },
+    const queue = createSubmitQueue((_session, _input, text) => {
+      order.push(`submit ${text}`);
+      return new Promise<void>((resolve) => (answer = () => resolve()));
     });
     const first = queue.submit("s-a", () => (order.push("build 1"), { text: "1", accepted: () => order.push("accepted 1") }));
     const second = queue.submit("s-a", () => (order.push("build 2"), { text: "2", accepted: () => order.push("accepted 2") }));
@@ -146,13 +143,13 @@ describe("an owner line during a relay (docs/spec/room.md#owner-follow-up)", () 
     expect(r.submitted.map((entry) => entry.session)).toEqual(["s-b"]);
   });
 
-  it("is sent with core.session.sendnow to a session that declares sendNow, and with core.session.send to one that declares none", async () => {
+  it("is sent with agents.session.sendnow to a session that declares sendNow, and with agents.session.send to one that declares none", async () => {
     const r = room({ "s-a": "working", "s-b": "working", "s-c": "idle" }, ["s-a"]);
     r.record.append("owner", "stop and use port 4000");
     r.work.followUp();
     await flush();
     expect(r.submitted.map((entry) => entry.session)).toEqual(["s-a", "s-b"]);
-    expect(r.sent).toEqual(["core.session.sendnow", "core.session.send"]);
+    expect(r.sent).toEqual(["agents.session.sendnow", "agents.session.send"]);
     expect(r.reports).toEqual([]);
   });
 

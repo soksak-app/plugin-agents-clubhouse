@@ -102,7 +102,7 @@
       },
       {
         "name": "soksak-plugin-agents-clubhouse.conversation",
-        "description": "The conversation that the room shows: the entries of the room record in record order, speaker being owner, the identifier of a member, or clubhouse for a line of the room, and each member whose turn the room waits for, with its step (protocol until the protocol turn ends, turn while a turn line waits for a blocked session, answer until the answer arrives) and the program state of its session in core.sessions (null while core reports none, ended when core.sessions no longer lists it), and the session of each member with its sent and delivered numbers and the record lines that it has not received; each entry carries the sections of its answer, one per addressee, or [] without them, and receivedBy, the identifiers of the members that received it, in group order, the record length and the number of record lines that its next turn line carries. questions lists, for each waiting member whose program is blocked, the rows of the screen of its session that the room read when the program reported blocked, so the page shows the question and its answer button.",
+        "description": "The conversation that the room shows: the entries of the room record in record order, speaker being owner, the identifier of a member, or clubhouse for a line of the room, and each member whose turn the room waits for, with its step (protocol until the protocol turn ends, turn while a turn line waits for a blocked session, answer until the answer arrives) and the program state of its session in core.sessions (null while core reports none, ended when core.sessions no longer lists it), and the session of each member with its sent and delivered numbers and the record lines that it has not received; each entry carries the sections of its answer, one per addressee, or [] without them, and receivedBy, the identifiers of the members that received it, in group order, the record length and the number of record lines that its next turn line carries. questions lists, for each waiting member whose program is blocked, the rows of the question box that agents.session.meta read for its tab when the program reported blocked, so the page shows the question and its answer button.",
         "schema": {
           "type": "object",
           "properties": {
@@ -282,7 +282,7 @@
       },
       {
         "name": "soksak-plugin-agents-clubhouse.question.answer",
-        "description": "Select a choice of the question of a blocked member: reads the screen of its session again and types the arrow keys from the cursor to the choice and Enter. A choice that the screen no longer shows is refused and nothing is typed.",
+        "description": "Select a choice of the question of a blocked member: reads the question again with agents.session.meta and answers the choice with agents.session.respond, which refuses another question. A choice that the question no longer shows is refused and nothing is answered.",
         "params": {
           "type": "object",
           "properties": { "member": { "type": "string" }, "choice": { "type": "string" } },

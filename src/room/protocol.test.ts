@@ -23,11 +23,11 @@ function fakeCore(initial: Record<string, State | null>) {
     waiting: status.waiting,
     commands: {
       execute: async (name, params) => {
-        if (name !== "core.session.send") throw new Error(`unexpected command ${name}`);
+        if (name !== "agents.session.send") throw new Error(`unexpected command ${name}`);
         submitted.push({ session: params.session as string, text: params.text as string });
         set(params.session as string, "working");
         queueMicrotask(() => set(params.session as string, "idle"));
-        return {};
+        return null;
       },
     },
     surface: "room-1",
@@ -199,11 +199,11 @@ describe("createProtocolInjector", () => {
 
   it("reports a failed protocol turn and resolves with the refusal of the member", async () => {
     const core = fakeCore({ "s-1": "idle" });
-    core.ports.commands.execute = async () => { throw new Error("core.session.send refused"); };
+    core.ports.commands.execute = async () => { throw new Error("agents.session.send refused"); };
     const reports: string[] = [];
     const injector = createProtocolInjector(core.ports, (where, text) => void reports.push(`${where}: ${text}`));
-    expect(await injector.ensure(claude)).toEqual({ ok: false, reason: "member reviewer: core.session.send refused" });
-    expect(reports).toEqual(["room protocol: member reviewer: core.session.send refused"]);
+    expect(await injector.ensure(claude)).toEqual({ ok: false, reason: "member reviewer: agents.session.send refused" });
+    expect(reports).toEqual(["room protocol: member reviewer: agents.session.send refused"]);
   });
 
   it("ends without an error when the session ends before its protocol turn, and teaches the session that replaces it", async () => {
@@ -229,12 +229,12 @@ describe("createProtocolInjector", () => {
     expect(reports).toEqual([]);
   });
 
-  it("ends the protocol turn when core accepts the submit, while the program still works on it (docs/spec/room.md#turn-end)", async () => {
+  it("ends the protocol turn when agents accepts the send, while the program still works on it (docs/spec/room.md#turn-end)", async () => {
     const core = fakeCore({ "s-1": "idle" });
     core.ports.commands.execute = async (_name, params) => {
       core.submitted.push({ session: params.session as string, text: params.text as string });
       core.set("s-1", "working");
-      return {};
+      return null;
     };
     const injector = createProtocolInjector(core.ports, () => {});
     expect(await injector.ensure(claude)).toEqual({ ok: true });

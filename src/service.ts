@@ -9,7 +9,6 @@ import { createExpose } from "@soksak/plugin-api";
 import { createViewBridge } from "@soksak/plugin-api/view";
 import manifest from "../plugin.json";
 import { createProjectCollections } from "./room/collections";
-import { appliedSize, measuredCardSize } from "./room/card-size";
 import { createRoom } from "./room/room-core";
 import { createRoomService } from "./room/room-service";
 import type { ProgramReply } from "./room/login";
@@ -44,8 +43,6 @@ const service = createRoomService(
     status: (name, surface, source) => expose.status(name, () => source.read(), (listener: (value: unknown) => void) => source.subscribe(listener), { surface }),
     room: async (surface, start, changed) => {
       const project = (start.project ?? null) as { root?: unknown } | null;
-      let last: unknown = [];
-      const resized = new Set<() => void>();
       return createRoom(
         {
           surface,
@@ -62,20 +59,6 @@ const service = createRoomService(
             change: (key, next) => bridge.runtime.data.change(key, next, { surface }),
           }),
           watch,
-          // The sessions open at the applied size of the room surface, which core.surfaces reports (core docs/spec/exposure.md).
-          size: () => {
-            const ends = watch("core.surfaces", (value) => {
-              last = value;
-              for (const listener of [...resized]) listener();
-            });
-            return measuredCardSize({
-              size: () => appliedSize(last, surface, window.devicePixelRatio),
-              onResize: (listener) => {
-                resized.add(listener);
-                return () => void resized.delete(listener);
-              },
-            }).finally(() => void ends.then((end) => end()));
-          },
           readState: () => bridge.calls.request("tab.state.read", { surface }),
           writeState: (state) => bridge.calls.request("tab.state.write", { surface, state }).then(() => undefined),
           title: (title) => bridge.calls.request("tab.title", { surface, title }).then(() => undefined),

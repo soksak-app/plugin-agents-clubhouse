@@ -6,9 +6,7 @@ import { summonAndArrange, serialRunner } from "./trigger";
 import { createArrangementStatus } from "./arrangement";
 import { createMemberSessionStore } from "./session-store";
 import type { RoomDataApi } from "./session-store";
-import { createOpenedSessions, type LaunchValues, type MemberDefinition } from "./summon";
-
-const SIZE = { width: 480, height: 320, scale: 2 };
+import { agentsSessions, createOpenedSessions, type LaunchOptions, type MemberDefinition } from "./summon";
 
 function fakeData(): RoomDataApi {
   const docs = new Map<string, Record<string, unknown>>();
@@ -32,8 +30,8 @@ function fakeRoom(options: { feasible?: boolean; refuseOpen?: string } = {}) {
       commands: {
         execute: async (name: string, params: Record<string, unknown>) => {
           calls.push({ name, params });
-          if (name === "core.session.open") {
-            if (options.refuseOpen === params.plugin) throw new Error(`plugin ${params.plugin} declares no sessions`);
+          if (name === "agents.session.start") {
+            if (options.refuseOpen === params.definition) throw new Error(`role ${params.definition} is not a member of group ${params.group}`);
             opened += 1;
             return { session: `s-${opened}` };
           }
@@ -47,32 +45,30 @@ function fakeRoom(options: { feasible?: boolean; refuseOpen?: string } = {}) {
 }
 
 const DEFINITIONS: MemberDefinition[] = [
-  { id: "reviewer", name: "harness", plugin: "terminal", cwd: "/a" },
-  { id: "writer", name: "manager-lead", plugin: "terminal", cwd: "/b" },
+  { id: "reviewer", name: "harness", plugin: "terminal" },
+  { id: "writer", name: "manager-lead", plugin: "terminal" },
 ];
 
-// The values that agents.definition.launch answers for each definition.
-const LAUNCHES: Record<string, LaunchValues> = {
-  reviewer: { plugin: "terminal", params: { program: "claude", args: [], directory: "/a", role: "reviewer" }, cwd: "/a" },
-  writer: { plugin: "terminal", params: { program: "codex", args: [], directory: "/b", role: "writer" }, cwd: "/b" },
+// The options of agents.session.start for each definition.
+const OPTIONS: Record<string, LaunchOptions> = {
+  reviewer: { group: "makers", definition: "reviewer", project: "/p", directory: "/a", acceptAll: false, isolation: true, resume: [] },
+  writer: { group: "makers", definition: "writer", project: "/p", directory: "/b", acceptAll: false, isolation: false, resume: [] },
 };
-const launchOf = async (definition: MemberDefinition): Promise<LaunchValues> => LAUNCHES[definition.id]!;
+const optionsOf = async (definition: MemberDefinition): Promise<LaunchOptions> => OPTIONS[definition.id]!;
 const arrange = (d: Parameters<typeof summonAndArrange>[0], definitions: MemberDefinition[], starting: string[]) =>
-  summonAndArrange(d, definitions, starting, launchOf);
+  summonAndArrange(d, definitions, starting, optionsOf);
 
 function deps(room: ReturnType<typeof fakeRoom>["room"]) {
   return {
     summon: {
-      room,
       sessions: createMemberSessionStore(fakeData(), "room-1"),
       now: () => 1,
-      terminalPlugins: async () => ["terminal"],
-      openSessions: async () => [],
+      isOpen: () => false,
+      ...agentsSessions(room),
       opened: createOpenedSessions(),
     },
     arrange: { commands: room.commands, report: room.report, shownBy: () => null },
     status: createArrangementStatus(),
-    size: async () => SIZE,
     ended: () => false,
   };
 }
@@ -83,9 +79,9 @@ describe("summonAndArrange", () => {
     const d = deps(fake.room);
     const result = await arrange(d, DEFINITIONS, ["writer", "reviewer"]);
     expect(result).toEqual({ state: "group" });
-    const opens = fake.calls.filter((call) => call.name === "core.session.open");
-    expect(opens.map((call) => call.params.params)).toEqual([LAUNCHES.reviewer!.params, LAUNCHES.writer!.params]);
-    expect(opens[0]!.params).toMatchObject({ plugin: "terminal", size: SIZE });
+    const starts = fake.calls.filter((call) => call.name === "agents.session.start");
+    expect(starts.map((call) => call.params)).toEqual([OPTIONS.reviewer, OPTIONS.writer]);
+    expect(fake.calls.some((call) => call.name.startsWith("core.session."))).toBe(false);
     const apply = fake.calls.find((call) => call.name === "core.layout.apply");
     expect(apply).toBeDefined();
     // Each member tab carries the definition name as its title (terminal plugin docs/spec/tab-title.md).
@@ -109,10 +105,10 @@ describe("summonAndArrange", () => {
     expect(fake.calls).toEqual([]);
   });
 
-  it("rejects with the refusal of core and arranges nothing when a summon is refused", async () => {
-    const fake = fakeRoom({ refuseOpen: "terminal" });
+  it("rejects with the refusal of agents and arranges nothing when a summon is refused", async () => {
+    const fake = fakeRoom({ refuseOpen: "reviewer" });
     const d = deps(fake.room);
-    await expect(arrange(d, DEFINITIONS, ["reviewer"])).rejects.toThrow("plugin terminal declares no sessions");
+    await expect(arrange(d, DEFINITIONS, ["reviewer"])).rejects.toThrow("role reviewer is not a member of group makers");
     expect(fake.calls.some((call) => call.name === "core.layout.plan")).toBe(false);
   });
 });

@@ -1,15 +1,12 @@
 // The summon trigger of the room (C3-1) and the arrangement after it (C4). A change of the members summons the starting members with
 // summonMembers, then arranges the members that opened with arrangeMembers. The plugin of each member is the plugin of its definition.
 import { arrangeMembers, type ArrangementPort, type ArrangementState, type ArrangementStatus, type Member } from "./arrangement";
-import { summonMembers, type LaunchValues, type MemberDefinition, type SessionSize, type SummonDeps } from "./summon";
+import { summonMembers, type LaunchOptions, type MemberDefinition, type SummonDeps } from "./summon";
 
 export interface TriggerDeps {
   summon: SummonDeps;
   arrange: ArrangementPort;
   status: ArrangementStatus;
-  // The measured card size of the room for the sessions that open (core docs/spec/plugins.md#owned-sessions); it waits for a
-  // positive size.
-  size: () => Promise<SessionSize>;
 }
 
 // Summons the starting members and arranges the opened ones. A refused summon rejects with its text and arranges nothing.
@@ -17,9 +14,9 @@ export async function summonAndArrange(
   deps: TriggerDeps,
   definitions: MemberDefinition[],
   starting: string[],
-  launch: (definition: MemberDefinition) => Promise<LaunchValues>,
+  options: (definition: MemberDefinition) => Promise<LaunchOptions>,
 ): Promise<ArrangementState> {
-  const summoned = await summonMembers(deps.summon, { definitions, starting, size: deps.size, launch });
+  const summoned = await summonMembers(deps.summon, { definitions, starting, options });
   const members: Member[] = summoned.map((member) => {
     const definition = definitions.find((entry) => entry.id === member.id);
     if (definition === undefined) throw new Error(`summoned member ${member.id} has no definition`);

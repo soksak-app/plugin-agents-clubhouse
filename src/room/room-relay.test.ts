@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { EMPTY_TURN_TEXT, STEER_TEXT, TURN_RULE, TurnStopped, relayMessage, type ConversationBound, type RelayGroupMember, type RelayPorts } from "./room-relay";
 import { createRoomRecord, leaderRoute, settledRelay, type RoomRecord } from "./room-record";
 import { createSubmitQueue } from "./submit-queue";
+import { sessionSend } from "./session-channel";
 import { createAnswerChannel } from "./answer";
 import { createConversationStatus } from "./conversation-status";
 import { OWNER_INJECT_TEXT } from "./work-reports";
@@ -56,9 +57,9 @@ function mockCore(
     commands: {
       execute: async (name, params) => {
         const session = params.session as string;
-        if (name === "core.session.send" || name === "core.session.sendnow") {
+        if (name === "agents.session.send" || name === "agents.session.sendnow") {
           const text = params.text as string;
-          if (name === "core.session.sendnow" && sessions.find((entry) => entry.session === session)?.input?.sendNow === undefined) {
+          if (name === "agents.session.sendnow" && sessions.find((entry) => entry.session === session)?.input?.sendNow === undefined) {
             throw new Error(`session ${session} declares no sendNow input`);
           }
           const token = /\[@clubhouse\] turn (\S+)$/.exec(text);
@@ -67,7 +68,7 @@ function mockCore(
           commands.push(name);
           for (const waiter of waiters) if (submitted.length >= waiter.count) waiter.resolve();
           // A line without a token arrives during the open turn of the session, which the member answers in that turn (C197).
-          if (!token) return {};
+          if (!token) return null;
           setState(session, "working");
           if (options.vanishOn === session) {
             sessions = sessions.filter((entry) => entry.session !== session);
@@ -76,7 +77,7 @@ function mockCore(
             // The turn ends in the next macrotask, after every microtask of the submit.
             setImmediate(() => finish(session));
           }
-          return {};
+          return null;
         }
         throw new Error(`unexpected command ${name}`);
       },
@@ -96,7 +97,7 @@ function mockCore(
       return () => void listeners.delete(listener);
     },
   };
-  ports.lines = createSubmitQueue(ports);
+  ports.lines = createSubmitQueue((session, input, text) => sessionSend(ports, session, input)(text));
   // The member runs the answer command with the status; its program state stays as it is (docs/spec/room.md#turn-end).
   const answer = (session: string, status: "continue" | "settled", text = `answer of ${session}`) =>
     answers.deliver({ status, turn: turns.get(session)!, text, index: `index of ${session}` });
@@ -225,9 +226,9 @@ describe("relayMessage one member at a time", () => {
 
   it("rejects with the member and the refusal of core when a submit is refused", async () => {
     const core = mockCore([IDLE("s-1")]);
-    core.ports.commands.execute = async () => { throw new Error("core.session.send text must not contain CR or LF"); };
+    core.ports.commands.execute = async () => { throw new Error("agents.session.send text must not contain CR or LF"); };
     await expect(relayMessage(core.ports, [MEMBERS[0]], "hi", roomRecord("hi"), open("reviewer"))).rejects.toThrow(
-      "member reviewer: core.session.send text must not contain CR or LF",
+      "member reviewer: agents.session.send text must not contain CR or LF",
     );
   });
 });
@@ -421,10 +422,10 @@ describe("the room record across turns (docs/spec/room.md#room-record)", () => {
 
   it("a send whose submit core refused leaves no owner line, so repeated refused sends leave none", async () => {
     const core = mockCore([IDLE("s-1")]);
-    core.ports.commands.execute = async () => { throw new Error("core.session.send refused"); };
+    core.ports.commands.execute = async () => { throw new Error("agents.session.send refused"); };
     const record = roomRecord();
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      await expect(send(core, [MEMBERS[0]], record, "same message")).rejects.toThrow("member reviewer: core.session.send refused");
+      await expect(send(core, [MEMBERS[0]], record, "same message")).rejects.toThrow("member reviewer: agents.session.send refused");
     }
     expect(record.lines).toMatchObject([]);
     expect(record.delivered()).toEqual({});
@@ -1286,8 +1287,8 @@ describe("a turn that ends with read (C198)", () => {
 });
 
 // C197 (docs/spec/room.md#relay-rules, docs/spec/room.md#conversation-first): a record line addressed to a member with an open turn is sent
-// into that turn at once with core.session.send (steer), after the lines that the member has not been sent, and the member answers it in the
-// answer of that turn; an owner line goes with core.session.sendnow to a session that declares sendNow (docs/spec/room.md#owner-follow-up).
+// into that turn at once with agents.session.send (steer), after the lines that the member has not been sent, and the member answers it in the
+// answer of that turn; an owner line goes with agents.session.sendnow to a session that declares sendNow (docs/spec/room.md#owner-follow-up).
 describe("lines during an open turn (C197)", () => {
   const TEAM = [{ id: "lead", name: "Lead", session: "s-l" }, { id: "w1", name: "W1", session: "s-1" }, { id: "w2", name: "W2", session: "s-2" }];
   const leaderRecord = () => createRoomRecord([], {}, (speaker) => speaker, () => {}, {}, () => 0, {}, leaderRoute(() => "s-l", () => TEAM));
@@ -1310,7 +1311,7 @@ describe("lines during an open turn (C197)", () => {
     core.answer("s-1", "settled", "@Lead built on port 8080");
     await core.submits(3);
     expect(core.submitted[2]).toEqual({ session: "s-l", text: `${STEER_TEXT} | [@w1] @Lead built on port 8080` });
-    expect(core.commands).toEqual(["core.session.send", "core.session.send", "core.session.send"]);
+    expect(core.commands).toEqual(["agents.session.send", "agents.session.send", "agents.session.send"]);
     await tick();
     // The line raises sent as a turn line does; delivered rises with the answer of the open turn.
     expect(record.sent()["s-l"]).toBe(record.length("s-l"));
@@ -1347,7 +1348,7 @@ describe("lines during an open turn (C197)", () => {
     for (const session of ["s-l", "s-1", "s-2"]) expect(record.delivered()[session]).toBe(record.sent()[session]);
   });
 
-  it("sends an owner line during an open turn with core.session.sendnow to a session that declares sendNow, else with core.session.send", async () => {
+  it("sends an owner line during an open turn with agents.session.sendnow to a session that declares sendNow, else with agents.session.send", async () => {
     for (const sendNow of [true, false]) {
       const followers = new Set<() => void>();
       const core = mockCore([{ ...IDLE("s-l"), ...(sendNow ? { input: { steer: "\r", sendNow: "\x18\x13" } } : {}) }, IDLE("s-1"), IDLE("s-2")], { manual: true });
@@ -1358,7 +1359,7 @@ describe("lines during an open turn (C197)", () => {
       for (const listener of [...followers]) listener();
       await core.submits(2);
       expect(core.submitted[1]).toEqual({ session: "s-l", text: `${OWNER_INJECT_TEXT} | [@owner] use port 4000` });
-      expect(core.commands[1]).toBe(sendNow ? "core.session.sendnow" : "core.session.send");
+      expect(core.commands[1]).toBe(sendNow ? "agents.session.sendnow" : "agents.session.send");
       await new Promise<void>((resolve) => setImmediate(resolve));
       core.answer("s-l", "settled", "done on 4000");
       await relay;

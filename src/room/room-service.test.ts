@@ -213,7 +213,6 @@ describe("the commands of the room (C264)", () => {
         onAgentData: () => {},
         collections: { define: async () => {}, put: async () => "", get: async () => null, query: async () => [] },
         watch: async () => () => {},
-        size: async () => ({ width: 1, height: 1, scale: 1 }),
         readState: async () => null,
         writeState: async () => {},
         title: async () => {},

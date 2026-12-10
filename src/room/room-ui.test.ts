@@ -135,7 +135,7 @@ describe("ui/room.json", () => {
   });
 
   it("draws the transport status between the messages and the composer, only while the room cannot take a message or a member is not isolated (#F2119)", () => {
-    const children = (ROOM_SPEC as { children: Record<string, unknown>[] }).children;
+    const children = (ROOM_SPEC as unknown as { children: Record<string, unknown>[] }).children;
     expect(children.map((child) => child.kind)).toEqual(["Column", "Column", "Text", "Row"]);
     expect(children[2]).toEqual({ kind: "Text", props: { text: "/header/transport", size: "caption", tone: "muted" }, when: { eq: ["/header/transportShown", true] } });
     expect(JSON.stringify(children[0])).not.toContain('"/header/transport"');

@@ -1,11 +1,10 @@
-// Summoning (C3) against the declared owned-session commands: core.session.open {plugin, params, size} returns {session}, and a
-// refusal is an explicit error. The room port double answers with the declared shapes; the member session relation is the real
-// project data store (createMemberSessionStore) over an in-memory data API.
+// Summoning (C3, C206) through the commands of agents (agents A201/A202, plugin.json of agents): agents.session.start {group, definition,
+// project, acceptAll, agent?, resume, isolation, directory} answers {session}, and agents.session.end {session} answers null. The room
+// relation is real project data over an in-memory data API; the room port double answers with those shapes.
 import { describe, expect, it, vi } from "vitest";
-import { createOpenedSessions, summonMembers, type LaunchValues, type MemberDefinition, type SummonDeps, type SummonRequest } from "./summon";
+import { agentsSessions, createOpenedSessions, summonMembers, type LaunchOptions, type MemberDefinition, type SummonDeps } from "./summon";
 import { createMemberSessionStore, MEMBER_SESSIONS } from "./session-store";
 import type { RoomDataApi } from "./session-store";
-import type { RoomPort } from "./port";
 
 function fakeData(): RoomDataApi & { docs: Map<string, Record<string, unknown>> } {
   const docs = new Map<string, Record<string, unknown>>();
@@ -20,267 +19,191 @@ function fakeData(): RoomDataApi & { docs: Map<string, Record<string, unknown>> 
   };
 }
 
-// The plugin that runs a member is a fixture id that this test declares: the room reads it from the definitions, never from its code.
-const FIXTURE_PLUGIN = "fixture-terminal";
-
-// Two definitions that name the fixture plugin.
+// The plugin of the definitions is a fixture id that this test declares: the room reads it from the definitions, never from its code.
 const DEFINITIONS: MemberDefinition[] = [
-  { id: "alpha", name: "Alpha", plugin: FIXTURE_PLUGIN, cwd: "/work/app" },
-  { id: "beta", name: "Beta", plugin: FIXTURE_PLUGIN, cwd: "/work/app" },
+  { id: "alpha", name: "Alpha", plugin: "fixture-terminal" },
+  { id: "beta", name: "Beta", plugin: "fixture-terminal" },
 ];
 
-// The session values that agents.definition.launch answers for each fixture definition (agents docs/spec/definitions.md#soul-sessions):
-// alpha with the input of its CLI, beta, a CLI without an entry in the table of agents, without one (agents A189).
-const LAUNCHES: Record<string, LaunchValues> = {
-  alpha: { plugin: FIXTURE_PLUGIN, params: { program: "alpha-cli", args: [] }, cwd: "/work/app", input: { steer: "\r", sendNow: "\x18\x13" } },
-  beta: { plugin: FIXTURE_PLUGIN, params: { program: "beta-cli", args: ["--fast"] }, cwd: "/work/app" },
-};
-const launchOf = async (definition: MemberDefinition): Promise<LaunchValues> => LAUNCHES[definition.id]!;
+// The start options of the fixture members: alpha works in its worktree, isolated, with an agent and a resumed conversation.
+const optionsOf = (id: string): LaunchOptions => ({
+  group: "makers",
+  definition: id,
+  project: "/work/app",
+  acceptAll: true,
+  ...(id === "alpha"
+    ? { agent: "alpha-agent", resume: ["--resume", "conv-a"], isolation: true, directory: "/worktrees/alpha" }
+    : { resume: [], isolation: false, directory: "/work/app" }),
+});
 
-// summonMembers with the launch of the fixtures, unless a test gives its own.
-const summon = (deps: SummonDeps, request: Omit<SummonRequest, "launch"> & Partial<Pick<SummonRequest, "launch">>) =>
-  summonMembers(deps, { launch: launchOf, ...request });
+const request = (starting: string[], definitions = DEFINITIONS) => ({
+  definitions,
+  starting,
+  options: async (definition: MemberDefinition) => optionsOf(definition.id),
+});
 
-const SIZE = { width: 400, height: 300, scale: 2 };
-
-function roomPort(reply: (name: string, params: any) => unknown): { room: Pick<RoomPort, "commands">; calls: Array<{ name: string; params: any }> } {
-  const calls: Array<{ name: string; params: any }> = [];
-  const execute = vi.fn(async (name: string, params: any) => {
+// The agents commands over a port double: start answers a new session per call, end answers null.
+function agents(reply?: (name: string, params: Record<string, unknown>) => unknown) {
+  const calls: Array<{ name: string; params: Record<string, unknown> }> = [];
+  let counter = 0;
+  const execute = vi.fn(async (name: string, params: Record<string, unknown>) => {
     calls.push({ name, params });
-    return reply(name, params);
+    if (reply) return reply(name, params);
+    if (name === "agents.session.start") return { session: `s-${(counter += 1)}-${params.definition}` };
+    if (name === "agents.session.end") return null;
+    throw new Error(`unexpected command ${name}`);
   });
-  return { room: { commands: { execute } }, calls };
+  return { calls, commands: agentsSessions({ commands: { execute } }) };
 }
 
-let counter = 0;
-const openedSession = (_name: string, params: any) => ({ session: `s-${(counter += 1)}-${params.params.program}` });
+function deps(data: RoomDataApi, surface: string, open: string[], port = agents(), opened = createOpenedSessions()): SummonDeps & { calls: typeof port.calls } {
+  return {
+    sessions: createMemberSessionStore(data, surface),
+    now: () => 42,
+    isOpen: (session) => open.includes(session),
+    ...port.commands,
+    opened,
+    calls: port.calls,
+  };
+}
 
-// The sessions that core.sessions lists as open: a stored session that is not in this list was ended and is opened again.
-const openSessions = (...sessions: string[]) => async () => sessions;
-
-// The plugins of the terminal category that core.plugin-categories lists: the fixture plugin is one of them.
-const TERMINALS = async () => [FIXTURE_PLUGIN];
-
-describe("summonMembers — a member starts only in a terminal plugin", () => {
-  it("refuses a member whose plugin is not a terminal plugin before core.session.open, and names the plugin", async () => {
+describe("summonMembers — one agents session per starting member", () => {
+  it("starts each starting member with agents.session.start in definition order with its options, and stores the relation", async () => {
     const data = fakeData();
-    const sessions = createMemberSessionStore(data, "room-1");
-    const { room, calls } = roomPort(openedSession);
-    const definitions: MemberDefinition[] = [{ ...DEFINITIONS[0], plugin: "fixture-agent-only" }];
-    await expect(
-      summon({ room, sessions, now: () => 1, terminalPlugins: TERMINALS, openSessions: openSessions(), opened: createOpenedSessions() }, { definitions, starting: ["alpha"], size: async () => SIZE }),
-    ).rejects.toThrow("member alpha: plugin fixture-agent-only is not a terminal plugin");
-    expect(calls).toEqual([]);
-    expect(data.docs.size).toBe(0);
-  });
-});
-
-describe("summonMembers — an open member is reattached without the terminal check", () => {
-  it("reattaches an open session when core.plugin-categories fails, and reads the categories only for a member to open", async () => {
-    const data = fakeData();
-    const sessions = createMemberSessionStore(data, "room-1");
-    await sessions.put({ agentId: "alpha", sessionId: "s-open", cwd: "/work/app", savedAt: 1 });
-    const { room, calls } = roomPort(openedSession);
-    const out = await summon(
-      { room, sessions, now: () => 9, terminalPlugins: async () => { throw new Error("core.plugin-categories watch failed: refused"); }, openSessions: openSessions("s-open"), opened: createOpenedSessions() },
-      { definitions: DEFINITIONS, starting: ["alpha"], size: async () => SIZE },
-    );
-    expect(calls).toEqual([]);
-    expect(out).toEqual([{ id: "alpha", session: "s-open", opened: false }]);
-  });
-});
-
-describe("summonMembers — one owned session per starting member", () => {
-  it("opens each starting member with core.session.open in definition order, with the input of its launch, and stores the relation", async () => {
-    const data = fakeData();
-    const sessions = createMemberSessionStore(data, "room-1");
-    const { room, calls } = roomPort(openedSession);
-    const out = await summon({ room, sessions, now: () => 42, terminalPlugins: TERMINALS, openSessions: openSessions(), opened: createOpenedSessions() }, { definitions: DEFINITIONS, starting: ["alpha", "beta"], size: async () => SIZE });
-    expect(calls).toEqual([
-      { name: "core.session.open", params: { plugin: FIXTURE_PLUGIN, params: { program: "alpha-cli", args: [] }, size: SIZE, input: { steer: "\r", sendNow: "\x18\x13" } } },
-      { name: "core.session.open", params: { plugin: FIXTURE_PLUGIN, params: { program: "beta-cli", args: ["--fast"] }, size: SIZE } },
+    const d = deps(data, "room-1", []);
+    const out = await summonMembers(d, request(["beta", "alpha"]));
+    expect(d.calls).toEqual([
+      { name: "agents.session.start", params: optionsOf("alpha") },
+      { name: "agents.session.start", params: optionsOf("beta") },
     ]);
-    expect(out.map((r) => [r.id, r.opened])).toEqual([["alpha", true], ["beta", true]]);
-    expect(data.docs.get("room-1/alpha")).toEqual({ surface: "room-1", agentId: "alpha", sessionId: out[0].session, cwd: "/work/app", savedAt: 42 });
-    expect(data.docs.get("room-1/beta")?.sessionId).toBe(out[1].session);
+    expect(out).toEqual([
+      { id: "alpha", session: "s-1-alpha", opened: true },
+      { id: "beta", session: "s-2-beta", opened: true },
+    ]);
+    expect(data.docs.get("room-1/alpha")).toEqual({ surface: "room-1", agentId: "alpha", sessionId: "s-1-alpha", cwd: "/worktrees/alpha", savedAt: 42 });
+    expect(data.docs.get("room-1/beta")?.sessionId).toBe("s-2-beta");
     expect(data.docs.has(MEMBER_SESSIONS)).toBe(false);
   });
 
-  it("opens no session for a member that is not starting", async () => {
-    const sessions = createMemberSessionStore(fakeData(), "room-1");
-    const { room, calls } = roomPort(openedSession);
-    await summon({ room, sessions, now: () => 1, terminalPlugins: TERMINALS, openSessions: openSessions(), opened: createOpenedSessions() }, { definitions: DEFINITIONS, starting: ["beta"], size: async () => SIZE });
-    expect(calls.map((c) => c.params.params.program)).toEqual(["beta-cli"]);
+  it("starts no session for a member that is not starting", async () => {
+    const d = deps(fakeData(), "room-1", []);
+    await summonMembers(d, request(["beta"]));
+    expect(d.calls.map((call) => call.params.definition)).toEqual(["beta"]);
   });
 
-  it("reuses a stored session that core.sessions still lists and opens none for that member", async () => {
+  it("reuses a stored session that core.sessions lists under any owner, and asks no options for it", async () => {
     const data = fakeData();
-    const sessions = createMemberSessionStore(data, "room-1");
-    await sessions.put({ agentId: "alpha", sessionId: "s-existing", cwd: "/work/app", savedAt: 1 });
-    const { room, calls } = roomPort(openedSession);
-    const out = await summon({ room, sessions, now: () => 2, terminalPlugins: TERMINALS, openSessions: openSessions("s-existing"), opened: createOpenedSessions() }, { definitions: DEFINITIONS, starting: ["alpha"], size: async () => SIZE });
-    expect(calls).toEqual([]);
-    expect(out).toEqual([{ id: "alpha", session: "s-existing", opened: false }]);
+    const d = deps(data, "room-1", ["s-existing"]);
+    await d.sessions.put({ agentId: "alpha", sessionId: "s-existing", cwd: "/work/app", savedAt: 1 });
+    const options = vi.fn(async (definition: MemberDefinition) => optionsOf(definition.id));
+    const out = await summonMembers(d, { definitions: DEFINITIONS, starting: ["alpha", "beta"], options });
+    expect(options.mock.calls.map((call) => call[0].id)).toEqual(["beta"]);
+    expect(out).toEqual([
+      { id: "alpha", session: "s-existing", opened: false },
+      { id: "beta", session: "s-1-beta", opened: true },
+    ]);
+    expect(d.calls.map((call) => call.name)).toEqual(["agents.session.start"]);
   });
 
-  it("opens the member again when its stored session is no longer open, and replaces the relation", async () => {
+  it("starts the member again when its stored session is no longer listed, and replaces the relation", async () => {
     const data = fakeData();
-    const sessions = createMemberSessionStore(data, "room-1");
-    await sessions.put({ agentId: "alpha", sessionId: "s-ended", cwd: "/work/app", savedAt: 1 });
-    const { room, calls } = roomPort(openedSession);
-    const out = await summon({ room, sessions, now: () => 3, terminalPlugins: TERMINALS, openSessions: openSessions("s-other"), opened: createOpenedSessions() }, { definitions: DEFINITIONS, starting: ["alpha"], size: async () => SIZE });
-    expect(calls.map((c) => c.name)).toEqual(["core.session.open"]);
-    expect(out).toEqual([{ id: "alpha", session: out[0].session, opened: true }]);
-    expect(out[0].session).not.toBe("s-ended");
-    expect(data.docs.get("room-1/alpha")?.sessionId).toBe(out[0].session);
+    const d = deps(data, "room-1", ["s-other"]);
+    await d.sessions.put({ agentId: "alpha", sessionId: "s-ended", cwd: "/work/app", savedAt: 1 });
+    const out = await summonMembers(d, request(["alpha"]));
+    expect(out).toEqual([{ id: "alpha", session: "s-1-alpha", opened: true }]);
+    expect(data.docs.get("room-1/alpha")?.sessionId).toBe("s-1-alpha");
   });
 
-  it("a refusal of core rejects with its text, keeps the members opened before it, and stores nothing for the refused one", async () => {
+  it("a refusal of agents rejects with its text, keeps the members started before it, and stores nothing for the refused one", async () => {
     const data = fakeData();
-    const sessions = createMemberSessionStore(data, "room-1");
-    const { room } = roomPort((_name, params) => {
-      if (params.params.program === "beta-cli") throw new Error("plugin FIXTURE_PLUGIN declares no sessions");
-      return openedSession(_name, params);
+    let counter = 0;
+    const port = agents((name, params) => {
+      if (params.definition === "beta") throw new Error("plugin fixture-terminal is not a terminal plugin");
+      return { session: `s-${(counter += 1)}` };
     });
-    await expect(
-      summon({ room, sessions, now: () => 3, terminalPlugins: TERMINALS, openSessions: openSessions(), opened: createOpenedSessions() }, { definitions: DEFINITIONS, starting: ["alpha", "beta"], size: async () => SIZE }),
-    ).rejects.toThrow("plugin FIXTURE_PLUGIN declares no sessions");
+    await expect(summonMembers(deps(data, "room-1", [], port), request(["alpha", "beta"]))).rejects.toThrow(
+      "plugin fixture-terminal is not a terminal plugin",
+    );
     expect(data.docs.has("room-1/alpha")).toBe(true);
     expect(data.docs.has("room-1/beta")).toBe(false);
   });
 
   it("a reply without a session identifier rejects instead of storing an undefined session", async () => {
     const data = fakeData();
-    const sessions = createMemberSessionStore(data, "room-1");
-    const { room } = roomPort(() => ({ ok: true }));
-    await expect(
-      summon({ room, sessions, now: () => 4, terminalPlugins: TERMINALS, openSessions: openSessions(), opened: createOpenedSessions() }, { definitions: DEFINITIONS, starting: ["alpha"], size: async () => SIZE }),
-    ).rejects.toThrow("core.session.open reply has no session");
+    await expect(summonMembers(deps(data, "room-1", [], agents(() => ({ ok: true }))), request(["alpha"]))).rejects.toThrow(
+      "agents.session.start reply has no session",
+    );
     expect(data.docs.size).toBe(0);
   });
 
-  it("a size whose width, height or scale is not a positive number is refused before any session opens", async () => {
-    const sessions = createMemberSessionStore(fakeData(), "room-1");
-    const { room, calls } = roomPort(openedSession);
-    for (const size of [{ ...SIZE, width: 0 }, { ...SIZE, height: -1 }, { ...SIZE, scale: Number.NaN }]) {
-      await expect(
-        summon({ room, sessions, now: () => 5, terminalPlugins: TERMINALS, openSessions: openSessions(), opened: createOpenedSessions() }, { definitions: DEFINITIONS, starting: ["alpha"], size: async () => size }),
-      ).rejects.toThrow("size width, height and scale must be positive numbers");
-    }
-    expect(calls).toEqual([]);
-  });
-});
-
-describe("summonMembers — the size is measured only for a session that opens", () => {
-  it("a member whose stored session is open is reattached without a size, so a room without a laid-out card reattaches", async () => {
-    const sessions = createMemberSessionStore(fakeData(), "room-1");
-    await sessions.put({ agentId: "alpha", sessionId: "s-kept", cwd: "/work/app", savedAt: 1 });
-    const { room, calls } = roomPort(openedSession);
-    const out = await summon(
-      { room, sessions, now: () => 8, terminalPlugins: TERMINALS, openSessions: openSessions("s-kept"), opened: createOpenedSessions() },
-      {
-        definitions: DEFINITIONS,
-        starting: ["alpha"],
-        size: async () => ({ width: 0, height: 0, scale: 2 }),
-      },
-    );
-    expect(out).toEqual([{ id: "alpha", session: "s-kept", opened: false }]);
-    expect(calls).toEqual([]);
+  it("duplicate member identifiers are refused before any session starts", async () => {
+    const d = deps(fakeData(), "room-1", []);
+    await expect(summonMembers(d, request(["alpha"], [DEFINITIONS[0]!, DEFINITIONS[0]!]))).rejects.toThrow("member definitions must have unique ids");
+    expect(d.calls).toEqual([]);
   });
 });
 
 describe("summonMembers — the relation survives a restart", () => {
-  it("a new store over the same project data returns the session of the earlier summon", async () => {
+  it("a new store over the same project data returns the session of the earlier summon, which a later summon reuses", async () => {
     const data = fakeData();
-    const first = createMemberSessionStore(data, "room-1");
-    const { room } = roomPort(openedSession);
-    const out = await summon({ room, sessions: first, now: () => 6, terminalPlugins: TERMINALS, openSessions: openSessions(), opened: createOpenedSessions() }, { definitions: DEFINITIONS, starting: ["alpha"], size: async () => SIZE });
-    const restarted = createMemberSessionStore(data, "room-1");
-    await expect(restarted.get("alpha")).resolves.toMatchObject({ sessionId: out[0].session });
-  });
-});
-
-describe("summonMembers — definitions are validated at the boundary", () => {
-  it("duplicate member identifiers are refused before any session opens", async () => {
-    const sessions = createMemberSessionStore(fakeData(), "room-1");
-    const { room, calls } = roomPort(openedSession);
-    await expect(
-      summon({ room, sessions, now: () => 7, terminalPlugins: TERMINALS, openSessions: openSessions(), opened: createOpenedSessions() }, { definitions: [DEFINITIONS[0], DEFINITIONS[0]], starting: ["alpha"], size: async () => SIZE }),
-    ).rejects.toThrow("member definitions must have unique ids");
-    expect(calls).toEqual([]);
+    const first = await summonMembers(deps(data, "room-1", []), request(["alpha"]));
+    const restarted = deps(data, "room-1", [first[0]!.session]);
+    await expect(restarted.sessions.get("alpha")).resolves.toMatchObject({ sessionId: first[0]!.session });
+    expect(await summonMembers(restarted, request(["alpha"]))).toEqual([{ id: "alpha", session: first[0]!.session, opened: false }]);
+    expect(restarted.calls).toEqual([]);
   });
 });
 
 // The causes of a second session of one member (docs/spec/room.md#restart): a relation shared by two rooms, a relation that the store
-// refused to put, and a summon that runs before core.sessions lists the session that the previous summon opened.
+// refused to put, and a summon that runs before core.sessions lists the session that the previous summon started.
 describe("summonMembers — no second session of one member", () => {
   it("keeps the relations of two room surfaces of one project apart", async () => {
     const data = fakeData();
-    const { room } = roomPort(openedSession);
-    const first = await summon(
-      { room, sessions: createMemberSessionStore(data, "room-1"), now: () => 1, terminalPlugins: TERMINALS, openSessions: openSessions(), opened: createOpenedSessions() },
-      { definitions: DEFINITIONS, starting: ["alpha"], size: async () => SIZE },
-    );
-    const second = await summon(
-      { room, sessions: createMemberSessionStore(data, "room-2"), now: () => 2, terminalPlugins: TERMINALS, openSessions: openSessions(first[0].session), opened: createOpenedSessions() },
-      { definitions: DEFINITIONS, starting: ["alpha"], size: async () => SIZE },
-    );
-    expect(data.docs.get("room-1/alpha")?.sessionId).toBe(first[0].session);
-    expect(data.docs.get("room-2/alpha")?.sessionId).toBe(second[0].session);
-    expect(second[0].session).not.toBe(first[0].session);
+    const port = agents();
+    const first = await summonMembers(deps(data, "room-1", [], port), request(["alpha"]));
+    const second = await summonMembers(deps(data, "room-2", [first[0]!.session], port), request(["alpha"]));
+    expect(data.docs.get("room-1/alpha")?.sessionId).toBe(first[0]!.session);
+    expect(data.docs.get("room-2/alpha")?.sessionId).toBe(second[0]!.session);
+    expect(second[0]!.session).not.toBe(first[0]!.session);
   });
 
-  it("ends the session whose relation the store refused to put, and rejects with the reason", async () => {
+  it("ends the session whose relation the store refused to put with agents.session.end, and rejects with the reason", async () => {
     const data = fakeData();
     data.put = async () => {
       throw new Error("project data full");
     };
-    const { room, calls } = roomPort((name, params) => (name === "core.session.open" ? openedSession(name, params) : {}));
-    await expect(
-      summon(
-        { room, sessions: createMemberSessionStore(data, "room-1"), now: () => 1, terminalPlugins: TERMINALS, openSessions: openSessions(), opened: createOpenedSessions() },
-        { definitions: DEFINITIONS, starting: ["alpha"], size: async () => SIZE },
-      ),
-    ).rejects.toThrow(/^member alpha: the relation was not stored: project data full; session s-\d+-alpha-cli ended$/);
-    const opened = calls.find((call) => call.name === "core.session.open");
-    expect(opened).toBeDefined();
-    expect(calls.filter((call) => call.name === "core.session.end").map((call) => call.params.session)).toHaveLength(1);
+    const d = deps(data, "room-1", []);
+    await expect(summonMembers(d, request(["alpha"]))).rejects.toThrow(
+      "member alpha: the relation was not stored: project data full; session s-1-alpha ended",
+    );
+    expect(d.calls.map((call) => [call.name, call.params.session ?? call.params.definition])).toEqual([
+      ["agents.session.start", "alpha"],
+      ["agents.session.end", "s-1-alpha"],
+    ]);
   });
 
-  it("opens no second session when a summon runs before core.sessions lists the session of the previous summon", async () => {
+  it("names a failed agents.session.end with the reason of the refused relation", async () => {
     const data = fakeData();
-    const sessions = createMemberSessionStore(data, "room-1");
+    data.put = async () => {
+      throw new Error("project data full");
+    };
+    const port = agents((name) => {
+      if (name === "agents.session.end") throw new Error("session s-1 was not started by agents");
+      return { session: "s-1" };
+    });
+    await expect(summonMembers(deps(data, "room-1", [], port), request(["alpha"]))).rejects.toThrow(
+      "member alpha: the relation was not stored: project data full; agents.session.end s-1 failed: session s-1 was not started by agents",
+    );
+  });
+
+  it("starts no second session when a summon runs before core.sessions lists the session of the previous summon", async () => {
+    const data = fakeData();
+    const port = agents();
     const opened = createOpenedSessions();
-    const { room, calls } = roomPort(openedSession);
-    const deps = { room, sessions, now: () => 1, terminalPlugins: TERMINALS, openSessions: openSessions(), opened };
-    const first = await summon(deps, { definitions: DEFINITIONS, starting: ["alpha"], size: async () => SIZE });
-    const second = await summon(deps, { definitions: DEFINITIONS, starting: ["alpha"], size: async () => SIZE });
-    expect(calls.filter((call) => call.name === "core.session.open")).toHaveLength(1);
-    expect(second).toEqual([{ id: "alpha", session: first[0].session, opened: false }]);
-  });
-});
-
-describe("summonMembers — the session values of agents", () => {
-  it("opens a member with the values that its launch answers, and launches only the members that open", async () => {
-    const { room, calls } = roomPort(openedSession);
-    const sessions = createMemberSessionStore(fakeData(), "room-surface");
-    const launch = vi.fn(launchOf);
-    await sessions.put({ agentId: "alpha", sessionId: "s-stored", cwd: "/work/app", savedAt: 1 });
-    const out = await summon({ room, sessions, now: () => 8, terminalPlugins: TERMINALS, openSessions: openSessions("s-stored"), opened: createOpenedSessions() },
-      { definitions: DEFINITIONS, starting: ["alpha", "beta"], size: async () => SIZE, launch });
-    expect(launch.mock.calls.map((call) => call[0].id)).toEqual(["beta"]);
-    expect(out.map((member) => [member.id, member.opened])).toEqual([["alpha", false], ["beta", true]]);
-    expect(calls.map((call) => call.params)).toEqual([{ plugin: FIXTURE_PLUGIN, params: LAUNCHES.beta!.params, size: SIZE }]);
-  });
-
-  it("refuses a launch of another plugin or folder before core.session.open, and opens no session", async () => {
-    const { room, calls } = roomPort(openedSession);
-    const sessions = createMemberSessionStore(fakeData(), "room-surface");
-    const elsewhere = async () => ({ plugin: FIXTURE_PLUGIN, params: {}, cwd: "/other" });
-    await expect(
-      summon({ room, sessions, now: () => 9, terminalPlugins: TERMINALS, openSessions: openSessions(), opened: createOpenedSessions() },
-        { definitions: DEFINITIONS, starting: ["alpha"], size: async () => SIZE, launch: elsewhere }),
-    ).rejects.toThrow("member alpha: agents resolved plugin fixture-terminal in /other, not fixture-terminal in /work/app");
-    expect(calls).toEqual([]);
+    const d = deps(data, "room-1", [], port, opened);
+    const first = await summonMembers(d, request(["alpha"]));
+    const second = await summonMembers(d, request(["alpha"]));
+    expect(port.calls.filter((call) => call.name === "agents.session.start")).toHaveLength(1);
+    expect(second).toEqual([{ id: "alpha", session: first[0]!.session, opened: false }]);
   });
 });

@@ -15,8 +15,7 @@ import { readAgentDefinitions, startFolders, type AgentDataGet, type AgentDefini
 import type { Collections } from "./collections";
 import { createMemberSessionStore } from "./session-store";
 import { serialRunner, summonAndArrange, type TriggerDeps } from "./trigger";
-import { createOpenedSessions, type LaunchValues, type MemberDefinition, type SessionSize } from "./summon";
-import { createTerminalPlugins } from "./terminal-plugins";
+import { agentsSessions, createOpenedSessions, type LaunchOptions, type MemberDefinition } from "./summon";
 import { relayMessage as relayToReceivers, type RelayPorts } from "./room-relay";
 import { createSubmitQueue } from "./submit-queue";
 import { CLAIM_COMMAND, RELEASE_COMMAND, REPORT_COMMAND, createWorkReports, type WorkReports } from "./work-reports";
@@ -29,7 +28,7 @@ import { createMemberOpen, relayGroup } from "./member-open";
 import { MEMORY_INDEX_LIMIT, createProtocolInjector, type AgentPlace, type MemberWorktree, type ProtocolOutcome } from "./protocol";
 import { failedResume, resumeStart, type ConversationRecord } from "./resume";
 import { parseRoomState, serializedRoomState, type RoomState as RoomTabState } from "./room-state";
-import { ownedSessionIds, sessionProgram, shownByOf } from "./session-channel";
+import { listedSessionIds, sessionProgram, sessionSend, shownByOf } from "./session-channel";
 import { createQuestionReader, type MemberQuestion, showMember } from "./question";
 import { insertMention, mentionQuery } from "./mention-hint";
 import { groupMembers, readGroups, type AgentGroup, type RoomMember } from "./members";
@@ -43,8 +42,6 @@ import { roomUiLists, type RoomUiView } from "./room-ui";
 const EXPOSE = "soksak-plugin-agents-clubhouse";
 // The plugin whose stored definitions and accounts the room reads (agents docs/spec/definitions.md, dependencies in plugin.json).
 const AGENTS_PLUGIN = "agents";
-// The command of agents that resolves the session of a definition, which the room opens itself (agents docs/spec/definitions.md#soul-sessions).
-const AGENTS_LAUNCH = "agents.definition.launch";
 
 type Lang = "en" | "ko";
 
@@ -66,8 +63,6 @@ export interface RoomCorePorts {
   collections: Collections;
   /** Follows a status of core; the returned function ends the watch. */
   watch(name: string, listener: (value: unknown) => void): Promise<() => void>;
-  /** The card size of the room surface, for the sessions that it opens. */
-  size(): Promise<SessionSize>;
   /** The tab state of the surface, its title and its keep while a relay runs. */
   readState(): Promise<unknown>;
   writeState(state: unknown): Promise<void>;
@@ -304,24 +299,18 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
   }).then((end) => ends.push(end), (error: unknown) => report("core.roles", `status watch: ${message(error)}`));
   let sessionsArrived: () => void = () => {};
   const sessionsReady = new Promise<void>((resolve) => (sessionsArrived = resolve));
-  const terminalPlugins = createTerminalPlugins(
-    (onValue) => {
-      ports.watch("core.plugin-categories", onValue).then((end) => ends.push(end), (error: unknown) => report("core.plugin-categories", message(error)));
-    },
-    (text) => report("core.plugin-categories", text),
-  );
+  // The agents service starts and ends the member sessions (docs/spec/room.md#summon, C206).
+  const memberSessionCommands = agentsSessions(room);
   const trigger: TriggerDeps = {
     summon: {
-      room,
       sessions,
       now: () => ports.now(),
-      openSessions: async () => [...openSessionIds],
-      terminalPlugins,
+      isOpen: (session) => openSessionIds.has(session),
+      ...memberSessionCommands,
       opened: openedSessions,
     },
     arrange: { commands: room.commands, report, shownBy: (session) => shownByOf(sessionsValue, session) },
     status: arrangement,
-    size: () => ports.size(),
   };
   const ended = (session: string): boolean => endedRoomSession(session, roomSessions, taughtSessions, openSessionIds);
   // The first value of core.grid, whose cards list every tab with its params; the watch ends with that value.
@@ -394,7 +383,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
             folders.set(definition.id, kept.worktree);
             continue;
           }
-          await room.commands.execute("core.session.end", { session: memberSessions.get(definition.id)! });
+          await memberSessionCommands.end(memberSessions.get(definition.id)!);
           memberSessions.delete(definition.id);
           worktrees.delete(definition.id);
           record.append("clubhouse", `@${definition.name} starts a new session: its folder ${definition.cwd} left the repository ${kept.root}, and its worktree ${kept.worktree} stays`);
@@ -451,37 +440,32 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
         if (start.resuming === null) resuming.delete(definition.id);
         else resuming.set(definition.id, start.resuming);
       }
-      // The session of a starting member is resolved by agents.definition.launch; the room opens it and stays its owner
-      // (docs/spec/room.md#summon).
+      // A starting member opens through agents.session.start, which owns the session; the room passes the folder of the member and the
+      // isolation of its program (docs/spec/room.md#summon, #isolation).
       const memberDefinitions: MemberDefinition[] = definitions.map((definition) => ({
         id: definition.id,
         name: definition.name,
         plugin: definition.plugin,
-        cwd: folders.get(definition.id) ?? definition.cwd,
       }));
-      const launchOf = async (member: MemberDefinition): Promise<LaunchValues> => {
+      const optionsOf = async (member: MemberDefinition): Promise<LaunchOptions> => {
         if (group === null) throw new Error(`member ${member.id}: the room has no assigned group`);
         const project = ports.projectRoot;
         if (typeof project !== "string" || project === "") throw new Error(`member ${member.id}: the start values of the room name no project root`);
+        const definition = definitions.find((one) => one.id === member.id);
+        if (definition === undefined) throw new Error(`member ${member.id} has no agent definition`);
         const agent = isClaude(member.id) ? await agentOf(member.id) : null;
-        const reply = await room.commands.execute(AGENTS_LAUNCH, {
+        return {
           group,
           definition: member.id,
           project,
           acceptAll,
           isolation: isolatedMember(member.id),
-          directory: member.cwd,
+          directory: folders.get(member.id) ?? definition.cwd,
           resume: resumeArgs.get(member.id) ?? [],
           ...(agent === null ? {} : { agent }),
-        });
-        const launch = reply as LaunchValues | null;
-        if (launch === null || typeof launch !== "object" || typeof launch.plugin !== "string" || typeof launch.cwd !== "string" ||
-            launch.params === null || typeof launch.params !== "object") {
-          throw new Error(`member ${member.id}: ${AGENTS_LAUNCH} answered no session values`);
-        }
-        return launch;
+        };
       };
-      await summonAndArrange(trigger, memberDefinitions, starting, launchOf);
+      await summonAndArrange(trigger, memberDefinitions, starting, optionsOf);
       await closeEndedTabs(room.commands, await readGrid(), ended);
       for (const session of [...roomSessions]) if (!openSessionIds.has(session)) roomSessions.delete(session);
     })
@@ -516,7 +500,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
       stopState.update(busy, keptOpen());
     },
   });
-  const lines = createSubmitQueue(room);
+  const lines = createSubmitQueue((session, input, text) => sessionSend(room, session, input)(text));
   const relayPorts: RelayPorts = {
     commands: room.commands,
     answers,
@@ -576,7 +560,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
   // The questions of the blocked members by session, and the sessions whose screen the room reads (docs/spec/room.md#questions).
   const questions = new Map<string, { member: string; question: MemberQuestion }>();
   const questionReads = new Set<string>();
-  const questionReader = createQuestionReader(room, (text) => report("room question", text));
+  const questionReader = createQuestionReader(room);
   const conversationStatus = createConversationStatus(conversation, () => sessionsValue, () => deliveryEntries(), (entry) =>
     entry.speaker === "owner" || entry.speaker === "clubhouse" ? [] : answerSections(entry.text, members),
     () =>
@@ -637,7 +621,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
   ports.watch("core.sessions", (value) => {
     openSessionIds.clear();
     try {
-      for (const session of ownedSessionIds(value, surface)) openSessionIds.add(session);
+      for (const session of listedSessionIds(value)) openSessionIds.add(session);
       openedSessions.listed(openSessionIds);
     } catch (error) {
       report("core.sessions", message(error));
@@ -844,7 +828,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
         if (typeof choice !== "string" || choice === "") throw new Error("question.answer choice must be a non-empty text");
         const question = [...questions.entries()].find(([, entry]) => entry.member === member);
         if (question === undefined) throw new Error(`member ${member} has no question`);
-        return questionReader.answer(sessionsValue, member, question[0], question[1].question, choice);
+        return questionReader.answer(sessionsValue, member, question[0], choice);
       },
       [`${P}.member.show`]: async (params: unknown) => {
         const member = (params as { member?: unknown } | null)?.member;
