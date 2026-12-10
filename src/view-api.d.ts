@@ -120,3 +120,8 @@ declare module "@soksak/plugin-api/ui-kinds" {
   const kinds: Record<string, unknown>;
   export = kinds;
 }
+
+// The answer of a view call by the main page of core (view-answer.js of the package), which a test uses as the bridge of a view.
+declare module "@soksak/plugin-api/view-answer" {
+  export function answerViewCall(event: { id: number; command: string; params: unknown }, options: Record<string, unknown>): Promise<unknown>;
+}
