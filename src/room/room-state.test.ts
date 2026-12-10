@@ -6,7 +6,6 @@ import { parseRoomState, serializedRoomState, type RoomState } from "./room-stat
 
 const state: RoomState = {
   group: "group-1",
-  folded: false,
   conversation: [
     { speaker: "owner", text: "한 문장씩만", at: 1700000000000, elapsedMs: null, index: null },
     { speaker: "harness-harness", text: "여러분들, 저는 harness고\n커밋하는 일을 잘해요.", at: 1700000001000, elapsedMs: 900, index: "harness가 커밋을 잘한다고 소개했다." },
@@ -16,12 +15,23 @@ const state: RoomState = {
   addressed: { "owned-1": [0, 1] },
   delivered: { "owned-1": 2 },
   sent: { "owned-1": 2 },
-  turns: [{ turn: "t-1", session: "owned-1", member: "harness-harness", count: 2 }],
   worktrees: { "harness-harness": { root: "/work/game", worktree: "/home/p/soksak/worktrees/game-1a2b3c4d/tab-1/harness-harness", branch: "clubhouse/tab-1/harness-harness", integration: "main" } },
   conversations: { "harness-harness": { home: "/home/p/accounts/a", folder: "/home/p/soksak/worktrees/game-1a2b3c4d/tab-1/harness-harness", id: "6f1c2b9e-1d2a-4c3b-9e8f-0a1b2c3d4e5f" } },
+  harvest: { "owned-1": { generation: 0, from: 12, lines: [{ hash: "0123456789abcdef", count: 2, state: "sent" }] } },
+  keys: { "owned-1": "k-1" },
 };
 
 describe("parseRoomState", () => {
+  it("reads the reading state of each session, and a state written before it as {} (docs/spec/room.md#restart)", () => {
+    const { harvest: _harvest, keys: _keys, ...earlier } = state;
+    expect(parseRoomState(earlier)?.harvest).toEqual({});
+    expect(parseRoomState(earlier)?.keys).toEqual({});
+    expect(() => parseRoomState({ ...state, keys: { "owned-1": "" } })).toThrow("room tab state: keys must be an object of session to member key");
+    expect(() => parseRoomState({ ...state, harvest: { "owned-1": { generation: 0, from: -1, lines: [] } } })).toThrow(
+      "room tab state: harvest owned-1 must be {generation, from, lines: [{hash, count, state}]}",
+    );
+  });
+
   it("reads the group and the addressed lists (docs/spec/room.md#group)", () => {
     expect(parseRoomState(JSON.parse(serializedRoomState(state)))).toEqual(state);
   });
@@ -39,14 +49,12 @@ describe("parseRoomState", () => {
     expect(() => parseRoomState({ ...state, addressed: { "owned-1": [1] } })).toThrow("room tab state: delivered owned-1 must be an integer from 0 to 1, got 2");
   });
 
-  it("refuses a state of the earlier form without the open tokens", () => {
-    const { turns: _current, ...rest } = state;
-    expect(() => parseRoomState(rest)).toThrow("room tab state: turns must be an array of open tokens, got undefined");
-  });
-
-  it("refuses an open token of the earlier form with a kind, or a count beyond the conversation", () => {
-    expect(() => parseRoomState({ ...state, turns: [{ ...state.turns[0], kind: "answer" }] })).toThrow("room tab state: turns must hold");
-    expect(() => parseRoomState({ ...state, turns: [{ ...state.turns[0], count: 3 }] })).toThrow("count from 0 to 2");
+  // C217 (docs/spec/room.md#restart): the answer command that took the open tokens is gone, so a state of 0.0.36 or earlier reads without
+  // them, and a state without them reads too.
+  it("drops the open tokens of a state of 0.0.36 or earlier, and refuses tokens that are no array", () => {
+    const earlier = { ...state, turns: [{ turn: "t-1", session: "owned-1", member: "harness-harness", count: 2 }] };
+    expect(parseRoomState(earlier)).toEqual(state);
+    expect(() => parseRoomState({ ...state, turns: {} })).toThrow("room tab state: turns must be an array, got {}");
   });
 
   it("refuses to write a state over the 1048576 bytes of surface.unload, with its size", () => {
@@ -105,14 +113,18 @@ describe("parseRoomState", () => {
     );
   });
 
+  // C230: the member section moved to the card sidebar and has no fold; a state written before keeps folded, which the reader ignores.
+  it("reads a state written with the fold of the member section of 0.0.36 and ignores the fold", () => {
+    expect(parseRoomState({ ...state, folded: true })).toEqual(state);
+    expect(JSON.parse(serializedRoomState(state))).not.toHaveProperty("folded");
+  });
+
   it("reads back the state that the room wrote, with an answer of several lines", () => {
     expect(parseRoomState(JSON.parse(JSON.stringify(state)))).toEqual(state);
   });
 
   it("refuses a value of another form with the field and the value it found", () => {
     expect(() => parseRoomState({ ...state, folded: "no" })).toThrow('room tab state: folded must be true or false, got "no"');
-    const { folded: _f, ...withoutFold } = state;
-    expect(() => parseRoomState(withoutFold)).toThrow("room tab state: folded must be true or false, got undefined");
     expect(() => parseRoomState({ ...state, conversation: "x" })).toThrow("room tab state: conversation must be an array of {speaker, text, at, elapsedMs, index}");
     expect(() => parseRoomState({ ...state, protocolSessions: [3] })).toThrow(
       "room tab state: protocolSessions must be an array of session identifiers",
@@ -150,5 +162,35 @@ describe("parseRoomState", () => {
 
   it("is declared as the tab state format 4, the form with the conversation of each member (docs/spec/room.md#restart)", () => {
     expect(manifest.surface.unload).toEqual({ format: 4, maxBytes: 1048576 });
+  });
+});
+
+describe("the record form of C252 (docs/spec/room.md#restart)", () => {
+  const { conversation: _conversation, addressed: _addressed, ...rest } = state;
+  const recorded = {
+    ...rest,
+    record: { name: "room.jsonl", length: 2, size: 240, checkpoints: [{ index: 0, offset: 0 }], counts: { size: 2, by: { owner: 1, reviewer: 1 } }, sentCounts: { "owned-1": { size: 2, by: { owner: 1, reviewer: 1 } } } },
+    delivered: { "owned-1": 2 },
+    sent: { "owned-1": 2 },
+  };
+
+  it("reads record in place of conversation and addressed, with sent and delivered as record indexes", () => {
+    expect(parseRoomState(recorded)).toMatchObject({ record: recorded.record, delivered: { "owned-1": 2 }, sent: { "owned-1": 2 } });
+  });
+
+  it("refuses record together with the earlier form and a position past the record", () => {
+    expect(() => parseRoomState({ ...recorded, conversation: state.conversation })).toThrow("room tab state: ");
+    expect(() => parseRoomState({ ...recorded, sent: { "owned-1": 3 } })).toThrow("room tab state: sent owned-1 must be an integer from 2 to 2, got 3");
+  });
+
+  // Decision of 2026-12-09: the record keeps the counts of the entries and of the part before each sent index, so the open reads no part
+  // of the file in proportion to its size.
+  it("refuses counts of another form and a session of sent without its counts", () => {
+    expect(() => parseRoomState({ ...recorded, record: { ...recorded.record, counts: { size: 2 } } })).toThrow("room tab state: record must be");
+    expect(() => parseRoomState({ ...recorded, record: { ...recorded.record, sentCounts: {} } })).toThrow("room tab state: record sentCounts must name the sessions of sent, owned-1, got none");
+  });
+
+  it("still reads the earlier form, which the room moves into the record file at start", () => {
+    expect(parseRoomState(state)?.conversation).toEqual(state.conversation);
   });
 });

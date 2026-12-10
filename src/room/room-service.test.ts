@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Room, StatusSource } from "./room-core";
 import { createRoom } from "./room-core";
+import { memoryTabFile } from "./record-store";
 import { createRoomService, type CommandContext, type ServicePorts } from "./room-service";
 import { ROOM_SPEC } from "./room-spec";
 import type { RoomUiView } from "./room-ui";
@@ -20,14 +21,13 @@ const P = "soksak-plugin-agents-clubhouse";
 
 const viewWith = (texts: string[]): RoomUiView => ({
   state: {
-    header: { title: "", summary: [], resumable: false, resumeLabel: "", transport: "", transportShown: false, folded: false, unfolded: true, foldLabel: "", group: "", groups: [] },
-    composer: { hint: "", disabled: false, busy: false, stopEnabled: false, mood: "", moods: [], sendLabel: "", stopLabel: "" },
+    header: { title: "", summary: [], resumable: false, resumeLabel: "", transport: "", transportShown: false, group: "", groups: [] },
+    composer: { hint: "", disabled: false, busy: false, stopEnabled: false, sendLabel: "", stopLabel: "" },
     follow: { unseen: 0, label: "" },
     mention: { open: false },
     lang: "en",
   },
   lists: {
-    members: [],
     conversation: texts.map((text, index) => ({ key: String(index), value: { kind: "bubble", text } })),
     waiting: [],
     questions: [],
@@ -131,11 +131,11 @@ describe("the room service", () => {
   it("runs a command without a surface in the one room, and refuses it while two rooms are mounted", async () => {
     const { commands, mount } = await started();
     await mount("tab-1");
-    const fold = commands.get(`${P}.members.fold`)!;
-    await expect(fold({ folded: true }, { caller: { kind: "agent" } })).resolves.toEqual({ surface: "tab-1" });
+    const check = commands.get(`${P}.room.check`)!;
+    await expect(check({}, { caller: { kind: "agent" } })).resolves.toEqual({ surface: "tab-1" });
     await mount("tab-2");
-    await expect(fold({ folded: true }, { caller: { kind: "agent" } })).rejects.toThrow(`command ${P}.members.fold names no room: 2 rooms are mounted`);
-    await expect(fold({ folded: true }, { caller: { kind: "surface", surface: "tab-9" } })).rejects.toThrow("ui tab-9: not a mounted room");
+    await expect(check({}, { caller: { kind: "agent" } })).rejects.toThrow(`command ${P}.room.check names no room: 2 rooms are mounted`);
+    await expect(check({}, { caller: { kind: "surface", surface: "tab-9" } })).rejects.toThrow("ui tab-9: not a mounted room");
   });
 
   it("sends the whole state when core does not take the patch", async () => {
@@ -213,12 +213,15 @@ describe("the commands of the room (C264)", () => {
         onAgentData: () => {},
         collections: { define: async () => {}, put: async () => "", get: async () => null, query: async () => [] },
         watch: async () => () => {},
+        recordFile: memoryTabFile(),
+        onSettings: () => {},
         readState: async () => null,
         writeState: async () => {},
         title: async () => {},
         keep: async () => {},
         scroll: async (list, to) => void scrolls.push([list, to]),
         report: (where, text) => void reports.push(`${where}: ${text}`),
+        clear: () => {},
         changed: () => {},
         now: () => 0,
         uuid: () => "u",
@@ -227,8 +230,9 @@ describe("the commands of the room (C264)", () => {
     );
     expect(Object.keys(room.commands).sort()).toEqual([...declared.commands].sort());
     expect(Object.keys(room.statuses).sort()).toEqual([...declared.statuses].sort());
-    await expect(room.commands[`${P}.mood.set`]({ value: "glad" })).resolves.toEqual({ mood: "glad" });
-    expect(room.view().state.composer.mood).toBe("glad");
+    // The mood is a setting of the room (C228), and a page of the record reads from its tab file (C252).
+    await expect(room.commands[`${P}.conversation.read`]({})).resolves.toEqual({ surface: "tab-1", total: 0, from: 0, next: null, entries: [] });
+    expect(room.statuses[`${P}.members`]!.read()).toEqual({ members: [] });
     // The line times draw in the language of the room (ElapsedText form time, C199).
     expect(room.view().state.lang).toBe("en");
     await expect(room.commands[`${P}.mention.insert`]({ name: "Ann", text: "hi @a", caret: 5 })).resolves.toEqual({ text: "hi @Ann ", caret: 8 });

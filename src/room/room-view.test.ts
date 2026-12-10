@@ -1,10 +1,12 @@
-// The view model of the room (src/room/room-view.ts): the member cards, the conversation rows, the waiting lines and the question
-// boxes that the room shows, computed without the DOM, so the page and the service of a spec surface draw the same rows.
+// The view model of the room (src/room/room-view.ts): the member rows, the conversation rows, the waiting lines and the question
+// boxes that the room shows, computed without the DOM, so the service of a spec surface draws them (C204, C227, C230, C252).
 import { describe, expect, it } from "vitest";
 import type { ConversationValue, StatusEntry } from "./conversation-status";
 import { conversationRows, memberCards, questionRows, waitRows } from "./room-view";
 
+let next = 0;
 const entry = (speaker: string, text: string, more: Partial<StatusEntry> = {}): StatusEntry => ({
+  record: next++,
   speaker,
   text,
   at: null,
@@ -14,41 +16,44 @@ const entry = (speaker: string, text: string, more: Partial<StatusEntry> = {}): 
   receivedBy: [],
   ...more,
 });
-const value = (more: Partial<ConversationValue> = {}): ConversationValue => ({ entries: [], waiting: [], delivery: [], questions: [], ...more });
+const value = (more: Partial<ConversationValue> = {}): ConversationValue => {
+  const entries = more.entries ?? [];
+  // The record indexes of a value start at 0, as a record does.
+  entries.forEach((one, at) => (one.record = at));
+  return { total: entries.length, waiting: [], delivery: [], questions: [], ...more, entries };
+};
 const names: Record<string, string> = { a: "Alpha", b: "Beta Two" };
 const memberName = (id: string): string => names[id] ?? id;
 
 describe("memberCards", () => {
-  it("gives each member its name with the star of the leader, its initials, its state and the problem of the last check", () => {
+  it("gives each member its row of the member section with its state Dot and Badge: the problem of the check, the leader, the work", () => {
     const cards = memberCards(
       [{ id: "a", name: "Alpha", leader: true }, { id: "b", name: "Beta Two", leader: false }, { id: "c", name: "gamma", leader: false }],
-      (id) => id !== "c",
-      new Set(["a"]),
-      (id) => (id === "b" ? "folder /x does not exist" : null),
+      { open: (id) => id !== "c", waited: new Set(["a"]), asking: new Set(), problemOf: (id) => (id === "b" ? "folder /x does not exist" : null), progress: new Map(), finished: new Set(), shown: () => true },
       "en",
     );
-    expect(cards).toEqual([
-      { id: "a", name: "⭐ Alpha", initials: "AL", state: "answering", stateText: "answering", problem: false, dot: "work", tone: "acc" },
-      { id: "b", name: "Beta Two", initials: "BT", state: "idle", stateText: "folder /x does not exist", problem: true, dot: "wait", tone: "warn" },
-      { id: "c", name: "gamma", initials: "GA", state: "none", stateText: "no session", problem: false, dot: "idle", tone: "neutral" },
+    expect(cards.map((card) => [card.id, card.state, card.dot, card.badgeText, card.tone])).toEqual([
+      ["a", "work", "work", "leader", "acc"],
+      ["b", "idle", "wait", "failed", "err"],
+      ["c", "none", "idle", null, "neutral"],
     ]);
+    expect(cards[1]!.title).toBe("Beta Two · folder /x does not exist");
   });
 });
 
 describe("conversationRows", () => {
-  it("draws the owner on the right as You, a member on the left with its color, a round divider and a room line", () => {
+  it("draws the owner on the right by the owner name, a member on the left with its color and the mentions of its turn, and a room line; no divider (C227)", () => {
     const rows = conversationRows(
       value({ entries: [entry("owner", "build it"), entry("b", "plan", { elapsedMs: 12400, receivedBy: ["a"] }), entry("clubhouse", "settled")] }),
       ["a", "b"],
       memberName,
       "en",
     );
-    expect(rows.map((row) => [row.kind, row.key])).toEqual([["bubble", "entry-0"], ["divider", "round-1"], ["bubble", "entry-1"], ["system", "entry-2"]]);
-    expect(rows[0]).toMatchObject({ owner: true, who: "You", color: null, text: "build it", received: null });
-    expect(rows[1]).toMatchObject({ text: "round 1", index: null });
-    expect(rows[2]).toMatchObject({ owner: false, who: "Beta Two", color: 1, received: "received by Alpha" });
-    expect(rows[3]).toMatchObject({ text: "settled", at: null });
-    expect(conversationRows(value({ entries: [entry("owner", "go")] }), [], memberName, "ko")[0]).toMatchObject({ who: "나" });
+    expect(rows.map((row) => [row.kind, row.key])).toEqual([["bubble", "entry-0"], ["bubble", "entry-1"], ["system", "entry-2"]]);
+    expect(rows[0]).toMatchObject({ owner: true, who: "owner", color: null, text: "build it", received: null });
+    expect(rows[1]).toMatchObject({ owner: false, who: "Beta Two", color: 1, received: "received by Alpha" });
+    expect(rows[2]).toMatchObject({ text: "settled", at: null });
+    expect(conversationRows(value({ entries: [entry("owner", "go")] }), [], memberName, "ko")[0]).toMatchObject({ who: "방장" });
   });
 
   it("gives each line its start time for the host clock, and a bubble the finished time of its turn as text (C267)", () => {
@@ -58,7 +63,7 @@ describe("conversationRows", () => {
       memberName,
       "en",
     );
-    expect(rows.filter((row) => row.kind !== "divider").map((row) => ("at" in row ? row.at : undefined))).toEqual([1000, 2000, null]);
+    expect(rows.map((row) => ("at" in row ? row.at : undefined))).toEqual([1000, 2000, null]);
     expect(rows.find((row) => row.kind === "bubble")).toMatchObject({ at: 1000, elapsed: "12.4 s" });
   });
 
@@ -72,6 +77,13 @@ describe("conversationRows", () => {
     );
     const bubble = rows.find((row) => row.kind === "bubble" && !row.owner);
     expect(bubble).toMatchObject({ color: 0, sections: [{ to: "@all", text: "1" }, { to: "@owner", text: "2" }, { to: "@Beta Two", text: "3" }] });
+  });
+
+  it("draws the reports of a turn as one report bubble with its progress, and none while the setting hides them (C204, C240)", () => {
+    const entries = [entry("owner", "go"), entry("a", "(report 1/4) parsed"), entry("a", "(report 2/4) built")];
+    const [, report] = conversationRows(value({ entries }), ["a"], memberName, "en");
+    expect(report).toMatchObject({ kind: "report", who: "Alpha", progress: "2/4", fraction: 0.5, open: true });
+    expect(conversationRows(value({ entries }), ["a"], memberName, "en", { leader: null, reports: false }).map((row) => row.kind)).toEqual(["bubble"]);
   });
 
   it("gives each bubble and section the RichText blocks of its text, with mentions of the members (C266)", () => {

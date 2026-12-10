@@ -10,6 +10,7 @@ import { createViewBridge } from "@soksak/plugin-api/view";
 import manifest from "../plugin.json";
 import { createProjectCollections } from "./room/collections";
 import { createRoom } from "./room/room-core";
+import { viewTabFile } from "./room/record-store";
 import { createRoomService } from "./room/room-service";
 import type { ProgramReply } from "./room/login";
 
@@ -59,12 +60,23 @@ const service = createRoomService(
             change: (key, next) => bridge.runtime.data.change(key, next, { surface }),
           }),
           watch,
+          // The record file room.jsonl of the room tab (C252). The service names the spec surface in each call, as it does for its tab
+          // state (core plugin-ui.md, the presenting calls of a spec surface).
+          recordFile: viewTabFile((method, params) => bridge.calls.request(method, { ...(params as object), surface })),
+          // The settings of the plugin at each change: the mood and the report bubbles of the room (C228, C240).
+          onSettings: (listener) => {
+            void Promise.resolve(bridge.runtime.settings.on((values: unknown) => listener(values as Record<string, unknown>))).catch((error: unknown) =>
+              report("room settings", String((error as Error)?.message ?? error)),
+            );
+          },
           readState: () => bridge.calls.request("tab.state.read", { surface }),
           writeState: (state) => bridge.calls.request("tab.state.write", { surface, state }).then(() => undefined),
           title: (title) => bridge.calls.request("tab.title", { surface, title }).then(() => undefined),
           keep: (on) => bridge.calls.request("tab.keep", { surface, reason: "busy", on }).then(() => undefined),
           scroll: (list, to) => bridge.calls.request("ui.scroll", { surface, list, to }).then(() => undefined),
           report,
+          // A settled relay withdraws the error of the tab, as report shows it (C238).
+          clear: () => void bridge.calls.request("tab.error", null).catch(() => {}),
           changed,
           now: () => Date.now(),
           uuid: () => crypto.randomUUID(),

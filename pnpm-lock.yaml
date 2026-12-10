@@ -25,8 +25,8 @@ importers:
         specifier: https://github.com/soksak-app/kit/releases/download/v0.0.14/soksak-kit-0.0.14.tgz
         version: https://github.com/soksak-app/kit/releases/download/v0.0.14/soksak-kit-0.0.14.tgz
       '@soksak/plugin-api':
-        specifier: https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-plugin-api-0.0.61.tgz
-        version: https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-plugin-api-0.0.61.tgz(jsdom@31.0.1)
+        specifier: git+https://github.com/soksak-app/core.git#51e1e09f8e1ceb34a2d65323e0672215efd1c66a&path:/packages/plugin-api
+        version: https://codeload.github.com/soksak-app/core/tar.gz/51e1e09f8e1ceb34a2d65323e0672215efd1c66a#path:/packages/plugin-api(jsdom@31.0.1)
       '@types/node':
         specifier: ^24.10.1
         version: 24.19.2
@@ -347,9 +347,9 @@ packages:
     version: 0.0.14
     hasBin: true
 
-  '@soksak/plugin-api@https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-plugin-api-0.0.61.tgz':
-    resolution: {integrity: sha512-HQXfygsunzVWKYv6vX3CvRft1o0fv22BY6qQ44gBKAJnRaJlbPnxK3mYguN4xZwSTgXVF7F9rjLO8pJPoOOiMw==, tarball: https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-plugin-api-0.0.61.tgz}
-    version: 0.0.61
+  '@soksak/plugin-api@https://codeload.github.com/soksak-app/core/tar.gz/51e1e09f8e1ceb34a2d65323e0672215efd1c66a#path:/packages/plugin-api':
+    resolution: {gitHosted: true, integrity: sha512-9o4ieyKNqZb5kf/aL3elbzLUWQFRSP7NVk7C5I4Z4aWUUr9AZ2wgKJs5dRD+k02aeqpbhYe2d4vjjoRVnx5ITg==, path: /packages/plugin-api, tarball: https://codeload.github.com/soksak-app/core/tar.gz/51e1e09f8e1ceb34a2d65323e0672215efd1c66a}
+    version: 0.0.77
     peerDependencies:
       jsdom: ^30.0.1
     peerDependenciesMeta:
@@ -1012,7 +1012,7 @@ snapshots:
       ajv: 8.20.0
       smol-toml: 1.9.1
 
-  '@soksak/plugin-api@https://github.com/soksak-app/core/releases/download/v0.0.61/soksak-plugin-api-0.0.61.tgz(jsdom@31.0.1)':
+  '@soksak/plugin-api@https://codeload.github.com/soksak-app/core/tar.gz/51e1e09f8e1ceb34a2d65323e0672215efd1c66a#path:/packages/plugin-api(jsdom@31.0.1)':
     dependencies:
       es-module-lexer: 3.0.5
     optionalDependencies:

@@ -1,15 +1,16 @@
 // The message relay of the room (C5, docs/spec/room.md) over the members' owned sessions. The mentions of a message and the leader of the
-// group decide which members receive it (docs/spec/room.md#receivers). Each relayed line carries the token of
-// its turn, and the member delivers its answer with the declared answer command (docs/spec/room.md#answer); the turn ends when the
-// answer arrives (docs/spec/room.md#turn-end). Each turn line carries every line of the room record that its member has not received, and a
-// line that arrives during an open turn is sent into that turn at once (docs/spec/room.md#conversation-first). The turns of different
-// members run at the same time (docs/spec/room.md#relay-rules).
+// group decide which members receive a line (docs/spec/room.md#receivers). The room types each line into the member session at once, as
+// its owner, and reads the reply of each turn from the items of the session through the agents plugin, keyed by the line that it typed
+// (C206, C217, docs/spec/room.md#delivery, docs/spec/room.md#replies). Each line carries every record line addressed to its member that it
+// has not been sent (docs/spec/room.md#conversation-first). The lines of different members run at the same time
+// (docs/spec/room.md#relay-rules), and the conversation ends when no member has a waiting line and no line waits to be typed
+// (docs/spec/room.md#conversation).
 import { formatISO } from "date-fns";
 import { declaresSendNow, sessionProgram, type SessionCommandPort } from "./session-channel";
 import { OWNER_INJECT_TEXT } from "./work-reports";
 import { mentionedMembers, mentionsAll } from "./mention";
-import type { AnswerChannel, AnswerStatus } from "./answer";
-import type { SubmitQueue } from "./submit-queue";
+import type { HarvestEvent } from "./harvest";
+import type { QueuedLine, SubmitQueue } from "./submit-queue";
 import type { PendingLines, RoomRecord } from "./room-record";
 import type { BeginWaiting } from "./conversation-status";
 
@@ -24,7 +25,7 @@ export interface NamedRelayMember extends RelayMember {
   name: string;
 }
 
-// A member of the group of the room: its open session that received the room protocol, or null until its first turn opens one
+// A member of the group of the room: its open session that received the room protocol, or null until its first line opens one
 // (docs/spec/room.md#receivers).
 export interface RelayGroupMember {
   id: string;
@@ -32,52 +33,49 @@ export interface RelayGroupMember {
   session: string | null;
 }
 
-// The rule of each turn line (docs/spec/room.md#room-protocol): the room cannot read the terminal of a member.
-// The preface of a turn line, before the record lines that the member has not received, and the room line of a turn of a member that
-// has received every record line, which still runs and takes an answer with a status (docs/spec/room.md#relay-rules).
+// The preface of a line that starts a turn, before the record lines that the member has not been sent (docs/spec/room.md#relay-rules).
 export const TURN_TEXT = "네 차례야. 아래는 네가 아직 못 본 기록이야.";
-export const EMPTY_TURN_TEXT = "네 차례야. 네가 아직 못 본 기록은 없어.";
-// The preface of a line that the room sends into an open turn, before the record lines that arrived during the turn; the member answers
-// them in the answer of that turn (C197, docs/spec/room.md#relay-rules).
+// The preface of a line that the room types while the member has a waiting line, before the record lines that arrived since; the member
+// answers them in the reply of that turn (C197, docs/spec/room.md#relay-rules).
 export const STEER_TEXT = "[@clubhouse] 작업 중에 온 줄이야. 지금 답에서 함께 답해.";
-// A member that writes a note while its background agents run spends tokens on text that nobody reads, so the rule names that case
-// (docs/spec/room.md#room-protocol).
-export const TURN_RULE = "answer through the room only: reply to the speakers, put a message to the owner in @owner:, end every step with the single text . and nothing else, also while background work runs";
+// The rule of each turn line (docs/spec/room.md#room-protocol): the room reads the reply from the session of the member, so the member
+// writes it as the text of its turn.
+export const TURN_RULE = "reply in plain text; your reply goes to the room; address with @name, a message to the owner with @owner:";
 
-export interface MemberAnswer {
+// A reply that the relay recorded.
+export interface MemberReply {
   id: string;
   text: string;
-  // The state that the answer declares (docs/spec/room.md#settling).
-  status: AnswerStatus;
-  // The milliseconds from the submit of the turn line to the arrival of the answer (docs/spec/room.md#timing).
-  elapsedMs: number;
-  // The index sentence of the answer (docs/spec/room.md#index-sentence).
-  index: string;
-  // The position of the record line of the answer, once the room appended it.
-  line?: number;
+  // The milliseconds from the first line of the turn to the reply, null for a turn whose first line the relay did not type
+  // (docs/spec/room.md#timing).
+  elapsedMs: number | null;
+  // The record index of the reply.
+  line: number;
 }
 
-// Appends the answer to the record and keeps the index of its line.
-function appendAnswer(record: RoomRecord, answer: MemberAnswer): void {
-  record.append(answer.id, answer.text, { elapsedMs: answer.elapsedMs, index: answer.index });
-  answer.line = record.lines.length - 1;
+// The replies of the member sessions as the relay follows them (docs/spec/room.md#replies).
+export interface RelayHarvest {
+  // Whether the session has a typed line that waits for the end of its turn.
+  awaiting(session: string): boolean;
+  // Ends the waiting lines of the session without a reply, as conversation.stop does.
+  drop(session: string): void;
+  // Calls the listener with each event of the reader; the listener returns whether it handled the event, so the room records a reply that
+  // no relay handled itself. The returned function ends the watch.
+  on(listener: (event: HarvestEvent) => boolean | void): () => void;
 }
 
 export interface RelayPorts extends SessionCommandPort {
-  // The open turns of the members and the handler of the answer command.
-  answers: AnswerChannel;
+  harvest: RelayHarvest;
   // The submit queue of each member session.
   lines: SubmitQueue;
-  // The surface of the room, which the answer command of a member names.
+  // The surface of the room, which the lines of the room name.
   surface: string;
   // The current value of core.sessions, the list of open sessions.
   sessions(): unknown;
   // Calls the listener with each new value of core.sessions; the returned function ends the watch.
   watchSessions(listener: (value: unknown) => void): () => void;
-  // Names a member whose turn the room waits for in the conversation status (docs/spec/room.md#conversation-status).
+  // Names a member that the room waits for in the conversation status (docs/spec/room.md#conversation-status).
   waiting: BeginWaiting;
-  // Resolves when the last write of the tab state has completed, and rejects with its failure (docs/spec/room.md#restart).
-  persisted(): Promise<void>;
   // Opens the session of a member without one: summons it, arranges its tab and submits the room protocol, and resolves with the
   // session; it rejects with the reason when the member does not start (docs/spec/room.md#receivers).
   open(member: { id: string; name: string }): Promise<string>;
@@ -87,18 +85,17 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-// Resolves true when the session has no open turn and its program is not blocked: a session with an open token waits for its answer, and
-// a blocked session waits for the next value of core.sessions that shows it not blocked, because a question of its program would take
-// the line as its answer (docs/spec/room.md#turn-end). An idle or a working session takes the line at once, because the program queues
-// a line typed while it works. The wait is the step `turn` of the conversation status. A stop of the owner ends the wait with false.
+// Resolves true when the program of the session is not blocked: a blocked session waits for the next value of core.sessions that shows
+// it not blocked, because a question of its program would take the line as its answer (docs/spec/room.md#turn-end). An idle or a working
+// session takes the line at once (C206, docs/spec/room.md#delivery). The wait is the step `turn` of the conversation status. A stop of the
+// owner ends the wait with false.
 async function lineFree(ports: RelayPorts, member: RelayMember, stopping?: ConversationBound["stopping"]): Promise<boolean> {
   const session = member.session;
-  if (ports.answers.has(session)) await ports.answers.settled(session);
   const stateOf = (value: unknown): string => {
     try {
       return sessionProgram(value, session) ?? "none";
     } catch {
-      // A session that core.sessions no longer lists, or a value that the relay cannot read, ends the wait; the turn reports it.
+      // A session that core.sessions no longer lists, or a value that the relay cannot read, ends the wait; the submit reports it.
       return "unreadable";
     }
   };
@@ -130,86 +127,7 @@ function leftNote(lines: PendingLines, surface: string): string {
   const left = lines.left;
   if (left === null) return "";
   const time = (at: number | null): string => (at === null ? "-" : formatISO(at));
-  return `[@clubhouse] ${left.count} earlier lines for you, entries ${left.first} to ${left.last} of the conversation from ${time(left.firstAt)} to ${time(left.lastAt)}, are not in this line; read them with sok status soksak-plugin-agents-clubhouse.conversation --surface ${surface} | `;
-}
-
-// Sends one member its turn line, the turn preface with the record lines that it has not received or the room line of an empty turn,
-// followed by the token of its turn, and resolves with its answer, or with null when the member ends the turn with read
-// (docs/spec/room.md#relay-rules). The answer ends the turn and raises the
-// delivered number of the session; the room reads no program state to end the turn (docs/spec/room.md#turn-end). `accepted` runs after
-// core accepted the submit, and `queued` runs with the token when the turn line enters the submit queue of the session. A refused submit and a session that leaves core.sessions reject with the member identifier and the reason,
-// and a stop of the owner rejects with TurnStopped.
-async function relayToMember(
-  ports: RelayPorts,
-  member: RelayMember,
-  record: RoomRecord,
-  accepted: () => void,
-  stopping?: ConversationBound["stopping"],
-  queued: (turn: string) => void = () => {},
-): Promise<MemberAnswer | null> {
-  if (!(await lineFree(ports, member, stopping))) throw new TurnStopped();
-  let turn;
-  try {
-    turn = ports.answers.open(member.session, member.id, record.length(member.session));
-  } catch (error) {
-    throw new Error(`member ${member.id}: ${messageOf(error)}`);
-  }
-  // The tab state that holds the token is written before the line is submitted, so a reload of the page never leaves the member with a
-  // token that the next page cannot restore (docs/spec/room.md#restart).
-  try {
-    await ports.persisted();
-  } catch (error) {
-    turn.close();
-    throw new Error(`member ${member.id}: the tab state with its turn token was not written: ${messageOf(error)}`);
-  }
-  const end = `[@clubhouse] ${TURN_RULE} | [@clubhouse] turn ${turn.turn}`;
-  let submittedAt = 0;
-  // The room waits for the answer of the member from the submit of its line until the turn ends.
-  const endWait = ports.waiting(member, "answer");
-  const stops: (() => void)[] = [];
-  try {
-    const ended = new Promise<never>((_resolve, reject) => {
-      // A session that core.sessions no longer lists, or a value that the relay cannot read, ends the turn with its error.
-      stops.push(ports.watchSessions((value) => {
-        try {
-          sessionProgram(value, member.session);
-        } catch (error) {
-          reject(error);
-        }
-      }));
-      if (stopping) stops.push(stopping(() => reject(new TurnStopped())));
-    });
-    // The line is built at the head of the submit queue of the session, from its sent number (docs/spec/room.md#work-reports).
-    const submitted = ports.lines
-      .submit(member.session, () => {
-        const lines = record.pending(member.session, member.id);
-        const count = lines === null ? record.length(member.session) : lines.count;
-        return {
-          text: `[@clubhouse] ${lines === null ? EMPTY_TURN_TEXT : `${TURN_TEXT} | ${leftNote(lines, ports.surface)}${lines.text}`} | ${end}`,
-          accepted: () => {
-            submittedAt = record.now();
-            record.markSent(member.session, count);
-          },
-        };
-      })
-      .then(() => accepted());
-    queued(turn.turn);
-    // The submit ends no turn: after it the turn waits for the answer.
-    const submitWatch = submitted.then(() => new Promise<never>(() => {}));
-    ended.catch(() => {});
-    submitWatch.catch(() => {});
-    const reply = await Promise.race([turn.answer, ended, submitWatch]);
-    // A read ends the turn without an answer (C198).
-    if (reply === null) return null;
-    return { id: member.id, text: reply.text, status: reply.status as AnswerStatus, elapsedMs: record.now() - submittedAt, index: reply.index };
-  } catch (error) {
-    if (error instanceof TurnStopped) throw error;
-    throw new Error(`member ${member.id}: ${messageOf(error)}`);
-  } finally {
-    for (const stop of stops) stop();
-    endWait();
-    turn.close();
-  }
+  return `[@clubhouse] ${left.count} earlier lines omitted: entries ${left.first} to ${left.last} of the conversation from ${time(left.firstAt)} to ${time(left.lastAt)}; read them with sok status soksak-plugin-agents-clubhouse.conversation --surface ${surface} | `;
 }
 
 // The bound of the conversation of one message (docs/spec/room.md#conversation): whether the owner stopped the conversation, which has no
@@ -217,252 +135,262 @@ async function relayToMember(
 export interface ConversationBound {
   stopped(): boolean;
   accepted(): void;
-  // Subscribes to the stop of the owner, which ends a turn that waits for a blocked session or for its answer; the returned function
-  // ends the subscription.
+  // Subscribes to the stop of the owner, which ends the waits of the conversation; the returned function ends the subscription.
   stopping?: (listener: () => void) => () => void;
   // The identifier of the leader of the group, which receives every message of the owner (docs/spec/room.md#leader).
   leader: string;
-  // Subscribes to the owner lines that the owner sends during the relay, so a member of the relay without an open turn takes its turn
-  // for the line at once (docs/spec/room.md#owner-follow-up); the returned function ends the subscription.
+  // Subscribes to the owner lines that the owner sends during the relay (docs/spec/room.md#owner-follow-up); the returned function ends
+  // the subscription.
   followUps?: (listener: () => void) => () => void;
 }
 
-// The stop of the owner ended a turn that waited for a blocked session or for its answer.
+// The stop of the owner ended a wait of the relay for a blocked session or for the open of a member.
 export class TurnStopped extends Error {
   constructor() {
     super("the owner stopped the conversation");
   }
 }
 
-// Whether the member has record lines that it has not received other than the settled answers of this relay: each answer is a line
-// that the other members have not received, so a turn for each settled answer would never end (docs/spec/room.md#settling).
-function unreceivedBesidesSettled(record: RoomRecord, member: RelayMember, answers: MemberAnswer[]): boolean {
-  const settled = new Set(answers.filter((answer) => answer.status === "settled").map((answer) => answer.line));
-  return record.unsent(member.session, member.id).some((index) => !settled.has(index));
+// The members that a reply starts by the relay rules (docs/spec/room.md#mentions): a reply of the leader starts the workers that it
+// mentions, and with `@all` every worker, the named workers first; a reply of a worker starts the leader, which receives every line, and
+// the workers that it mentions, and its `@all` starts no turn.
+function replyTargets<T extends { id: string; name: string }>(speaker: string, text: string, leader: T, workers: T[]): T[] {
+  const others = workers.filter((member) => member.id !== speaker);
+  const named = mentionedMembers(text, others);
+  if (speaker === leader.id) return mentionsAll(text) ? [...named, ...others.filter((member) => !named.includes(member))] : named;
+  return [leader, ...named];
 }
 
-// The members whose last answer of the relay declares `continue`, in member order.
-function continuing<T extends { id: string }>(answers: MemberAnswer[], members: T[]): T[] {
-  const last = new Map<string, MemberAnswer["status"]>();
-  for (const answer of answers) last.set(answer.id, answer.status);
-  return members.filter((member) => last.get(member.id) === "continue");
+// The members that a line of the owner starts (docs/spec/room.md#receivers): the mentioned workers in the order of their first mention,
+// every other worker after them when the line mentions `@all`, and the leader; all of them start at once.
+function ownerTargets<T extends { id: string; name: string }>(message: string, leader: T, workers: T[]): T[] {
+  const named = mentionedMembers(message, workers);
+  const rest = mentionsAll(message) ? workers.filter((member) => !named.includes(member)) : [];
+  return [...named, ...rest, leader];
 }
 
-// Runs the relay of a room with a leader by the relay rules (docs/spec/room.md#relay-rules). A member has at most one open turn, and the
-// turns of different members run at the same time. The owner message starts the workers that it mentions and the leader at once. The room
-// appends each answer when it arrives, and the members that the answer starts take a turn at once; a member with an open turn receives
-// each line that arrives during the turn in that turn and answers it there, and takes a pending turn only for a line that it was not sent. A member of the relay without an open or pending turn takes a turn whenever it has unreceived lines:
-// the leader for any line, a worker for lines other than settled answers (docs/spec/room.md#settling). When no turn is open and none
-// starts, the room appends the stop line, `the conversation settled` or the line that waits for the owner; the relay has no turn limit
-// (docs/spec/room.md#conversation).
-async function runLeader(
+// Runs the relay of a room with a leader by the relay rules (docs/spec/room.md#relay-rules). Only these rules type a line into a member: the
+// owner message and each owner line during the relay start the members that they mention and the leader, and each member of the relay
+// again (docs/spec/room.md#owner-follow-up); a reply starts the members that it mentions and, from a worker, the leader; and a member with a
+// waiting line receives each line addressed to it that arrives during its turn. Each line carries every addressed line that the member has
+// not been sent, so a line that no rule types reaches its member in its next line. The room appends each reply when it is read, and ends
+// the conversation with `the conversation settled`, or with the stop line after a stop, once no line waits to be typed and no member of
+// the relay has a waiting line; the relay has no turn limit (docs/spec/room.md#conversation).
+async function runRelay(
   ports: RelayPorts,
   leader: RelayGroupMember,
   members: RelayGroupMember[],
   message: string,
   record: RoomRecord,
   bound: ConversationBound,
-): Promise<MemberAnswer[]> {
+): Promise<MemberReply[]> {
   const workers = members.filter((member) => member.id !== leader.id);
-  const answers: MemberAnswer[] = [];
-  // The session of each member of the relay: its open session, or the session that its first turn opened (docs/spec/room.md#receivers).
+  const replies: MemberReply[] = [];
+  // The session of each member: its open session, or the session that its first line opened (docs/spec/room.md#receivers).
   const opened = new Map<string, string>();
   for (const member of members) if (member.session !== null) opened.set(member.id, member.session);
-  const live = (member: RelayGroupMember): NamedRelayMember | null => {
-    const session = opened.get(member.id);
-    return session === undefined ? null : { id: member.id, name: member.name, session };
-  };
+  const memberOf = (session: string): RelayGroupMember | undefined => members.find((member) => opened.get(member.id) === session);
   const ready = async (member: RelayGroupMember): Promise<NamedRelayMember> => {
-    const known = live(member);
-    if (known !== null) return known;
-    const session = await ports.open({ id: member.id, name: member.name });
-    opened.set(member.id, session);
+    let session = opened.get(member.id);
+    if (session === undefined) {
+      session = await ports.open({ id: member.id, name: member.name });
+      opened.set(member.id, session);
+    }
     return { id: member.id, name: member.name, session };
   };
-  // The members with an open turn, the members with a pending turn in the order of their mention, and the members of the relay: each
-  // member that took a turn in it.
-  const open = new Set<string>();
-  const pending: RelayGroupMember[] = [];
+  // The members of the relay: each member that the relay typed a line into or started.
   const took = new Set<string>();
-  // Whether a stop of the owner ended a turn or its open.
+  // The members with a line on its way to the submit queue, those that a rule started again during it, and those that a rule started
+  // and that have not been typed a turn line since: a member that only has a waiting line receives lines into its turn, and a line built
+  // after that turn ended stays unsent for its next line (C220, docs/spec/room.md#relay-rules).
+  const typing = new Set<string>();
+  const again = new Set<string>();
+  const started = new Set<string>();
+  // The time of the first line of the open turn of each session, and the end of the answer wait of each member.
+  const since = new Map<string, number>();
+  const waits = new Map<string, () => void>();
   let stoppedTurn = false;
-  // The first failed turn in time order.
+  // The first failure in time order.
   let failure: { error: unknown } | null = null;
   let ended = false;
   let finish: () => void = () => {};
   const done = new Promise<void>((resolve) => (finish = resolve));
-  const halted = (): boolean => failure !== null || stoppedTurn || bound.stopped();
-  // Starts the turn of a member: it opens the session of a member without one, submits the turn line and waits for the answer.
-  // The token of the open turn of each member whose turn line entered the submit queue of its session: a line that arrives later is sent
-  // into that turn (C197).
-  const queuedTurns = new Map<string, string>();
-  // The answers that mentioned a member during its open turn, by record index: the member answers them in that turn, and takes a pending
-  // turn after it only for an answer that it was not sent.
-  const carried = new Map<string, number[]>();
-  // Sends the record lines that the member has not been sent into its open turn through the submit queue of its session, after its turn
-  // line, with STEER_TEXT and agents.session.send, or as an owner instruction with OWNER_INJECT_TEXT, with agents.session.sendnow when the
-  // session declares sendNow, when the lines hold an owner line (docs/spec/room.md#owner-follow-up). A blocked session receives nothing
-  // until a value of core.sessions shows it not blocked. The sent number rises only when agents accepts the line while the turn is still
-  // open, so a line that arrives after the answer stays unsent and the next turn line carries it.
-  const steer = (member: RelayGroupMember): void => {
-    const turn = queuedTurns.get(member.id);
-    const one = live(member);
-    if (turn === undefined || one === null || halted()) return;
-    const session = one.session;
-    const blocked = (): boolean => {
-      try {
-        return sessionProgram(ports.sessions(), session) === "blocked";
-      } catch {
-        // A session that core.sessions no longer lists ends the turn with its error.
-        return true;
-      }
+  const stopped = (): boolean => stoppedTurn || bound.stopped();
+  const halted = (): boolean => failure !== null || stopped();
+  const endWait = (member: string): void => {
+    waits.get(member)?.();
+    waits.delete(member);
+  };
+  // The line of a member, built at the head of the submit queue of its session from its sent position: a turn line with TURN_TEXT and
+  // the turn rule for a member without a waiting line, else a line into its turn with STEER_TEXT, or with OWNER_INJECT_TEXT and
+  // agents.session.sendnow, when the session declares sendNow, for lines that hold an owner line (docs/spec/room.md#owner-follow-up). A
+  // member that has been sent every addressed line receives nothing.
+  const build = async (member: NamedRelayMember): Promise<QueuedLine | null> => {
+    if (halted()) return null;
+    const lines = await record.pending(member.session, member.id);
+    if (lines === null || halted()) return null;
+    const waiting = ports.harvest.awaiting(member.session);
+    if (!waiting && !started.has(member.id)) return null;
+    // A line into a turn that runs is typed only for a line that calls the member; the others ride in its next line (C220).
+    if (waiting && !started.has(member.id) && (await record.calls(member.session, member.id)).length === 0) return null;
+    const owner = lines.speakers.includes("owner");
+    const text = waiting
+      ? `${owner ? OWNER_INJECT_TEXT : STEER_TEXT} | ${leftNote(lines, ports.surface)}${lines.text}`
+      : `[@clubhouse] ${TURN_TEXT} | ${leftNote(lines, ports.surface)}${lines.text} | [@clubhouse] ${TURN_RULE}`;
+    const now = waiting && owner && declaresSendNow(ports.sessions(), member.session);
+    return {
+      text,
+      input: now ? "sendnow" : "send",
+      count: lines.count,
+      accepted: () => {
+        if (!waiting) started.delete(member.id);
+        record.markSent(member.session, lines.count);
+        bound.accepted();
+        if (!since.has(member.session)) since.set(member.session, record.now());
+        // The room waits for the reply of the member from its first line until its turn ends (docs/spec/room.md#conversation-status).
+        if (!waits.has(member.id)) waits.set(member.id, ports.waiting(member, "answer"));
+      },
     };
-    if (record.unsent(session, member.id).length === 0 || blocked()) return;
-    const current = (): boolean => queuedTurns.get(member.id) === turn && ports.answers.has(session);
-    ports.lines
-      .submit(session, () => {
-        if (!current() || halted() || blocked()) return null;
-        const lines = record.pending(session, member.id);
-        if (lines === null) return null;
-        const owner = record.unsent(session, member.id).some((index) => record.lines[index].speaker === "owner");
-        const now = owner && declaresSendNow(ports.sessions(), session);
-        return {
-          text: `${owner ? OWNER_INJECT_TEXT : STEER_TEXT} | ${leftNote(lines, ports.surface)}${lines.text}`,
-          input: now ? "sendnow" : "send",
-          accepted: () => {
-            if (current()) record.markSent(session, lines.count);
-          },
-        };
-      })
-      .catch((error: unknown) => {
-        if (failure === null && !ended) failure = { error: new Error(`member ${member.id}: ${messageOf(error)}`) };
-        schedule();
-      });
   };
-  const steerAll = (): void => {
-    for (const member of members) steer(member);
-  };
-  const start = (member: RelayGroupMember): void => {
-    open.add(member.id);
+  // Types the lines of a member that a rule starts, or with `start` false the lines addressed to a member with a waiting line: it opens
+  // the session of a member without one, waits while the session is blocked and submits the line; a rule that starts the member during
+  // that gives one line more after it.
+  const deliver = (member: RelayGroupMember, start = true): void => {
+    if (halted()) return;
     took.add(member.id);
+    if (start) started.add(member.id);
+    if (typing.has(member.id)) {
+      again.add(member.id);
+      return;
+    }
+    typing.add(member.id);
     void (async () => {
-      let answer: MemberAnswer | null = null;
       try {
-        // A member without a session opens it before the turn line of its first turn; the opens of different members run at the same time.
-        const one = await ready(member);
-        answer = await relayToMember(ports, one, record, bound.accepted, bound.stopping, (turn) => {
-          queuedTurns.set(member.id, turn);
-          // A line that arrived between the build of the turn line and its acceptance follows it.
-          steer(member);
-        });
+        do {
+          again.delete(member.id);
+          const one = await ready(member);
+          if (!(await lineFree(ports, one, bound.stopping))) throw new TurnStopped();
+          try {
+            await ports.lines.submit(one.session, () => build(one));
+          } catch (error) {
+            throw new Error(`member ${member.id}: ${messageOf(error)}`);
+          }
+          // A line that core accepted after the stop waits for nothing.
+          if (stopped()) ports.harvest.drop(one.session);
+          // A line that arrived after the build of this line follows it into the turn that it opened (C197).
+          if (ports.harvest.awaiting(one.session) && (await record.calls(one.session, member.id)).length > 0) again.add(member.id);
+        } while (again.has(member.id) && !halted());
       } catch (error) {
-        // A stop during the open of a member or during its turn ends the conversation as a stop (C151).
+        // A stop during the open of a member or during the wait for a blocked session ends the conversation as a stop (C151).
         if (error instanceof TurnStopped) stoppedTurn = true;
         else if (failure === null) failure = { error };
       }
-      open.delete(member.id);
-      queuedTurns.delete(member.id);
-      // An answer that mentioned the member during this turn and that the member was not sent gives it a pending turn.
-      const mentions = carried.get(member.id) ?? [];
-      carried.delete(member.id);
-      const one = live(member);
-      if (one !== null && mentions.some((line) => record.unsent(one.session, member.id).includes(line)) && !pending.includes(member)) {
-        pending.push(member);
-      }
-      if (answer !== null) {
-        appendAnswer(record, answer);
-        answers.push(answer);
-        if (!halted()) mentionsOf(answer);
-      }
-      schedule();
+      typing.delete(member.id);
+      again.delete(member.id);
+      started.delete(member.id);
+      settle();
     })();
   };
-  // The members that an answer starts by the mention rules (docs/spec/room.md#mentions): a leader answer starts the workers that it
-  // mentions, and with `@all` every worker, the named workers first; a worker answer starts the leader when it mentions it and the workers
-  // that it mentions, and its `@all` starts no turn. Each takes one pending turn.
-  const mentionsOf = (answer: MemberAnswer): void => {
-    const others = workers.filter((member) => member.id !== answer.id);
-    const named = mentionedMembers(answer.text, others);
-    const starts =
-      answer.id === leader.id
-        ? mentionsAll(answer.text) ? [...named, ...others.filter((member) => !named.includes(member))] : named
-        : [...(mentionedMembers(answer.text, [leader]).length > 0 ? [leader] : []), ...named];
-    // A member with an open turn answers the answer in that turn (C197); only a member without one takes a pending turn.
-    for (const member of starts) {
-      if (open.has(member.id)) carried.set(member.id, [...(carried.get(member.id) ?? []), answer.line!]);
-      else if (!pending.includes(member)) pending.push(member);
-    }
-  };
-  // Whether a member of the relay has record lines for a turn: the leader any unreceived line, a worker an unreceived line other than the
-  // settled answers of this relay.
-  const behind = (member: RelayGroupMember): boolean => {
-    const one = live(member);
-    if (one === null) return false;
-    return member.id === leader.id ? record.unsent(one.session, member.id).length > 0 : unreceivedBesidesSettled(record, one, answers);
-  };
-  const schedule = (): void => {
-    if (ended) return;
-    if (!halted()) {
-      for (const member of [...pending]) {
-        if (open.has(member.id)) continue;
-        pending.splice(pending.indexOf(member), 1);
-        start(member);
-      }
-      for (const member of members) {
-        if (!took.has(member.id) || open.has(member.id) || pending.includes(member) || !behind(member)) continue;
-        start(member);
-      }
-    }
-    if (open.size > 0) return;
+  // Ends the conversation once no line waits to be typed and no member has a waiting line.
+  const settle = (): void => {
+    if (ended || typing.size > 0) return;
+    for (const session of opened.values()) if (ports.harvest.awaiting(session)) return;
     ended = true;
-    if (failure === null) {
-      const continues = continuing(answers, members).map((member) => `@${member.name}`).join(", ");
-      if (stoppedTurn || bound.stopped()) record.append("clubhouse", "the conversation ended: the owner stopped it");
-      else if (continues === "") record.append("clubhouse", "the conversation settled");
-      // A turn without an unreceived line gives a member nothing to answer, so a member that continues waits for the owner.
-      else record.append("clubhouse", `the conversation waits for the owner: ${continues} continue`);
-    }
+    if (failure === null) record.append("clubhouse", stopped() ? "the conversation ended: the owner stopped it" : "the conversation settled");
     finish();
   };
-  // An owner `@all` adds every worker that the message does not name after the named workers (docs/spec/room.md#mentions).
-  const { named, rest } = ownerTurns(message, members, leader.id);
-  if (!halted()) for (const member of [...named, ...rest, leader]) start(member);
-  const unfollow = bound.followUps?.(schedule) ?? (() => {});
-  // Each appended line and each value of core.sessions, which can end a block, send the lines of the open turns (C197).
-  const unwatch = record.watch(steerAll);
-  const unwatchSessions = ports.watchSessions(steerAll);
-  schedule();
+  // A reply of the leader or a worker during the relay: the room appends it and starts the members that it names. A reply is appended
+  // while `replying` holds, so the watch of the record tells it from a report, a claim or a release of a worker.
+  let replying = false;
+  const unlisten = ports.harvest.on((event) => {
+    if (ended || (event.kind !== "reply" && event.kind !== "no-reply" && event.kind !== "ended")) return false;
+    const member = memberOf(event.session);
+    if (member === undefined) return false;
+    const waiting = ports.harvest.awaiting(event.session);
+    if (event.kind === "reply") {
+      const start = since.get(event.session);
+      replying = true;
+      let line: number;
+      try {
+        line = record.append(member.id, event.text, { elapsedMs: start === undefined ? null : record.now() - start, index: null });
+      } finally {
+        replying = false;
+      }
+      replies.push({ id: member.id, text: event.text, elapsedMs: start === undefined ? null : record.now() - start, line });
+      if (!halted()) for (const target of replyTargets(member.id, event.text, leader, workers)) deliver(target);
+    } else if (event.kind === "ended" && failure === null) {
+      failure = { error: new Error(`member ${member.id}: ${event.reason}`) };
+    }
+    if (waiting) {
+      // A line that the member took after the reply opens its next turn.
+      if (event.kind === "reply") since.set(event.session, record.now());
+    } else {
+      since.delete(event.session);
+      endWait(member.id);
+    }
+    settle();
+    return true;
+  });
+  // Each appended line goes into the turn of each member of the relay with a waiting line that it is addressed to (C197), and a report, a
+  // claim or a release of a worker starts the leader, which receives every line.
+  const unwatch = record.watch(() => {
+    if (ended || halted()) return;
+    const last = record.lines.at(-1);
+    if (!replying && last !== undefined && workers.some((member) => member.id === last.speaker)) deliver(leader);
+    for (const member of members) {
+      const session = opened.get(member.id);
+      if (session === undefined || !took.has(member.id) || !ports.harvest.awaiting(session)) continue;
+      void record.calls(session, member.id).then((calls) => {
+        if (calls.length > 0 && !ended && ports.harvest.awaiting(session)) deliver(member, false);
+      }).catch((error: unknown) => {
+        if (failure === null) failure = { error };
+      });
+    }
+  });
+  // A value of core.sessions that ends a block lets the waiting lines go on; lineFree follows it.
+  // An owner line during the relay starts the members that it names, the leader and each member of the relay
+  // (docs/spec/room.md#owner-follow-up).
+  const unfollow =
+    bound.followUps?.(() => {
+      if (ended) return;
+      const text = record.lines.at(-1)?.text ?? "";
+      const targets = new Set([...ownerTargets(text, leader, workers), ...members.filter((member) => took.has(member.id))]);
+      for (const member of targets) deliver(member);
+    }) ?? (() => {});
+  // A stop of the owner drops the waiting lines of the members, so their turn ends give nothing, and ends the waits.
+  const unstop =
+    bound.stopping?.(() => {
+      stoppedTurn = true;
+      for (const session of opened.values()) ports.harvest.drop(session);
+      for (const member of [...waits.keys()]) endWait(member);
+      settle();
+    }) ?? (() => {});
+  for (const member of ownerTargets(message, leader, workers)) deliver(member);
+  settle();
   try {
     await done;
   } finally {
-    unfollow();
+    unlisten();
     unwatch();
-    unwatchSessions();
+    unfollow();
+    unstop();
+    for (const member of [...waits.keys()]) endWait(member);
   }
   if (failure !== null) throw (failure as { error: unknown }).error;
-  return answers;
-}
-
-// The turns that a message of the owner starts among the members (docs/spec/room.md#receivers): the mentioned workers in the order of
-// their first mention, every other worker after them when the message mentions `@all`, and the leader; all of them start at once.
-function ownerTurns<T extends { id: string; name: string }>(message: string, members: T[], leader: string): { named: T[]; rest: T[]; leader: T[] } {
-  const workers = members.filter((member) => member.id !== leader);
-  const named = mentionedMembers(message, workers);
-  const rest = mentionsAll(message) ? workers.filter((member) => !named.includes(member)) : [];
-  return { named, rest, leader: members.filter((member) => member.id === leader) };
+  return replies;
 }
 
 // Relays the last message of the owner in the record to its receivers (docs/spec/room.md#receivers) and runs the conversation that their
-// answers start (docs/spec/room.md#conversation). `members` are the members of the group; a member without a session opens it through
-// `ports.open` when its first turn starts.
+// replies start (docs/spec/room.md#conversation). `members` are the members of the group; a member without a session opens it through
+// `ports.open` when its first line is typed.
 export async function relayMessage(
   ports: RelayPorts,
   members: RelayGroupMember[],
   message: string,
   record: RoomRecord,
   bound: ConversationBound,
-): Promise<MemberAnswer[]> {
+): Promise<MemberReply[]> {
   const leader = members.find((member) => member.id === bound.leader);
   if (leader === undefined) throw new Error(`the leader ${bound.leader} is no member of the group`);
-  return runLeader(ports, leader, members, message, record, bound);
+  return runRelay(ports, leader, members, message, record, bound);
 }

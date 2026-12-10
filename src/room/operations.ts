@@ -1,5 +1,6 @@
 // The operations of the room as declared commands (C35, docs/spec/room.md#commands). The elements of the page are bound to these
 // commands, so a click and a command call run the same path. Each command refuses an invalid parameter with an explicit error.
+import { checkEntryText } from "./record-file";
 import { moodText } from "./mood";
 
 const P = "soksak-plugin-agents-clubhouse";
@@ -10,29 +11,32 @@ export interface OperationDeps {
   setGroup: (group: string) => void;
   // Whether the agents plugin stores the group.
   groupDefined: (group: string) => Promise<boolean>;
-  // Whether the member grid of the header is folded, and its change (docs/spec/room.md#header).
-  folded: () => boolean;
-  setFolded: (folded: boolean) => void;
   // Redraws the members after a change.
   changed: () => void;
   // Summons the members that have no open session.
   summon: () => void;
-  // Shows the accepted text in the conversation and clears the input.
-  accept: (text: string) => void;
-  // Appends a line of the room, the resume line (C235).
-  acceptRoom: (text: string) => void;
-  // Whether the last conversation ended with the stop of the owner (stoppedLast of the record).
+  // Shows the accepted text in the conversation and clears the input; returns the index of its entry in the conversation.
+  accept: (text: string) => number;
+  // Appends a line of the room, such as the resume line, and returns the index of its entry (C235).
+  acceptRoom: (text: string) => number;
+  // Whether the last conversation of the record ended with the stop of the owner (C235, stoppedLast of summary.ts).
   resumable: () => boolean;
   busy: (value: boolean) => void;
-  // Relays the text; `stopped` tells whether the owner stopped the conversation of this relay (docs/spec/room.md#conversation).
-  relay: (text: string, stopped: () => boolean) => Promise<{ id: string; text: string }[]>;
+  // Relays the text; `stopped` tells whether the owner stopped the conversation of this relay (docs/spec/room.md#conversation), and the
+  // relay calls `accepted` after each submit that core accepted. It resolves when the conversation ends.
+  relay: (text: string, stopped: () => boolean, accepted: () => void) => Promise<unknown>;
   // Delivers an owner line that a send added during a relay (docs/spec/room.md#owner-follow-up).
   followUp: () => void;
-  // Ends the turns that wait for a blocked session or an answer, and the waits of the tokens kept from before a restart, and returns the
-  // number of kept tokens that it closed (docs/spec/room.md#commands).
+  // Ends the waits of the relay for a blocked session and drops the waiting lines of its members, ends the waits of the lines typed before
+  // a restart, and returns the number of sessions of such lines that it ended (docs/spec/room.md#commands).
   stopWaits: () => number;
   // Shows a refusal or a failed relay of message.send through the error display of the window (docs/spec/room.md#commands).
   failed: (reason: string) => void;
+  // Tells that a relay ended without a failure, so the room withdraws the error of an earlier failed relay (C238).
+  settled: () => void;
+  // The setting mood of the room as message.send takes it, an empty text for none (C228, docs/spec/room.md#mood), for a send without a mood
+  // in its params.
+  mood: () => unknown;
 }
 
 // The errors that message.send showed through the error display before it rejected with them (C159): a binding of the send button
@@ -47,19 +51,6 @@ export function shownByRoom(error: unknown): boolean {
 // The room line of conversation.resume (C235, docs/spec/room.md#resume): it reaches the leader, which receives every line, with each line
 // that the leader has not been sent, and starts the relay again from that turn.
 export const RESUME_LINE = "the owner resumed the conversation: go on from where it stopped";
-// The lines of the room that end a conversation: its settling, its stop and a failed relay (docs/spec/room.md#conversation).
-const ENDED = /^(the conversation settled$|the conversation ended:|the relay failed:)/;
-const STOPPED = "the conversation ended: the owner stopped it";
-
-/** Whether the last line that ends a conversation is the stop of the owner and no conversation started after it (C235). */
-export function stoppedLast(entries: readonly { speaker: string; text: string }[]): boolean {
-  let stopped = false;
-  for (const entry of entries) {
-    if (entry.speaker === "clubhouse" && ENDED.test(entry.text)) stopped = entry.text === STOPPED;
-    else if (entry.speaker === "owner" || (entry.speaker === "clubhouse" && entry.text === RESUME_LINE)) stopped = false;
-  }
-  return stopped;
-}
 
 export function createRoomOperations(deps: OperationDeps): Record<string, (params: any) => Promise<any>> {
   let relaying = false;
@@ -78,16 +69,7 @@ export function createRoomOperations(deps: OperationDeps): Record<string, (param
       deps.summon();
       return { group };
     },
-    [`${P}.members.fold`]: async (params) => {
-      const folded = params?.folded;
-      if (typeof folded !== "boolean") throw new Error(`folded must be true or false, got ${JSON.stringify(folded)}`);
-      if (deps.folded() !== folded) {
-        deps.setFolded(folded);
-        deps.changed();
-      }
-      return { folded };
-    },
-    // conversation.stop ends the relay and its waiting turns and the waits of the kept tokens; a second call changes nothing.
+    // conversation.stop ends the relay and its waiting lines and the waits of the lines typed before a restart; a second call changes nothing.
     [`${P}.conversation.stop`]: async () => {
       const waits = deps.stopWaits();
       if (!relaying && waits === 0) throw new Error("the room is relaying no message");
@@ -117,29 +99,60 @@ export function createRoomOperations(deps: OperationDeps): Record<string, (param
       }
     },
   };
-  async function sendMessage(params: any): Promise<{ answers: { id: string; text: string }[] }> {
+  async function sendMessage(params: any): Promise<{ entry: number }> {
     const raw = params?.text;
     const text = typeof raw === "string" ? raw.trim() : "";
     if (text === "") throw new Error(`text must be a non-empty string, got ${JSON.stringify(raw)}`);
-    return relayText(moodText(params?.mood, text));
+    // A mood of the params wins over the setting, so a caller can send one message with its own mood or none.
+    const mood = params !== null && typeof params === "object" && Object.hasOwn(params, "mood") ? params.mood : deps.mood();
+    const line = moodText(mood, text);
+    // The entry holds at most ENTRY_SCALARS Unicode scalar values, refused before the room appends anything (C252).
+    checkEntryText("message.send", line);
+    return relayText(line);
   }
-  async function relayText(text: string, accept: (text: string) => void = deps.accept): Promise<{ answers: { id: string; text: string }[] }> {
+  // message.send answers with the entry of the owner line once core accepted a submit of the relay, or when the relay ends without one,
+  // and the conversation goes on: the host records a command without a result 10 seconds after it was sent as an error (core
+  // docs/spec/endpoint.md), so a caller reads the replies from the conversation status (C224, docs/spec/room.md#commands). A relay that
+  // core accepted nothing of rejects the send; a later failure of the relay is reported through the error display.
+  async function relayText(text: string, accept: (text: string) => number = deps.accept): Promise<{ entry: number }> {
     if (relaying) {
-      // The running relay takes the owner line: a working member receives it injected, an idle member in its next turn (docs/spec/room.md#owner-follow-up).
-      deps.accept(text);
+      // The running relay takes the owner line: a member with a waiting line receives it in its turn, and the members that the line names,
+      // the leader and each member of the relay take a turn for it (docs/spec/room.md#owner-follow-up).
+      const entry = deps.accept(text);
       deps.followUp();
-      return { answers: [] };
+      return { entry };
     }
     if (deps.group() === null) throw new Error("no group is assigned");
     relaying = true;
     stopped = false;
     deps.busy(true);
-    try {
-      accept(text);
-      return { answers: await deps.relay(text, () => stopped) };
-    } finally {
-      relaying = false;
-      deps.busy(false);
-    }
+    return new Promise((resolve, reject) => {
+      let answered = false;
+      let entry = 0;
+      const answer = (): void => {
+        if (answered) return;
+        answered = true;
+        resolve({ entry });
+      };
+      void (async () => {
+        try {
+          entry = accept(text);
+          await deps.relay(text, () => stopped, answer);
+          relaying = false;
+          deps.busy(false);
+          answer();
+          deps.settled();
+        } catch (error) {
+          relaying = false;
+          deps.busy(false);
+          if (!answered) {
+            answered = true;
+            reject(error);
+            return;
+          }
+          deps.failed(error instanceof Error ? error.message : String(error));
+        }
+      })();
+    });
   }
 }

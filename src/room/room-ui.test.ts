@@ -6,21 +6,22 @@ import { LIST_NAMES, roomUiLists, uiOps, uiPatch, uiState, type RoomUiView } fro
 import { conversationRows, memberCards, questionRows, waitRows } from "./room-view";
 import type { StatusEntry } from "./conversation-status";
 
-const entry = (speaker: string, text: string, sections: StatusEntry["sections"] = []): StatusEntry => ({ speaker, text, at: null, elapsedMs: null, index: null, sections, receivedBy: [] });
+const entry = (speaker: string, text: string, sections: StatusEntry["sections"] = []): StatusEntry => ({ record: 0, speaker, text, at: null, elapsedMs: null, index: null, sections, receivedBy: [] });
+// The entries of a conversation with their record indexes (C252).
+const indexed = (entries: StatusEntry[]): StatusEntry[] => entries.map((one, record) => ({ ...one, record }));
 const names = (id: string): string => ({ a: "Alpha" })[id] ?? id;
 
 function view(entries: StatusEntry[], unseen = 0): RoomUiView {
-  const value = { entries, waiting: [{ member: "a", session: "s", step: "turn" as const, program: "working" as const }], delivery: [], questions: [{ member: "a", session: "s", rows: ["?"], choices: ["yes"] }] };
+  const value = { entries: indexed(entries), total: entries.length, waiting: [{ member: "a", session: "s", step: "turn" as const, program: "working" as const }], delivery: [], questions: [{ member: "a", session: "s", rows: ["?"], choices: ["yes"] }] };
   return {
     state: {
-      header: { title: "room", summary: [{ text: "1 working", tone: "acc" }], resumable: true, resumeLabel: "Resume", transport: "ready", transportShown: false, folded: false, unfolded: true, foldLabel: "fold", group: "g", groups: [{ value: "g", label: "G" }] },
-      composer: { hint: "say", disabled: false, busy: false, stopEnabled: false, mood: "", moods: [{ value: "", label: "-" }], sendLabel: "send", stopLabel: "stop" },
+      header: { title: "room", summary: [{ text: "1 working", tone: "acc" }], resumable: true, resumeLabel: "Resume", transport: "ready", transportShown: false, group: "g", groups: [{ value: "g", label: "G" }] },
+      composer: { hint: "say", disabled: false, busy: false, stopEnabled: false, sendLabel: "send", stopLabel: "stop" },
       follow: { unseen, label: `${unseen} new` },
       mention: { open: false },
       lang: "en",
     },
     lists: roomUiLists({
-      members: memberCards([{ id: "a", name: "Alpha", leader: true }], () => true, new Set(), () => null, "en"),
       conversation: conversationRows(value, ["a"], names, "en"),
       waiting: waitRows(value, names, "en"),
       questions: questionRows(value, names, "en"),
@@ -121,7 +122,7 @@ describe("ui/room.json", () => {
     expect(json).toContain('{"kind":"ElapsedText","props":{"start":"item:/start","prefix":{"format":"{text} · ","values":{"text":"item:/text"}},"tone":"muted"}}');
   });
 
-  it("names on each of its four lists only the members that the List of core reads: id, item, stick, when and the prop layout", () => {
+  it("names on each of its three lists only the members that the List of core reads: id, item, stick, when and the prop layout", () => {
     const lists: Record<string, Record<string, unknown>> = {};
     const walk = (value: unknown): void => {
       if (Array.isArray(value)) value.forEach(walk);
@@ -132,19 +133,19 @@ describe("ui/room.json", () => {
       }
     };
     walk(ROOM_SPEC);
-    expect(Object.keys(lists).sort()).toEqual(["conversation", "members", "questions", "waiting"]);
+    // The members are a section of the room card (C230), so the room tree holds no member list.
+    expect(Object.keys(lists).sort()).toEqual(["conversation", "questions", "waiting"]);
     for (const [id, list] of Object.entries(lists)) {
       expect(Object.keys(list).filter((key) => !["kind", "id", "item", "stick", "when", "props"].includes(key)), id).toEqual([]);
       expect(Object.keys((list.props as object | undefined) ?? {}).filter((key) => key !== "layout"), id).toEqual([]);
     }
     // Every List of an id is windowed in core; the conversation keeps its end while its view is at the end (follow mode).
     expect(lists.conversation.stick).toBe("end");
-    expect(lists.members.props).toEqual({ layout: "grid" });
   });
 
   it("draws the transport status between the messages and the composer, only while the room cannot take a message or a member is not isolated (#F2119)", () => {
     const children = (ROOM_SPEC as unknown as { children: Record<string, unknown>[] }).children;
-    expect(children.map((child) => child.kind)).toEqual(["Column", "Column", "Text", "Row"]);
+    expect(children.map((child) => child.kind)).toEqual(["Row", "Column", "Text", "Row"]);
     expect(children[2]).toEqual({ kind: "Text", props: { text: "/header/transport", size: "caption", tone: "muted" }, when: { eq: ["/header/transportShown", true] } });
     expect(JSON.stringify(children[0])).not.toContain('"/header/transport"');
   });
@@ -190,7 +191,8 @@ describe("the room parts", () => {
   it("names each composition of the inventory, and the tree draws each (F1987-6.94)", () => {
     expect(Object.keys(COMPOSITIONS).sort()).toEqual(["body", "bubble", "bubbleMeta", "composer", "head", "lines", "memberRow", "memberSection", "mention",
       "name", "note", "pendingLine", "question", "reportBar", "statusLine", "systemLine", "unseenPill", "view", "who"]);
-    for (const [name, part] of Object.entries(COMPOSITIONS)) expect(within(part), name).toBe(true);
+    // The member section and its rows are drawn by the section of the room card from the status members (C230), not by the room tree.
+    for (const [name, part] of Object.entries(COMPOSITIONS)) expect(within(part), name).toBe(name !== "memberSection" && name !== "memberRow");
     expect(COMPOSITIONS.view).toBe(ROOM_SPEC);
   });
 
@@ -200,11 +202,11 @@ describe("the room parts", () => {
     expect(written).toEqual({ compositions: Object.keys(COMPOSITIONS).sort() });
   });
 
-  it("composes the head of the group name, the summary Badges, the resume and the fold button (F1987-6.94)", () => {
+  it("composes the head of the group name, the summary Badges and the resume, with no fold (C230, F1987-6.94)", () => {
     const head = COMPOSITIONS.head as { kind: string; children: { kind: string }[] };
     expect(head.kind).toBe("Row");
-    expect(head.children.map((child) => child.kind)).toEqual(["Select", "Each", "Button", "Button"]);
-    // 다시 시작 (C235) before the fold button, only while the last conversation ended with the stop of the owner.
+    expect(head.children.map((child) => child.kind)).toEqual(["Select", "Each", "Button"]);
+    // 다시 시작 (C235), only while the last conversation ended with the stop of the owner.
     expect(head.children[2]).toEqual({ kind: "Button", expose: "soksak-plugin-agents-clubhouse.resume", props: { label: "/header/resumeLabel" },
       press: { command: "soksak-plugin-agents-clubhouse.conversation.resume", params: {} }, when: { eq: ["/header/resumable", true] } });
     expect(head.children[1]).toEqual({ kind: "Each", props: { items: "/header/summary" }, item: { kind: "Badge", props: { text: "item:/text", tone: "item:/tone" } } });
@@ -212,24 +214,28 @@ describe("the room parts", () => {
 
   it("composes a member row of a state Dot, the name and a Badge of its state (F1987-6.94)", () => {
     expect([...kindsOf(COMPOSITIONS.memberRow)].sort()).toEqual(["Badge", "Card", "Dot", "Row", "Text"]);
-    expect(COMPOSITIONS.memberSection).toMatchObject({ kind: "List", id: "members", item: COMPOSITIONS.memberRow });
+    expect(COMPOSITIONS.memberSection).toEqual({ kind: "List", id: "members", item: COMPOSITIONS.memberRow });
+    // A press of a row shows the tab of the session of the member (C230).
+    expect(COMPOSITIONS.memberRow).toMatchObject({ press: { command: "soksak-plugin-agents-clubhouse.member.show", params: { member: "item:/id" } } });
   });
 
-  it("composes the bubble meta of the line time, the elapsed time and the received Chip, and the report bar of a Badge and a Progress (F1987-6.94)", () => {
-    expect([...kindsOf(COMPOSITIONS.bubbleMeta)].sort()).toEqual(["Chip", "ElapsedText", "Row", "Text"]);
+  it("composes the bubble meta of the line time, the earlier report time, the elapsed time, the waits-for-owner Badge and the received Chip, and the report bar of a Badge and a Progress (F1987-6.94)", () => {
+    expect([...kindsOf(COMPOSITIONS.bubbleMeta)].sort()).toEqual(["Badge", "Chip", "ElapsedText", "Row", "Text"]);
     expect([...kindsOf(COMPOSITIONS.reportBar)].sort()).toEqual(["Badge", "Progress", "Row"]);
     expect(JSON.stringify(COMPOSITIONS.reportBar)).toContain('{"kind":"Progress","props":{"fraction":"item:/fraction"}}');
     expect(COMPOSITIONS.mention).toEqual({ kind: "Text", props: { text: "item:/to", weight: "strong", size: "caption", tone: "accent" } });
     expect(COMPOSITIONS.statusLine).toEqual({ kind: "Text", props: { text: "/header/transport", size: "caption", tone: "muted" }, when: { eq: ["/header/transportShown", true] } });
   });
 
-  it("gives a member row its dot and Badge tone, and a report note its progress (F1987-6.94)", () => {
-    const [card] = memberCards([{ id: "a", name: "Alpha", leader: false }], () => true, new Set(["a"]), () => null, "en");
-    expect([card.dot, card.tone]).toEqual(["work", "acc"]);
-    const [problem] = memberCards([{ id: "a", name: "Alpha", leader: false }], () => true, new Set(), () => "no login", "en");
-    expect([problem.dot, problem.tone]).toEqual(["wait", "warn"]);
-    const rows = conversationRows({ entries: [entry("owner", "go"), entry("a", "(report) 2/5: parsed, next build")], waiting: [], delivery: [], questions: [] }, ["a"], names, "en");
-    const notes = rows.find((row) => row.kind === "notes") as { notes: unknown[] };
-    expect(notes.notes).toEqual([{ kind: "report", text: "2/5: parsed, next build", progress: "2/5", fraction: 0.4 }]);
+  it("gives a member row its dot and Badge tone, and a report bubble its progress (F1987-6.94)", () => {
+    const facts = { open: () => true, asking: new Set<string>(), progress: new Map<string, string>(), finished: new Set<string>(), shown: () => true };
+    const [card] = memberCards([{ id: "a", name: "Alpha", leader: false }], { ...facts, waited: new Set(["a"]), problemOf: () => null }, "en");
+    expect([card!.dot, card!.tone]).toEqual(["work", "acc"]);
+    const [problem] = memberCards([{ id: "a", name: "Alpha", leader: false }], { ...facts, waited: new Set(), problemOf: () => "no login" }, "en");
+    expect([problem!.dot, problem!.tone]).toEqual(["wait", "err"]);
+    // The reports of a turn are one report bubble with its progress (C204, C243).
+    const entries = indexed([entry("owner", "go"), entry("a", "(report 2/5) parsed, next build")]);
+    const rows = conversationRows({ entries, total: 2, waiting: [], delivery: [], questions: [] }, ["a"], names, "en");
+    expect(rows.find((row) => row.kind === "report")).toMatchObject({ progress: "2/5", fraction: 0.4 });
   });
 });

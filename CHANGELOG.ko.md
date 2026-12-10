@@ -2,6 +2,48 @@
 
 ## Unreleased
 
+- C252: 방이 record를 tab 파일 `room.jsonl`에 둔다. entry마다 한 줄을 덧붙이고, 실패한 보내기는 거두기 줄을 덧붙이며, page는 최신 300 entry만 들고 더 앞의 turn 줄은 파일에서 읽는다. `sent`와 `delivered`는 record 번호이고, tab state는 `record`를 두며, 저장된 record는 시작할 때 옮긴다. conversation status는 `record`와 `total`을 싣고, `conversation.read`가 page를 읽고, memory status는 `total`과 `checkpoints`를 센다. 100000 Unicode scalar value를 넘는 글은 `message.send`, `report`, `claim`, `release`가 거부하고, 답에서는 자른다. state가 record의 수를 두어 시작할 때 최신 줄만 읽고, 재시작은 어떤 entry도 다시 보내지 않는다. 대화의 맨 위로 scroll하면 그 앞 page를 읽는다.
+- C251: record는 끝난 session의 addressed list와 위치를 메모리와 tab state에서 잊는다.
+- C250: conversation view는 바뀌지 않은 row의 element를 두고 새 row나 바뀐 row만 만든다. status memory는 그것을 `built`로 센다.
+- C249: 변화 하나는 view, member row, 다시 시작 button, 질문을 위해 conversation status를 한 번 만들고, 어떤 읽기도 addressed list를 복사하지 않는다.
+- C248: status `soksak-plugin-agents-clubhouse.memory`가 보관한 record 줄과 글자 수, addressed list, 대화를 만들고 그린 횟수를 보인다.
+- C247: member의 item 읽기는 읽기 상태를 바꾸었을 때만 tab state를 쓴다. 그래서 일하는 agent의 row 변화마다 state 전체를 직렬화해 보내지 않는다.
+- C246: 아직 `Room`인 유지되는 group card는 `core.group.rename`으로 할당된 group의 이름을 단다. 다른 이름은 남는다.
+- C245: 방의 새 group card는 할당된 group의 이름을 core가 받는 40자로 잘라 달고, 없으면 `Room`이다.
+- C211: 레이어로는 `core.layer.place` 전에 각 member tab을 방 card로 옮긴다. 그래서 layer의 home은 방 card이고 작업 card는 마지막 tab과 함께 닫힌다. 거부된 member는 작업 card로 돌아가고, 작업 card가 닫혔으면 방 card 옆에 놓인다. 방 card만 apply하던 마지막 단계는 없어졌다.
+- C211: member 줄을 누르면 core.grid가 그 tab을 `layer` true로 표시할 때 `core.layer.show`로 layer를 보이고, 아니면 tab을 선택한다. 방은 core.layers를 읽지 않고, 그 때문에 더 새 core가 필요하지 않다.
+- C211: src/room/layers-arrangement.ts의 레이어로 배치. `core.layer.*` 대역으로 시험했다. 모든 member를 닫힌 채 place하고 방 card만 apply하며, member를 누르면 그 layer를 보인다. 방은 core와 agents plugin이 layer를 다룰 때 이를 부른다.
+- C211: 레이어로의 spec. 모든 member terminal은 core F1980의 닫힌 layer가 되고 방 card만 group에 남는다. 코드는 spec의 열린 점 다음에 온다.
+- C244: group arrangement는 펼치기에서 방 card의 멤버 섹션을 숨기고 탭으로에서 보인다. core F2013의 `core.card.sidebar.show`를 쓴다.
+- C243: 보고 말풍선은 진행 막대, 곧 core F1985의 kit Progress로 끝난다. 그것이 없는 core는 Badge만 보인다.
+- C242: 탭으로는 모든 member terminal을 작업 card 하나의 tab으로 두고, 방 card는 그 옆에서 660pt가 되는 weight를 가진다(core F1974).
+- C241: member는 `@owner?:`로 시작하는 section으로 owner에게 묻는다. protocol의 decision line이 이제 그렇게 알린다. 말풍선은 owner의 다음 줄까지 warn Badge `답 기다림`을 보인다.
+- C240: 방 설정 `진행 보고 보이기`(`reports`, 기본 켬)를 끄면 대화의 보고 말풍선을 숨긴다. 멤버 섹션은 그 진행을 그대로 보인다.
+- C239: 멤버 줄은 실패한 check를 `실패`로, 마지막 보고가 total에 닿은 idle member를 `끝`으로 부른다. 방 디자인 v19의 Badge 견본 상태다.
+- C238: 방의 오류는 원인이 있는 동안만 tab에 남는다. 실패 없이 끝난 relay와 방이 읽은 질문은 자기 오류를 거두고, 남은 오류가 없으면 tab은 `ready`로 돌아간다.
+- C237: commit이 없는 저장소는 첫 worktree 전에 빈 첫 commit `chore: Start the history of the repository`를 받는다. 그래서 모든 member가 `fatal: invalid reference: HEAD`로 실패하지 않고 거기서 시작한다.
+- C236: 방은 막힌 member의 질문과 선택지를 화면에서 읽고 session 소유자로서 답한다. core가 owned session에 거부하는 `agents.session.choices`는 더 묻지 않는다.
+- C235: owner가 대화를 멈추면 머리줄에 `다시 시작`이 보인다. 이 버튼은 `conversation.resume`을 실행해서 멈춘 대화를 아직 보내지 않은 모든 줄과 함께 leader에게 넘긴다.
+- C202: 방은 탭으로와 펼치기의 group card 배치를 가지며, 방 card는 660pt의 weight를 받고, 펼치기는 가장 작은 터미널이 가장 큰 열 수로 선다. core F1975와 F1974에 맞춰 썼고, core가 그것을 가진 뒤에 방이 부른다.
+- C234: 멤버 섹션은 자기 머리에 멤버 수 `멤버 <n>`을 적는다.
+- C233: 한국어 방은 스스로 그리는 줄을 한국어로 그린다: `대화가 마무리되었습니다`, `방장이 대화를 멈췄습니다`, `<이름> 기다리는 중: 답 · 프로그램 작업 중`, note `맡음`/`놓음`. Record는 영어 문장을 그대로 둔다.
+- C232: 메시지 입력은 placeholder의 줄 수만큼 늘어나서, 방이 어떤 폭이어도 `메시지… (Enter 전송, @이름 지목, @all 모두)`를 다 보인다.
+- C231: 방 머리줄은 어떤 폭에서도 요약 Badge와 멈춤 버튼을 온전히 보인다. 그룹 이름은 말줄임표로 끝나고, 360pt 이하의 대화 열은 요약을 자기 줄에 보인다.
+- C230: Member는 방 card의 card sidebar section `멤버`(`ui/members.html`)이고 기본으로 방 card의 오른쪽 sidebar에 있다. 새 status `members`로 자기 card의 방 tab을 따르고, 줄을 누르면 그 member의 terminal이 보인다. 방 view의 member section, 그 접힘, command `members.fold`, element `fold`는 없어진다.
+- C229: 머리줄의 작업 Badge는 `<n>명 작업 · <m>분`, 곧 진행 중인 대화의 첫 owner 줄 이후의 온전한 분을 보이고, 분이 바뀔 때마다 다시 쓴다.
+- C228: 기분은 설정 page에 있는 방의 설정 `기분`(`mood`)이고 각 메시지에 붙는다. Composer에는 기분 선택이 없고 element `mood`는 없어진다. `message.send {mood}`는 여전히 메시지 하나의 기분을 정한다.
+- C227: 대화는 round 구분선을 그리지 않는다. 방 디자인 v19처럼 말풍선이 차례로 이어진다.
+- C204: 말풍선은 받는 사람의 `@name` mention으로 시작하고 보낸 사람은 그 바깥에 선다. Member의 한 turn의 report는 마지막 report와 Badge `<done>/<total>`을 가진 말풍선 `<name> · 진행 보고` 하나다. `report`는 `done`과 `total`을 받아 `(report <done>/<total>) <text>`로 기록한다. 진행 막대는 core F1985를 기다린다.
+- C205: 방 view는 core의 component kit(`@soksak/plugin-api/ui`, core 0.0.76 이후)로 그린다. Group select, 요약 Badge, 멈춤 button이 있는 머리줄, 시각과 받은 Chip이 붙은 Bubble, 줄을 누르면 그 member의 terminal을 보이는 member section이다. Member card grid와 그 element `tab`은 줄과 element `member`로 바뀐다.
+- C226: 메시지 입력의 placeholder는 `메시지… (Enter 전송, @이름 지목, @all 모두)`, 영어로 `Message… (Enter to send, @name to mention, @all for everyone)`이고, 두 줄 입력에 잘리지 않고 다 보인다.
+- C224: `message.send`는 전체 대화 뒤의 `{answers}` 대신, core가 relay의 submit을 받아들이면 conversation status에서 owner 줄의 위치인 `{entry}`로 답한다. 답은 status `soksak-plugin-agents-clubhouse.conversation`에서 읽는다.
+- C223: agents plugin이 아직 읽지 않은 member session은 delivery error가 아니다. 방은 아무것도 기록하지 않고 `agents.session.list`의 다음 값에서 다시 읽는다.
+- C222: `claude-status`, `codex-status`, `member-start` program은 core가 정하는 account home `<shared root>/agents/<id>`(core F2002)를 받고, 이전 folder `plugin-data/agents/accounts`는 거부한다.
+- C220: Worker에게 치는 줄은 자기에게 향한 줄만이 아니라 보내지 않은 모든 record 줄을 싣고, 한계 안에서 최신 줄을 남기며 `<n> earlier lines omitted`를 밝힌다. Owner 메시지, mention, `@all`, leader만 turn을 시작하고, member를 부르는 줄만 진행 중인 turn에 친다.
+- C218: Protocol 줄과 각 turn 줄은 member에게 plain text로 답하고, 그 답이 방으로 가며, `@name`으로 상대를 부르라고 말한다. Protocol 줄은 방이 member를 읽을 수 없다고 더 말하지 않고, 보낸 답을 말하지 않으며, 모든 member에게 한 형식이다.
+- C217: 방은 각 member turn의 답을 agents plugin을 통해 그 session에서 읽고 한 번 기록한다. `answer`와 `read` command, 그 turn token, status, index 문장은 없어진다. 답 없는 turn은 record 줄이 아니라 status `noReply`다. Relay rules만 turn을 시작하고, 어떤 member에게도 기다리는 줄이 없으면 대화가 settle한다.
+- C221: `report`, `claim`, `release`는 turn의 token 대신 protocol 줄 뒤의 key 줄이 각 session에 주는 member key `{key, …}`를 받는다. Core F1999까지의 임시 수단이다. Claim은 그 member의 turn이 닫힐 때 끝난다.
+- C206: Member에게 가는 줄은 session이 restart 전부터 남은 turn token을 가진 동안에도 바로 친다. 줄은 agents plugin에서 session의 `user` item이나 queue가 그 줄을 담을 때 받은 것으로 센다. Plugin은 `@soksak/plugin-agents` 0.0.22가 필요하다.
 - C216: decision 줄은 되돌릴 수 없거나 owner가 직접 맡겨 둔 행동(릴리스나 삭제 같은 것)의 승인만 묻고, 고르는 일이 owner만 따질 수 있는 것(시간 대 완성도 같은 것)에 달린 실제 계획 사이의 선택을 각 안의 비용과 추천 하나와 함께 허용한다.
 - C215: protocol, agent, worktree, memory 줄 뒤에 모든 member가 decision 줄을 받는다. 방은 토론으로 결정하고, 수렴하지 않으면 leader가 결정하며, owner에게는 의도, 빠진 사실, 되돌릴 수 없거나 프로젝트 밖에 닿는 행동의 승인만 추천을 붙인 평범한 질문 하나로 묻고 선택지 목록은 주지 않는다.
 - C201: main push와 pull request는 workflow를 시작하지 않는다. 사람이 `gh workflow run ci.yml -R soksak-app/plugin-agents-clubhouse --ref main`으로 검사를 실행하고, release는 `release.yml`을 통해 실행한다.

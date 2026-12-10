@@ -5,113 +5,48 @@
   },
   "children": [
     {
-      "kind": "Column",
+      "kind": "Row",
       "children": [
         {
-          "kind": "Row",
-          "children": [
-            {
-              "kind": "Select",
-              "expose": "soksak-plugin-agents-clubhouse.group",
-              "props": {
-                "options": "/header/groups",
-                "now": "/header/group"
-              },
-              "select": {
-                "command": "soksak-plugin-agents-clubhouse.group.set",
-                "params": {},
-                "valueName": "group"
-              }
-            },
-            {
-              "kind": "Each",
-              "props": {
-                "items": "/header/summary"
-              },
-              "item": {
-                "kind": "Badge",
-                "props": {
-                  "text": "item:/text",
-                  "tone": "item:/tone"
-                }
-              }
-            },
-            {
-              "kind": "Button",
-              "expose": "soksak-plugin-agents-clubhouse.resume",
-              "props": {
-                "label": "/header/resumeLabel"
-              },
-              "press": {
-                "command": "soksak-plugin-agents-clubhouse.conversation.resume",
-                "params": {}
-              },
-              "when": {
-                "eq": [
-                  "/header/resumable",
-                  true
-                ]
-              }
-            },
-            {
-              "kind": "Button",
-              "expose": "soksak-plugin-agents-clubhouse.fold",
-              "props": {
-                "label": "/header/foldLabel"
-              },
-              "press": {
-                "command": "soksak-plugin-agents-clubhouse.members.fold",
-                "params": {
-                  "folded": "/header/unfolded"
-                }
-              }
-            }
-          ]
+          "kind": "Select",
+          "expose": "soksak-plugin-agents-clubhouse.group",
+          "props": {
+            "options": "/header/groups",
+            "now": "/header/group"
+          },
+          "select": {
+            "command": "soksak-plugin-agents-clubhouse.group.set",
+            "params": {},
+            "valueName": "group"
+          }
         },
         {
-          "kind": "List",
-          "id": "members",
+          "kind": "Each",
           "props": {
-            "layout": "grid"
+            "items": "/header/summary"
           },
           "item": {
-            "kind": "Card",
-            "expose": "soksak-plugin-agents-clubhouse.tab",
+            "kind": "Badge",
             "props": {
-              "tone": "item:/state"
-            },
-            "children": [
-              {
-                "kind": "Row",
-                "children": [
-                  {
-                    "kind": "Dot",
-                    "props": {
-                      "state": "item:/dot"
-                    }
-                  },
-                  {
-                    "kind": "Text",
-                    "props": {
-                      "text": "item:/name",
-                      "weight": "strong"
-                    }
-                  },
-                  {
-                    "kind": "Badge",
-                    "props": {
-                      "text": "item:/stateText",
-                      "tone": "item:/tone"
-                    }
-                  }
-                ]
-              }
-            ]
+              "text": "item:/text",
+              "tone": "item:/tone"
+            }
+          }
+        },
+        {
+          "kind": "Button",
+          "expose": "soksak-plugin-agents-clubhouse.resume",
+          "props": {
+            "label": "/header/resumeLabel"
+          },
+          "press": {
+            "command": "soksak-plugin-agents-clubhouse.conversation.resume",
+            "params": {}
           },
           "when": {
             "eq": [
-              "/header/folded",
-              false
+              "/header/resumable",
+              true
             ]
           }
         }
@@ -132,12 +67,6 @@
             "kind": "Switch",
             "on": "item:/kind",
             "cases": {
-              "divider": {
-                "kind": "Divider",
-                "props": {
-                  "label": "item:/text"
-                }
-              },
               "system": {
                 "kind": "Column",
                 "props": {
@@ -186,164 +115,31 @@
                 },
                 "children": [
                   {
-                    "kind": "Text",
-                    "props": {
-                      "text": "item:/who",
-                      "weight": "strong",
-                      "size": "caption"
-                    }
-                  },
-                  {
-                    "kind": "Each",
-                    "props": {
-                      "items": "item:/notes"
-                    },
-                    "item": {
-                      "kind": "Column",
-                      "children": [
-                        {
-                          "kind": "Text",
-                          "props": {
-                            "text": {
-                              "format": "{kind} · {text}",
-                              "values": {
-                                "kind": "item:/kind",
-                                "text": "item:/text"
-                              }
-                            },
-                            "size": "caption",
-                            "tone": "muted"
-                          }
-                        },
-                        {
-                          "kind": "Row",
-                          "children": [
-                            {
-                              "kind": "Badge",
-                              "props": {
-                                "text": "item:/progress",
-                                "tone": "acc"
-                              }
-                            },
-                            {
-                              "kind": "Progress",
-                              "props": {
-                                "fraction": "item:/fraction"
-                              }
-                            }
-                          ],
-                          "when": {
-                            "not": {
-                              "empty": "item:/progress"
-                            }
-                          }
-                        }
-                      ]
-                    }
-                  }
-                ]
-              },
-              "bubble": {
-                "kind": "Column",
-                "props": {
-                  "align": "item:/side"
-                },
-                "children": [
-                  {
-                    "kind": "Text",
-                    "props": {
-                      "text": "item:/who",
-                      "weight": "strong",
-                      "size": "caption"
-                    }
-                  },
-                  {
-                    "kind": "Card",
-                    "props": {
-                      "tone": "item:/side",
-                      "color": "item:/color"
-                    },
-                    "children": [
-                      {
-                        "kind": "Switch",
-                        "on": "item:/sectioned",
-                        "cases": {
-                          "true": {
-                            "kind": "Each",
-                            "props": {
-                              "items": "item:/sections"
-                            },
-                            "item": {
-                              "kind": "Column",
-                              "children": [
-                                {
-                                  "kind": "Text",
-                                  "props": {
-                                    "text": "item:/to",
-                                    "weight": "strong",
-                                    "size": "caption",
-                                    "tone": "accent"
-                                  }
-                                },
-                                {
-                                  "kind": "RichText",
-                                  "props": {
-                                    "blocks": "item:/blocks",
-                                    "onAccent": "item:/owner"
-                                  }
-                                }
-                              ]
-                            }
-                          }
-                        },
-                        "default": {
-                          "kind": "RichText",
-                          "props": {
-                            "blocks": "item:/blocks",
-                            "onAccent": "item:/owner"
-                          }
-                        }
-                      }
-                    ]
-                  },
-                  {
                     "kind": "Row",
                     "children": [
                       {
-                        "kind": "ElapsedText",
+                        "kind": "Text",
                         "props": {
-                          "start": "item:/at",
-                          "form": "time",
-                          "lang": "/lang",
-                          "tone": "muted"
-                        },
-                        "when": {
-                          "not": {
-                            "empty": "item:/at"
-                          }
+                          "text": "item:/who",
+                          "weight": "strong",
+                          "size": "caption"
                         }
                       },
                       {
                         "kind": "Text",
                         "props": {
-                          "text": "item:/elapsed",
+                          "text": {
+                            "format": "· {role}",
+                            "values": {
+                              "role": "item:/role"
+                            }
+                          },
                           "size": "caption",
                           "tone": "muted"
                         },
                         "when": {
                           "not": {
-                            "empty": "item:/elapsed"
-                          }
-                        }
-                      },
-                      {
-                        "kind": "Chip",
-                        "props": {
-                          "text": "item:/received"
-                        },
-                        "when": {
-                          "not": {
-                            "empty": "item:/received"
+                            "empty": "item:/role"
                           }
                         }
                       }
@@ -355,50 +151,216 @@
                       "items": "item:/notes"
                     },
                     "item": {
-                      "kind": "Column",
-                      "children": [
-                        {
-                          "kind": "Text",
-                          "props": {
-                            "text": {
-                              "format": "{kind} · {text}",
-                              "values": {
-                                "kind": "item:/kind",
-                                "text": "item:/text"
-                              }
-                            },
-                            "size": "caption",
-                            "tone": "muted"
-                          }
-                        },
-                        {
-                          "kind": "Row",
-                          "children": [
-                            {
-                              "kind": "Badge",
-                              "props": {
-                                "text": "item:/progress",
-                                "tone": "acc"
-                              }
-                            },
-                            {
-                              "kind": "Progress",
-                              "props": {
-                                "fraction": "item:/fraction"
-                              }
-                            }
-                          ],
-                          "when": {
-                            "not": {
-                              "empty": "item:/progress"
-                            }
-                          }
-                        }
-                      ]
+                      "kind": "Text",
+                      "props": {
+                        "text": "item:/text",
+                        "size": "caption",
+                        "tone": "muted"
+                      }
                     }
                   }
                 ]
               }
+            },
+            "default": {
+              "kind": "Column",
+              "props": {
+                "align": "item:/side"
+              },
+              "children": [
+                {
+                  "kind": "Row",
+                  "children": [
+                    {
+                      "kind": "Text",
+                      "props": {
+                        "text": "item:/who",
+                        "weight": "strong",
+                        "size": "caption"
+                      }
+                    },
+                    {
+                      "kind": "Text",
+                      "props": {
+                        "text": {
+                          "format": "· {role}",
+                          "values": {
+                            "role": "item:/role"
+                          }
+                        },
+                        "size": "caption",
+                        "tone": "muted"
+                      },
+                      "when": {
+                        "not": {
+                          "empty": "item:/role"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": "Card",
+                  "props": {
+                    "tone": "item:/side",
+                    "color": "item:/color"
+                  },
+                  "children": [
+                    {
+                      "kind": "Switch",
+                      "on": "item:/sectioned",
+                      "cases": {
+                        "true": {
+                          "kind": "Each",
+                          "props": {
+                            "items": "item:/sections"
+                          },
+                          "item": {
+                            "kind": "Column",
+                            "children": [
+                              {
+                                "kind": "Text",
+                                "props": {
+                                  "text": "item:/to",
+                                  "weight": "strong",
+                                  "size": "caption",
+                                  "tone": "accent"
+                                }
+                              },
+                              {
+                                "kind": "RichText",
+                                "props": {
+                                  "blocks": "item:/blocks",
+                                  "onAccent": "item:/owner"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "default": {
+                        "kind": "RichText",
+                        "props": {
+                          "blocks": "item:/blocks",
+                          "onAccent": "item:/owner"
+                        }
+                      }
+                    },
+                    {
+                      "kind": "Row",
+                      "children": [
+                        {
+                          "kind": "Badge",
+                          "props": {
+                            "text": "item:/progress",
+                            "tone": "acc"
+                          }
+                        },
+                        {
+                          "kind": "Progress",
+                          "props": {
+                            "fraction": "item:/fraction"
+                          }
+                        }
+                      ],
+                      "when": {
+                        "not": {
+                          "empty": "item:/progress"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": "Row",
+                  "children": [
+                    {
+                      "kind": "ElapsedText",
+                      "props": {
+                        "start": "item:/at",
+                        "form": "time",
+                        "lang": "/lang",
+                        "tone": "muted"
+                      },
+                      "when": {
+                        "not": {
+                          "empty": "item:/at"
+                        }
+                      }
+                    },
+                    {
+                      "kind": "ElapsedText",
+                      "props": {
+                        "start": "item:/previous",
+                        "form": "time",
+                        "lang": "/lang",
+                        "prefix": {
+                          "format": "{label} ",
+                          "values": {
+                            "label": "item:/previousLabel"
+                          }
+                        },
+                        "tone": "muted"
+                      },
+                      "when": {
+                        "not": {
+                          "empty": "item:/previous"
+                        }
+                      }
+                    },
+                    {
+                      "kind": "Text",
+                      "props": {
+                        "text": "item:/elapsed",
+                        "size": "caption",
+                        "tone": "muted"
+                      },
+                      "when": {
+                        "not": {
+                          "empty": "item:/elapsed"
+                        }
+                      }
+                    },
+                    {
+                      "kind": "Badge",
+                      "props": {
+                        "text": "item:/awaits",
+                        "tone": "warn"
+                      },
+                      "when": {
+                        "not": {
+                          "empty": "item:/awaits"
+                        }
+                      }
+                    },
+                    {
+                      "kind": "Chip",
+                      "props": {
+                        "text": "item:/received"
+                      },
+                      "when": {
+                        "not": {
+                          "empty": "item:/received"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "kind": "Each",
+                  "props": {
+                    "items": "item:/notes"
+                  },
+                  "item": {
+                    "kind": "Text",
+                    "props": {
+                      "text": "item:/text",
+                      "size": "caption",
+                      "tone": "muted"
+                    }
+                  }
+                }
+              ]
             }
           }
         },
@@ -532,26 +494,11 @@
           },
           "commit": {
             "command": "soksak-plugin-agents-clubhouse.message.send",
-            "params": {
-              "mood": "/composer/mood"
-            },
+            "params": {},
             "valueName": "text",
             "on": [
               "enter"
             ]
-          }
-        },
-        {
-          "kind": "Select",
-          "expose": "soksak-plugin-agents-clubhouse.mood",
-          "props": {
-            "options": "/composer/moods",
-            "now": "/composer/mood",
-            "disabled": "/composer/disabled"
-          },
-          "select": {
-            "command": "soksak-plugin-agents-clubhouse.mood.set",
-            "params": {}
           }
         },
         {
@@ -580,9 +527,7 @@
           },
           "press": {
             "command": "soksak-plugin-agents-clubhouse.message.send",
-            "params": {
-              "mood": "/composer/mood"
-            }
+            "params": {}
           }
         }
       ]

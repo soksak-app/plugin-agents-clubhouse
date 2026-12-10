@@ -31,3 +31,16 @@ describe("answerSections", () => {
     expect(answerSections("@harness: yes\n@nobody: no", MEMBERS)).toEqual([{ to: "harness-harness", text: "yes\n@nobody: no" }]);
   });
 });
+
+// C241 (docs/spec/room.md#sections): a member asks the owner with a section that starts `@owner?:`, the mark of the room protocol; the
+// section carries `asks: true`. The mark is the owner's only; a member section with `?` is an ordinary section.
+describe("answerSections asks (C241)", () => {
+  it("marks a section that starts @owner?: as asking the owner, and only the owner's", () => {
+    const text = "@owner?: e2e 스펙 범위를 정해 주세요. 1) 전투만 2) 전투 + 월드 이동\n@harness?: I take the server\n@owner: also, the build is green";
+    expect(answerSections(text, MEMBERS)).toEqual([
+      { to: "owner", text: "e2e 스펙 범위를 정해 주세요. 1) 전투만 2) 전투 + 월드 이동", asks: true },
+      { to: "harness-harness", text: "I take the server" },
+      { to: "owner", text: "also, the build is green" },
+    ]);
+  });
+});

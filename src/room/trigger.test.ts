@@ -85,7 +85,8 @@ describe("summonAndArrange", () => {
     const apply = fake.calls.find((call) => call.name === "core.layout.apply");
     expect(apply).toBeDefined();
     // Each member tab carries the definition name as its title (terminal plugin docs/spec/tab-title.md).
-    const memberTabs = (apply!.params.tree as any).tree.children[1].children.map((card: any) => card.tabs[0].params);
+    // A6: the members are the tabs of one work card.
+    const memberTabs = (apply!.params.tree as any).tree.children[1].tabs.map((tab: any) => tab.params);
     expect(memberTabs).toEqual([{ session: "s-1", title: "harness" }, { session: "s-2", title: "manager-lead" }]);
     expect(d.status.read()).toEqual({ state: "group" });
   });

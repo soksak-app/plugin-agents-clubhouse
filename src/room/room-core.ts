@@ -4,10 +4,9 @@
 // runs here. Each outside call goes through a port, so a test drives the room without a window.
 
 import { t, tp } from "../i18n";
-import { MOODS } from "./mood";
 import type { RoomState } from "./commands";
 import { createRoomCommands } from "./commands";
-import { closeEndedTabs, createArrangementStatus, endedRoomSession } from "./arrangement";
+import { closeEndedTabs, createArrangementStatus, endedRoomSession, roomGroupOf } from "./arrangement";
 import { isolatedProgram } from "./isolation";
 import { createFollow, type ScrolledView } from "./follow";
 import { createStopState } from "./stop-state";
@@ -18,30 +17,39 @@ import { serialRunner, summonAndArrange, type TriggerDeps } from "./trigger";
 import { agentsSessions, createOpenedSessions, type LaunchOptions, type MemberDefinition } from "./summon";
 import { relayMessage as relayToReceivers, type RelayPorts } from "./room-relay";
 import { createSubmitQueue } from "./submit-queue";
+import { createHarvester, type HarvestEvent } from "./harvest";
 import { CLAIM_COMMAND, RELEASE_COMMAND, REPORT_COMMAND, createWorkReports, type WorkReports } from "./work-reports";
 import { answerSections } from "./sections";
-import { createRoomRecord, leaderRoute, receivedBy, settledRelay } from "./room-record";
+import { leaderRoute, receivedBy, recordOverFile, settledRelay } from "./room-record";
+import { openRecord, type TabFile } from "./record-store";
+import { conversationPage } from "./conversation-read";
 import { agentFileText, agentNameOf, roleFileOf } from "./agent-file";
 import { createConversationStatus, type ConversationValue } from "./conversation-status";
 import { createRoomCheck, type RoomCheckValue } from "./check";
 import { createMemberOpen, relayGroup } from "./member-open";
 import { MEMORY_INDEX_LIMIT, createProtocolInjector, type AgentPlace, type MemberWorktree, type ProtocolOutcome } from "./protocol";
 import { failedResume, resumeStart, type ConversationRecord } from "./resume";
-import { parseRoomState, serializedRoomState, type RoomState as RoomTabState } from "./room-state";
+import { parseRoomState, serializedRoomState, type WrittenRoomState } from "./room-state";
 import { listedSessionIds, sessionProgram, sessionSend, shownByOf } from "./session-channel";
 import { createQuestionReader, type MemberQuestion, showMember } from "./question";
 import { insertMention, mentionQuery } from "./mention-hint";
 import { groupMembers, readGroups, type AgentGroup, type RoomMember } from "./members";
-import { conversationRows, memberCards, questionRows, waitRows } from "./room-view";
+import { conversationRows, questionRows, waitRows } from "./room-view";
+import { conversationView } from "./bubbles";
 import { createLoginGate, type ProgramReply } from "./login";
-import { roomTitle } from "./title";
-import { createRoomOperations, stoppedLast } from "./operations";
-import { ANSWER_COMMAND, READ_COMMAND, createAnswerChannel } from "./answer";
+import { groupCardName, roomTitle } from "./title";
+import { createRoomOperations } from "./operations";
+import { conversationStart, minutesLabel, stoppedLast } from "./summary";
+import { memberRows } from "./member-card";
+import type { MemberRowProps } from "./components";
 import { roomUiLists, type RoomUiView } from "./room-ui";
 
 const EXPOSE = "soksak-plugin-agents-clubhouse";
 // The plugin whose stored definitions and accounts the room reads (agents docs/spec/definitions.md, dependencies in plugin.json).
 const AGENTS_PLUGIN = "agents";
+// The rows of the agent tabs that the agents plugin follows, whose changes tell the room to read the items of a member
+// (agents docs/spec/sessions.md#rows, docs/spec/room.md#delivery).
+const AGENTS_ROWS = "agents.session.list";
 
 type Lang = "en" | "ko";
 
@@ -52,6 +60,8 @@ export interface RoomCorePorts {
   projectRoot: string | null;
   pluginName: string;
   settings: Record<string, unknown>;
+  /** Withdraws the error of `where` once its cause is gone (C238, src/room/report.ts). */
+  clear(where: string): void;
   /** A command or a view call of the service. */
   execute(name: string, params: unknown): Promise<unknown>;
   /** A declared program of the plugin. */
@@ -63,6 +73,10 @@ export interface RoomCorePorts {
   collections: Collections;
   /** Follows a status of core; the returned function ends the watch. */
   watch(name: string, listener: (value: unknown) => void): Promise<() => void>;
+  /** The record file room.jsonl of the room tab (C252, docs/spec/room.md#record-file). */
+  recordFile: TabFile;
+  /** The settings of the plugin at each change (C228, C240). */
+  onSettings(listener: (values: Record<string, unknown>) => void): void;
   /** The tab state of the surface, its title and its keep while a relay runs. */
   readState(): Promise<unknown>;
   writeState(state: unknown): Promise<void>;
@@ -120,18 +134,31 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
   const ends: (() => void)[] = [];
   // The state of this room tab, which core keeps per tab across a restart (docs/spec/room.md#restart).
   const saved = parseRoomState(await ports.readState());
-  let folded = saved?.folded ?? false;
+  // The record file room.jsonl of the room tab (C252, docs/spec/room.md#record-file): the open moves a state written before C252, takes
+  // the appends whose state write did not happen and refuses a file smaller than the stored size, so the room writes nothing to it then.
+  const openedRecord = await openRecord(ports.recordFile, saved);
   const worktrees = new Map<string, MemberWorktree>(Object.entries(saved?.worktrees ?? {}));
   const conversations = new Map<string, ConversationRecord>(Object.entries(saved?.conversations ?? {}));
   const resuming = new Map<string, string>();
   const memories = new Map<string, string>();
   let group: string | null = saved?.group ?? null;
   let groups: Record<string, AgentGroup> = {};
-  const conversation: RoomTabState["conversation"] = [...(saved?.conversation ?? [])];
   const roomSessions = new Set<string>(saved?.sessions ?? []);
   const taughtSessions = new Set<string>(saved?.protocolSessions ?? []);
+  // The member key of each session, which its key line gave it; a session that received the protocol without a key receives the protocol
+  // and the key line again, because report, claim and release take only a key (C221, docs/spec/room.md#work-reports).
+  const memberKeys = new Map<string, string>(Object.entries(saved?.keys ?? {}));
+  for (const session of [...taughtSessions]) if (!memberKeys.has(session)) taughtSessions.delete(session);
   let lastWrite: Promise<void> = Promise.resolve();
-  let mood = "";
+  // The setting mood of the room (C228, docs/spec/room.md#mood), and the setting 진행 보고 보이기 (C240), whose default true shows the
+  // report bubbles; each change that the settings give applies to the next message and the next view.
+  let roomMood: unknown = settings.mood;
+  let roomReports = settings.reports !== false;
+  ports.onSettings((values) => {
+    roomMood = values.mood;
+    roomReports = values.reports !== false;
+    ports.changed();
+  });
   // The tab title of the room follows its assigned group (C149).
   let shownTitle: string | null = null;
   const titleText = (): string => roomTitle(group === null ? null : (groups[group]?.name ?? null), ports.pluginName);
@@ -143,18 +170,19 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
   };
   const persist = (): void => {
     showTitle();
-    const value: RoomTabState = {
+    // The record and the positions as of the appends that the file answered (docs/spec/room.md#restart).
+    const kept = record.persisted();
+    const value: WrittenRoomState = {
       group,
-      folded,
-      conversation,
+      record: kept.record,
       sessions: [...roomSessions],
       protocolSessions: [...taughtSessions],
-      addressed: record.addressed(),
-      delivered: record.delivered(),
-      sent: record.sent(),
-      turns: answers.tokens(),
+      delivered: kept.delivered,
+      sent: kept.sent,
       worktrees: Object.fromEntries(worktrees),
       conversations: Object.fromEntries(conversations),
+      harvest: harvester.cursors(),
+      keys: Object.fromEntries(memberKeys),
     };
     let json: string;
     try {
@@ -252,7 +280,6 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
     transportListeners.publish({ ...transport });
     ports.changed();
   };
-  let waitedMembers: () => ReadonlySet<string> = () => new Set();
 
   const sessions = createMemberSessionStore(ports.collections, surface);
   const openedSessions = createOpenedSessions();
@@ -297,6 +324,14 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
   ports.watch("core.roles", (value) => {
     rolesValue = value;
   }).then((end) => ends.push(end), (error: unknown) => report("core.roles", `status watch: ${message(error)}`));
+  // The value of agents.session.list, one row per followed agent tab, whose changes tell the room to read the items of a member
+  // (docs/spec/room.md#delivery).
+  let rowsValue: unknown = [];
+  const rowListeners = new Set<(value: unknown) => void>();
+  ports.watch(AGENTS_ROWS, (value) => {
+    rowsValue = value;
+    for (const listener of [...rowListeners]) listener(value);
+  }).then((end) => ends.push(end), (error: unknown) => report(AGENTS_ROWS, `status watch: ${message(error)}`));
   let sessionsArrived: () => void = () => {};
   const sessionsReady = new Promise<void>((resolve) => (sessionsArrived = resolve));
   // The agents service starts and ends the member sessions (docs/spec/room.md#summon, C206).
@@ -309,10 +344,25 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
       ...memberSessionCommands,
       opened: openedSessions,
     },
-    arrange: { commands: room.commands, report, shownBy: (session) => shownByOf(sessionsValue, session) },
+    arrange: {
+      commands: room.commands,
+      report,
+      shownBy: (session) => shownByOf(sessionsValue, session),
+      // A new group card of the room is named after its assigned group (C245, docs/spec/room.md#arrangement).
+      groupName: () => groupCardName(group === null ? null : (groups[group]?.name ?? null)),
+      // The group card of the room tab after the apply, whose name decides a rename (C246).
+      groupCard: async () => roomGroupOf(await readGrid(), surface),
+    },
     status: arrangement,
   };
   const ended = (session: string): boolean => endedRoomSession(session, roomSessions, taughtSessions, openSessionIds);
+  // The record forgets the addressed list and the positions of each session that core.sessions no longer lists and that no summon opened
+  // before core listed it, after the room closed the tabs of the ended sessions; a session ends for good, and a member that comes back
+  // opens a new one (C251, docs/spec/room.md#restart).
+  const forgetEndedSessions = (): void => {
+    const unlisted = new Set(openedSessions.unlisted());
+    if (record.forgetUnless((session) => openSessionIds.has(session) || unlisted.has(session)).length > 0) publishMemory();
+  };
   // The first value of core.grid, whose cards list every tab with its params; the watch ends with that value.
   const readGrid = (): Promise<unknown> => new Promise((resolve, reject) => {
     let stop: (() => void) | null = null;
@@ -468,6 +518,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
       await summonAndArrange(trigger, memberDefinitions, starting, optionsOf);
       await closeEndedTabs(room.commands, await readGrid(), ended);
       for (const session of [...roomSessions]) if (!openSessionIds.has(session)) roomSessions.delete(session);
+      forgetEndedSessions();
     })
       .then(refreshMembers)
       .then(() => {
@@ -484,29 +535,78 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
   };
 
   let work: WorkReports | null = null;
-  const keptWaits = new Map<string, () => void>();
-  const keptOpen = (): boolean => keptWaits.size > 0;
-  const answers = createAnswerChannel({
-    restored: saved?.turns ?? [],
-    delivered: (session, count) => record.markDelivered(session, count),
-    restoredAnswer: (token, reply) => record.append(token.member, reply.text, { elapsedMs: null, index: reply.index }),
-    closed: (token) => {
-      work?.closed(token);
-      keptWaits.get(token.turn)?.();
-      keptWaits.delete(token.turn);
+  // The room follows each line that it typed in the items of its member session: the line counts as received when the agent took it, and
+  // the turn that took it gives the reply of the member (docs/spec/room.md#delivery, docs/spec/room.md#replies).
+  const harvester = createHarvester(
+    {
+      commands: room.commands,
+      sessions: () => sessionsValue,
+      watchSessions: (listener) => {
+        sessionListeners.add(listener);
+        return () => void sessionListeners.delete(listener);
+      },
+      rows: () => rowsValue,
+      watchRows: (listener) => {
+        rowListeners.add(listener);
+        return () => void rowListeners.delete(listener);
+      },
     },
-    changed: () => {
+    saved?.harvest ?? {},
+    () => {
       persist();
+      syncKeptWaits();
       stopState.update(busy, keptOpen());
     },
+  );
+  // The relays that follow the replies; a reply that no relay handles, such as the reply of a line typed before a restart or one that
+  // arrives after its conversation ended, is appended to the record without starting a turn (docs/spec/room.md#replies).
+  const replyHandlers = new Set<(event: HarvestEvent) => boolean | void>();
+  const sessionMember = (session: string) => roomMembers().find((member) => member.session === session);
+  harvester.on((event) => {
+    if (event.kind === "taken") record.markDelivered(event.session, event.count);
+    if (event.kind === "failed") report("room delivery", `session ${event.session}: ${event.reason}`);
+    const handled = [...replyHandlers].some((handler) => handler(event) === true);
+    const member = sessionMember(event.session);
+    if (!handled && member !== undefined) {
+      if (event.kind === "reply") record.append(member.id, event.text, { elapsedMs: null, index: null });
+      if (event.kind === "ended") report("room delivery", `member ${member.id}: ${event.reason}`);
+    }
+    if (event.kind === "no-reply") report("room reply", `member ${member?.id ?? event.session}: its turn ended without a reply: ${event.last}`);
+    // The claims of a member end with its turn (docs/spec/room.md#work-reports).
+    if (member !== undefined && event.kind !== "taken" && event.kind !== "failed" && !harvester.awaiting(event.session)) work?.ended(member.id);
+    conversationStatus.changed();
   });
-  const lines = createSubmitQueue((session, input, text) => sessionSend(room, session, input)(text));
+  // The waits of the lines that no relay follows, such as the lines typed before a restart, by session: the conversation status names
+  // their members at the step answer until their turn ends or conversation.stop drops them (docs/spec/room.md#restart).
+  const keptWaits = new Map<string, () => void>();
+  const keptOpen = (): boolean => keptWaits.size > 0;
+  function syncKeptWaits(): void {
+    const waiting = new Set(busy ? [] : harvester.waiting());
+    for (const [session, end] of [...keptWaits]) {
+      if (waiting.has(session)) continue;
+      end();
+      keptWaits.delete(session);
+    }
+    for (const session of waiting) {
+      const member = sessionMember(session);
+      if (member !== undefined && !keptWaits.has(session)) keptWaits.set(session, conversationStatus.waiting({ id: member.id, session }, "answer"));
+    }
+  }
+  // One submit queue per member session, so each line is built from the sent number that the previous line left; agents types each
+  // line (C206), and the reader follows it until the agent takes it.
+  const lines = createSubmitQueue((session, input, text) => sessionSend(room, session, input)(text), (session, text, count) => harvester.sent(session, text, count));
   const relayPorts: RelayPorts = {
     commands: room.commands,
-    answers,
+    harvest: {
+      awaiting: (session) => harvester.awaiting(session),
+      drop: (session) => harvester.drop(session),
+      on: (handler) => {
+        replyHandlers.add(handler);
+        return () => void replyHandlers.delete(handler);
+      },
+    },
     lines,
     surface,
-    persisted: () => lastWrite,
     sessions: () => sessionsValue,
     waiting: (member, step) => conversationStatus.waiting(member, step),
     watchSessions: (listener) => {
@@ -540,28 +640,33 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
   };
   const memberName = (speaker: string): string => members.find((one) => one.id === speaker)?.name || speaker;
   const speakerName = (speaker: string): string => (speaker === "owner" ? "owner" : memberName(speaker));
-  type OpenMember = { id: string; name: string; session: string; mcp: boolean };
+  type OpenMember = { id: string; name: string; session: string };
   const isOpen = (id: string): boolean => memberSessions.has(id) && openSessionIds.has(memberSessions.get(id)!);
   const openMembers = (): OpenMember[] =>
     members
       .filter((entry) => isOpen(entry.id))
-      .map((entry) => ({ id: entry.id, name: entry.name, session: memberSessions.get(entry.id)!, mcp: !isolatedMember(entry.id) }));
+      .map((entry) => ({ id: entry.id, name: entry.name, session: memberSessions.get(entry.id)! }));
   const roomMembers = () => openMembers().filter((member) => taughtSessions.has(member.session));
-  const deliveryEntries = () =>
-    roomMembers().map((member) => ({
+  // One copy of the positions per value, and the unreceived lines from the counts of the record (C249, C252).
+  const deliveryEntries = () => {
+    const sent = record.sent();
+    const delivered = record.delivered();
+    return roomMembers().map((member) => ({
       member: member.id,
       name: member.name,
       session: member.session,
-      sent: record.sent()[member.session] ?? 0,
-      delivered: record.delivered()[member.session] ?? 0,
-      length: record.addressed()[member.session]?.length ?? 0,
-      unreceived: record.unsent(member.session, member.id).length,
+      sent: sent[member.session] ?? 0,
+      delivered: delivered[member.session] ?? 0,
+      length: record.total(),
+      unreceived: record.unreceived(member.session, member.id),
+      noReply: harvester.noReply(member.session),
     }));
+  };
   // The questions of the blocked members by session, and the sessions whose screen the room reads (docs/spec/room.md#questions).
   const questions = new Map<string, { member: string; question: MemberQuestion }>();
   const questionReads = new Set<string>();
   const questionReader = createQuestionReader(room);
-  const conversationStatus = createConversationStatus(conversation, () => sessionsValue, () => deliveryEntries(), (entry) =>
+  const conversationStatus = createConversationStatus(() => record.lines, () => sessionsValue, () => deliveryEntries(), (entry) =>
     entry.speaker === "owner" || entry.speaker === "clubhouse" ? [] : answerSections(entry.text, members),
     () =>
       [...questions.entries()].map(([session, entry]) => ({
@@ -571,14 +676,15 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
         choices: entry.question.choices.map((one) => one.text),
       })),
     () => receivedBy(record, members.flatMap((entry) => (memberSessions.has(entry.id) ? [{ id: entry.id, session: memberSessions.get(entry.id)! }] : []))),
+    // The number of record entries, the withdrawn ones too (C252).
+    () => record.total(),
   );
   // The last value of the conversation status that the view shows; a read that fails keeps it and is reported.
-  let shown: ConversationValue = { entries: [], waiting: [], delivery: [], questions: [] };
+  let shown: ConversationValue = { entries: [], total: 0, waiting: [], delivery: [], questions: [] };
   conversationStatus.subscribe((value) => {
     shown = value;
     ports.changed();
   });
-  waitedMembers = () => new Set(conversationStatus.read().waiting.map((wait) => wait.member));
   // The question of each blocked member: the room reads the screen of its session once when its program reports blocked, and drops the
   // question when the state changes.
   conversationStatus.subscribe((value) => {
@@ -608,10 +714,12 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
     },
     () => openMembers(),
   );
-  const record = createRoomRecord(conversation, saved?.delivered ?? {}, speakerName, () => {
+  const record = recordOverFile(ports.recordFile, openedRecord, speakerName, () => {
     conversationStatus.changed();
     persist();
-  }, saved?.sent ?? {}, () => ports.now(), saved?.addressed ?? {}, route);
+  }, () => ports.now(), route, (error) => report("room record", message(error)));
+  // A moved record or appends taken after the stored size give the state a new record (docs/spec/room.md#record-file).
+  if (openedRecord.write) persist();
   try {
     shown = conversationStatus.read();
   } catch (error) {
@@ -632,7 +740,6 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
     refreshReported();
   }).then((end) => ends.push(end), (error: unknown) => report("core.sessions", `status watch: ${message(error)}`));
   sessionListeners.add(() => {
-    work?.inject();
     try {
       conversationStatus.changed();
     } catch (error) {
@@ -647,13 +754,33 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
     },
     stopping: (listener) => stopping(listener),
   });
-  for (const token of answers.tokens()) keptWaits.set(token.turn, relayPorts.waiting({ id: token.member, session: token.session }, "answer"));
+  // A line typed before a restart shows its member as waiting for the reply until its turn ends or conversation.stop drops it.
+  syncKeptWaits();
   stopState.update(busy, keptOpen());
-  work = createWorkReports({ answers, lines, sessions: () => sessionsValue, report }, record, roomMembers);
+  // The work reports, claims and releases of the members (docs/spec/room.md#work-reports).
+  work = createWorkReports({ memberOf: (key) => keyMember(key) }, record);
+  // The member key of a session, made when its protocol turn starts (C221).
+  const keyOf = (session: string): string => {
+    let key = memberKeys.get(session);
+    if (key === undefined) {
+      key = ports.uuid();
+      memberKeys.set(session, key);
+      persist();
+    }
+    return key;
+  };
+  // The member of a key: a member of the room whose session received the protocol with that key.
+  const keyMember = (key: unknown): string => {
+    if (typeof key !== "string" || key === "") throw new Error(`key must be a non-empty string, got ${JSON.stringify(key)}`);
+    const session = [...memberKeys].find(([, one]) => one === key)?.[0];
+    const member = session === undefined ? undefined : roomMembers().find((one) => one.session === session);
+    if (member === undefined) throw new Error(`key ${key} is not a member key of this room`);
+    return member.id;
+  };
   const protocolOutcomes = (list: OpenMember[]) =>
     Promise.all(
       list.map(async (member) => {
-        const result = await protocol.ensure({ ...member, place: placeOf(member), agent: memberAgents.get(member.id) ?? null, worktree: worktrees.get(member.id) ?? null, memory: memories.get(member.id) ?? null });
+        const result = await protocol.ensure({ ...member, place: placeOf(member), agent: memberAgents.get(member.id) ?? null, worktree: worktrees.get(member.id) ?? null, memory: memories.get(member.id) ?? null, key: keyOf(member.session) });
         resumeEnded(member.id, result);
         return { member, result };
       }),
@@ -685,15 +812,21 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
     followListeners.add(listener);
     return () => void followListeners.delete(listener);
   };
-  const relayMessage = (text: string, stopped: () => boolean): Promise<{ id: string; text: string }[]> =>
-    settledRelay(record, async (accepted) => {
+  // The relay resolves when the conversation ends; message.send answers before it, at the first line that agents accepted (C224,
+  // docs/spec/room.md#commands).
+  const relayMessage = (text: string, stopped: () => boolean, first: () => void): Promise<{ id: string; text: string }[]> =>
+    settledRelay(record, async (settled) => {
+      const accepted = (): void => {
+        settled();
+        first();
+      };
       const leader = leaderEntry();
       if (leader === undefined) throw new Error("no group is assigned");
       const relayed = relayGroup(members, openMembers(), taughtSessions);
       const replies = await relayToReceivers(relayPorts, relayed, text, record, {
         stopped, accepted, stopping, leader: leader.id, followUps,
       });
-      return replies.map((answer) => ({ id: answer.id, text: answer.text }));
+      return replies.map((reply) => ({ id: reply.id, text: reply.text }));
     });
   const operations = createRoomOperations({
     group: () => group,
@@ -703,38 +836,37 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
       setTransport(members.length > 0);
     },
     groupDefined: async (id) => id in readGroups(await ports.agentData("groups")),
-    folded: () => folded,
-    setFolded: (next) => {
-      folded = next;
-    },
     changed: () => persist(),
     summon,
-    accept: (text) => {
-      mood = "";
-      record.append("owner", text);
-    },
-    acceptRoom: (text) => {
-      record.append("clubhouse", text);
-    },
-    resumable: () => stoppedLast(shown.entries),
+    accept: (text) => record.append("owner", text),
+    // The resume line is a line of the room (C235).
+    acceptRoom: (text) => record.append("clubhouse", text),
+    resumable: () => stoppedLast(conversationStatus.latest().entries),
     busy: (value) => {
       busy = value;
       // A relay in progress keeps the tab loaded: an unload would end the surface whose service waits for the turns.
       ports.keep(value).catch(failed("tab keep"));
+      syncKeptWaits();
       stopState.update(value, keptOpen());
       ports.changed();
     },
     relay: relayMessage,
+    // The relay types the owner line into each member that it starts (docs/spec/room.md#owner-follow-up).
     followUp: () => {
-      work?.followUp();
       for (const listener of [...followListeners]) listener();
     },
     stopWaits: () => {
       stopCount += 1;
       for (const listener of [...stopListeners]) listener();
-      return answers.closeWaits().length;
+      // The lines that no relay follows end their wait; a relay drops its own lines at the stop.
+      const kept = busy ? [] : harvester.waiting();
+      for (const session of kept) harvester.drop(session);
+      return kept.length;
     },
     failed: (reason) => report("room relay", reason),
+    settled: () => ports.clear("room relay"),
+    // The setting mood of the room, so a change on the settings page applies to the next message (C228).
+    mood: () => (roomMood === "none" ? "" : roomMood),
   });
   // mention.insert replaces the @ word that ends at the caret of the draft with @<name> and a space; the TextArea of the tree sends its
   // draft and caret and takes the answer as its new draft (docs/spec/room.md#mention-hint).
@@ -747,6 +879,71 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
     if (query === null) throw new Error("mention.insert: no @ word ends at the caret of the composer");
     return insertMention(text, at, query.start, name);
   };
+
+  // Whether a tab shows the session of a member; a value of core.sessions of another form is reported and shows no tab.
+  const shownSession = (id: string): boolean => {
+    const session = memberSessions.get(id);
+    if (session === undefined) return false;
+    try {
+      return shownByOf(sessionsValue, session) !== null;
+    } catch (error) {
+      report("core.sessions", message(error));
+      return false;
+    }
+  };
+  // The progress done/total of the open report of each member, which its row shows while it works (C204), and the members whose last
+  // report reached its total, which the row shows as 끝 while they are idle (C239), from the reports of the shown conversation.
+  const reportFacts = (): { progress: Map<string, string>; finished: Set<string> } => {
+    const progress = new Map<string, string>();
+    const finished = new Set<string>();
+    for (const item of conversationView(shown.entries, members.map((entry) => entry.id))) {
+      if (item.kind !== "report") continue;
+      if (item.open && item.total !== null) progress.set(item.speaker, `${item.done}/${item.total}`);
+      if (item.total !== null && item.done === item.total) finished.add(item.speaker);
+      else finished.delete(item.speaker);
+    }
+    return { progress, finished };
+  };
+  // The rows of the member section (C230) and of the conversation, built once for each view; each view counts as a draw of the
+  // conversation and the rows that its key changed as built (C248, C250).
+  let draws = 0;
+  let built = 0;
+  let drawnKeys = new Map<string, string>();
+  let publishedMembers = "";
+  let memberRowsValue: MemberRowProps[] = [];
+  const membersListeners = listeners<unknown>();
+  // The member rows, published to the status members only when a row changed (C230).
+  const memberRowsNow = (): MemberRowProps[] => {
+    const waited = new Set(shown.waiting.map((wait) => wait.member));
+    const asking = new Set(shown.waiting.filter((wait) => wait.program === "blocked").map((wait) => wait.member));
+    const rows = memberRows(members, { open: (id) => memberSessions.has(id), waited, asking, problemOf: (id) => roomCheck.problemOf(id), ...reportFacts(), shown: shownSession }, lang);
+    const value = JSON.stringify(rows);
+    if (value !== publishedMembers) {
+      publishedMembers = value;
+      memberRowsValue = rows;
+      membersListeners.publish({ members: rows });
+    }
+    return rows;
+  };
+  const shownRows = (): { members: MemberRowProps[]; conversation: ReturnType<typeof conversationRows> } => {
+    const rows = memberRowsNow();
+    const conversation = conversationRows(shown, members.map((entry) => entry.id), memberName, lang, { leader: leaderEntry()?.id ?? null, reports: roomReports });
+    const next = new Map(conversation.map((row) => [row.key, JSON.stringify(row)]));
+    for (const [key, value] of next) if (drawnKeys.get(key) !== value) built += 1;
+    drawnKeys = next;
+    draws += 1;
+    publishMemory();
+    return { members: rows, conversation };
+  };
+  // The member section follows the status members without a view of the room, so each change of the conversation, of the members and of
+  // core.sessions publishes the rows that changed (C230).
+  conversationStatus.subscribe(() => void memberRowsNow());
+  // What the room keeps in memory and how often it builds and draws the conversation (C248, docs/spec/room.md#memory-status).
+  const memoryListeners = listeners<unknown>();
+  const memoryValue = () => ({ ...record.memory(), reads: conversationStatus.reads(), draws, built });
+  function publishMemory(): void {
+    memoryListeners.publish(memoryValue());
+  }
 
   // The view of the room for the spec surface: the state of the tree and its list rows (src/room/room-spec.ts).
   const waitStarts = new Map<string, number>();
@@ -761,12 +958,15 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
     const keys = new Set(waits.map((wait) => wait.key));
     for (const key of [...waitStarts.keys()]) if (!keys.has(key)) waitStarts.delete(key);
     const follow_ = follow.state();
-    const cards = memberCards(members, (id) => memberSessions.has(id), waitedMembers(), (id) => roomCheck.problemOf(id), lang);
-    // The summary Badges of the head: the members that work, and the members whose question waits for the owner.
-    const working = cards.filter((card) => card.state === "answering").length;
-    const asking = new Set(shown.questions.map((question) => question.member)).size;
+    const rows = shownRows();
+    // The summary Badges of the head: the members that work, with the whole minutes since the conversation started (C229), and the
+    // members whose program asks the owner.
+    const working = rows.members.filter((row) => row.state === "work").length;
+    const asking = rows.members.filter((row) => row.state === "wait").length;
+    const start = working > 0 ? conversationStart(shown.entries) : null;
+    const workingText = tp("summaryWorking", lang, { count: String(working) }) + (start === null ? "" : ` · ${minutesLabel(ports.now() - start, lang)}`);
     const summary = [
-      ...(working > 0 ? [{ text: tp("summaryWorking", lang, { count: String(working) }), tone: "acc" as const }] : []),
+      ...(working > 0 ? [{ text: workingText, tone: "acc" as const }] : []),
       ...(asking > 0 ? [{ text: tp("summaryAsks", lang, { count: String(asking) }), tone: "warn" as const }] : []),
     ];
     return {
@@ -779,9 +979,6 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
           transport: transport.reason,
           // The status line shows only while the room cannot take a message or a member is not isolated.
           transportShown: transport.state !== "ready" || transport.notIsolated.length > 0,
-          folded,
-          unfolded: !folded,
-          foldLabel: t(folded ? "unfoldButton" : "foldButton", lang),
           group: assigned ?? "",
           groups: [...(assigned === null ? [placeholder] : []), ...groupIds.map((id) => ({ value: id, label: groups[id].name }))],
         },
@@ -790,8 +987,6 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
           disabled: transport.state !== "ready",
           busy,
           stopEnabled: stopState.enabled(),
-          mood,
-          moods: [{ value: "", label: t("moodNone", lang) }, ...MOODS.map((one) => ({ value: one.id, label: one.emoji }))],
           sendLabel: t("sendBtn", lang),
           stopLabel: t("stopBtn", lang),
         },
@@ -800,8 +995,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
         lang,
       },
       lists: roomUiLists({
-        members: cards,
-        conversation: conversationRows(shown, members.map((entry) => entry.id), memberName, lang),
+        conversation: rows.conversation,
         waiting: waits,
         questions: questionRows(shown, memberName, lang),
         mentions: members.map((entry) => entry.name),
@@ -817,6 +1011,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
     await sessionsReady;
     await closeEndedTabs(room.commands, await readGrid(), ended);
     for (const session of [...roomSessions]) if (!openSessionIds.has(session)) roomSessions.delete(session);
+    forgetEndedSessions();
     persist();
   }).catch(failed("room restart"));
 
@@ -825,16 +1020,6 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
     commands: {
       ...createRoomCommands({ state }),
       ...operations,
-      // mood.set chooses the mood of the next message; the send resets it (docs/spec/room.md#mood).
-      [`${P}.mood.set`]: async (params: unknown) => {
-        const value = (params as { value?: unknown } | null)?.value;
-        if (value !== "" && !MOODS.some((one) => one.id === value)) throw new Error(`mood.set value must be the empty text or a mood id, got ${JSON.stringify(value)}`);
-        mood = value as string;
-        ports.changed();
-        return { mood };
-      },
-      [ANSWER_COMMAND]: async (params: unknown) => answers.deliver(params),
-      [READ_COMMAND]: async (params: unknown) => answers.read(params),
       [`${P}.login.check`]: async () => checkLogins(),
       [`${P}.mention.insert`]: async (params: unknown) => insertMentionName(params),
       [`${P}.question.answer`]: async (params: unknown) => {
@@ -851,18 +1036,24 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
         const value = conversationStatus.read();
         const session = value.waiting.find((wait) => wait.member === member)?.session ?? memberSessions.get(member) ?? null;
         if (typeof session !== "string") throw new Error(`member ${member} has no open session`);
-        return showMember(room, sessionsValue, member, session);
+        // A layer tab of core F1980 is a tab of core.grid with `layer` true (C211), so the press reads the grid and no core.layers.
+        return showMember(room, sessionsValue, member, session, await readGrid());
       },
       [REPORT_COMMAND]: async (params: unknown) => work!.reportCommand(params),
       [CLAIM_COMMAND]: async (params: unknown) => work!.claim(params),
       [RELEASE_COMMAND]: async (params: unknown) => work!.release(params),
       [`${P}.conversation.scroll.bottom`]: async () => follow.bottom(),
+      // A page of the record by record index (C252, docs/spec/room.md#record-file).
+      [`${P}.conversation.read`]: async (params: unknown) => conversationPage(surface, params, record.read),
       [`${P}.room.check`]: async () => checkAll(),
     },
     statuses: {
       [`${P}.arrangement`]: { read: () => arrangement.read(), subscribe: (listener) => arrangement.subscribe(listener).dispose },
       [`${P}.check`]: { read: () => roomCheck.read(), subscribe: (listener) => checkListeners.subscribe(listener) },
       [`${P}.conversation`]: { read: () => conversationStatus.read(), subscribe: (listener) => conversationStatus.subscribe(listener) },
+      [`${P}.memory`]: { read: () => memoryValue(), subscribe: (listener) => memoryListeners.subscribe(listener) },
+      // The rows of the member section of the room card (C230, docs/spec/room.md#member-section).
+      [`${P}.members`]: { read: () => ({ members: memberRowsValue }), subscribe: (listener) => membersListeners.subscribe(listener) },
       [`${P}.view`]: { read: () => viewState(), subscribe: (listener) => viewListeners.subscribe(listener) },
       [`${P}.transport`]: { read: () => ({ ...transport }), subscribe: (listener) => transportListeners.subscribe(listener) },
     },

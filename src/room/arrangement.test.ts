@@ -1,7 +1,8 @@
 // The arrangement of the room and its members (C4) against the declared shapes of core.layout.plan, core.layout.apply and
 // core.layout.open (core docs/spec/cli.md#layout). The port double answers with those shapes; no module is mocked.
 import { describe, expect, it, vi } from "vitest";
-import { ROOM_PLUGIN, arrangeMembers, arrangementTree, closeEndedTabs, endedRoomSession, createArrangementStatus, type Member } from "./arrangement";
+import { roomWeight } from "./group-arrangement";
+import { ROOM_PLUGIN, arrangeMembers, arrangementTree, closeEndedTabs, endedRoomSession, createArrangementStatus, type Member, roomGroupOf } from "./arrangement";
 
 // Each member is the owned session of C3: its card shows the session, so no member starts a process of its own.
 // The plugin of each member is a fixture id that this test declares; the room receives it from its caller.
@@ -12,7 +13,7 @@ const members: Member[] = [
   { plugin: FIXTURE_PLUGIN, session: "s-codex", title: "manager-lead" },
 ];
 
-function port(plan: unknown, options: { applyRejects?: boolean; planRejects?: boolean; shownBy?: Record<string, string> } = {}) {
+function port(plan: unknown, options: { applyRejects?: boolean; planRejects?: boolean; shownBy?: Record<string, string>; groupName?: string; groupCard?: { group: string; name: string } | null } = {}) {
   const calls: Array<[string, Record<string, unknown>]> = [];
   const reports: Array<[string, string]> = [];
   const execute = vi.fn(async (name: string, params: Record<string, unknown>) => {
@@ -34,6 +35,8 @@ function port(plan: unknown, options: { applyRejects?: boolean; planRejects?: bo
       commands: { execute },
       report: (where: string, text: string) => reports.push([where, text]),
       shownBy: (session: string) => options.shownBy?.[session] ?? null,
+      ...(options.groupName === undefined ? {} : { groupName: () => options.groupName! }),
+      ...(options.groupCard === undefined ? {} : { groupCard: async () => options.groupCard! }),
     },
   };
 }
@@ -47,7 +50,9 @@ const infeasible = {
 };
 
 describe("arrangementTree", () => {
-  it("puts the room card beside a column of the member cards inside one named group", () => {
+  // A6 (board `Room — 탭으로` of the room design v19, Main.dc.html, note 5 `작업 카드 하나`): every member terminal is a tab of one work
+  // card beside the room card, not a card of its own (proof rd3 drew two cards).
+  it("puts the room card beside one work card that holds every member terminal as a tab, inside one named group", () => {
     expect(arrangementTree(members)).toEqual({
       group: { name: "Room" },
       tree: {
@@ -55,15 +60,21 @@ describe("arrangementTree", () => {
         children: [
           { tabs: [{ plugin: ROOM_PLUGIN, params: null }] },
           {
-            direction: "column",
-            children: [
-              { tabs: [{ plugin: FIXTURE_PLUGIN, params: { session: "s-claude", title: "harness" } }] },
-              { tabs: [{ plugin: FIXTURE_PLUGIN, params: { session: "s-codex", title: "manager-lead" } }] },
+            tabs: [
+              { plugin: FIXTURE_PLUGIN, params: { session: "s-claude", title: "harness" } },
+              { plugin: FIXTURE_PLUGIN, params: { session: "s-codex", title: "manager-lead" } },
             ],
           },
         ],
       },
     });
+  });
+
+  // A5 (Main.dc.html `.card sel` `flex:0 0 660px`): the room card carries the weight of core F1974 that makes it 660 points wide beside the
+  // work card; weight 1 is left out.
+  it("gives the room card its weight, and none for weight 1", () => {
+    expect((arrangementTree(members, 1.5) as any).tree.children[0]).toEqual({ tabs: [{ plugin: ROOM_PLUGIN, params: null }], weight: 1.5 });
+    expect((arrangementTree(members, 1) as any).tree.children[0]).toEqual({ tabs: [{ plugin: ROOM_PLUGIN, params: null }] });
   });
 
   it("uses one member card directly when there is a single member", () => {
@@ -235,5 +246,77 @@ describe("endedRoomSession (docs/spec/room.md#restart, C146)", () => {
   it("keeps an open session and a session that the room never opened", () => {
     expect(endedRoomSession("owned-open", new Set(["owned-open"]), new Set(["owned-open"]), open)).toBe(false);
     expect(endedRoomSession("owned-person", new Set(), new Set(), open)).toBe(false);
+  });
+});
+
+// A5: the first plan, with equal shares, names the plane, the minimum card and the gap of two cards (core docs/spec/cli.md#layout); the
+// room plans again with the weight that makes the room card 660 points wide and applies that tree.
+describe("arrangeMembers weighs the room card (A5)", () => {
+  it("plans with equal shares, plans again with the room weight from the plane, and applies the weighted tree", async () => {
+    const probe = {
+      feasible: true, reason: null, plane: { width: 1400, height: 640 }, minimum: { width: 127, height: 96 },
+      cards: [{ card: null, frame: { x: 0, y: 0, width: 694, height: 640 }, tabs: [] }, { card: null, frame: { x: 706, y: 0, width: 694, height: 640 }, tabs: [] }],
+    };
+    const { port: p, calls } = port(probe);
+    expect(await arrangeMembers(p, members, createArrangementStatus())).toEqual({ state: "group" });
+    const weight = roomWeight({ plane: 1400, others: 1, gap: 12, minimum: 127 });
+    expect(calls.map(([name]) => name)).toEqual(["core.layout.plan", "core.layout.plan", "core.layout.apply"]);
+    expect(calls[0][1]).toEqual({ tree: arrangementTree(members) });
+    expect(calls[1][1]).toEqual({ tree: arrangementTree(members, weight) });
+    expect(calls[2][1]).toEqual({ tree: arrangementTree(members, weight) });
+  });
+});
+
+// C245 (A2): a new group card of the room is named after the assigned group, which the port gives; without one it is Room.
+describe("arrangeMembers names the group card after the assigned group (C245)", () => {
+  it("plans and applies the group with the name that the port gives", async () => {
+    const { port: p, calls } = port(feasible, { groupName: "moai" });
+    await arrangeMembers(p, members, createArrangementStatus());
+    for (const [name, params] of calls.filter(([name]) => name === "core.layout.plan" || name === "core.layout.apply")) {
+      expect((params.tree as { group?: unknown }).group, name).toEqual({ name: "moai" });
+    }
+  });
+});
+
+// C246: a kept group card keeps its name, except the default Room, which a room made before C245 gave it; that one takes the name of the
+// assigned group with core.group.rename after the apply. A name that the person gave the group card stays.
+describe("arrangeMembers renames a kept group card named Room after the assigned group (C246)", () => {
+  const renames = (calls: Array<[string, Record<string, unknown>]>) => calls.filter(([name]) => name === "core.group.rename");
+
+  it("renames the group card of the room when its name is Room", async () => {
+    const { port: p, calls } = port(feasible, { groupName: "moai", groupCard: { group: "g-1", name: "Room" } });
+    await arrangeMembers(p, members, createArrangementStatus());
+    expect(renames(calls)).toEqual([["core.group.rename", { group: "g-1", name: "moai" }]]);
+    expect(calls.map(([name]) => name).indexOf("core.group.rename")).toBeGreaterThan(calls.map(([name]) => name).indexOf("core.layout.apply"));
+  });
+
+  it.each([
+    ["a name that the person gave", { group: "g-1", name: "frontend" }],
+    ["the name of the group already", { group: "g-1", name: "moai" }],
+  ])("keeps %s", async (_label, groupCard) => {
+    const { port: p, calls } = port(feasible, { groupName: "moai", groupCard });
+    await arrangeMembers(p, members, createArrangementStatus());
+    expect(renames(calls)).toEqual([]);
+  });
+
+  it("renames nothing without an assigned group or without a group card of the room", async () => {
+    for (const options of [{ groupName: "Room", groupCard: { group: "g-1", name: "Room" } }, { groupName: "moai", groupCard: null }]) {
+      const { port: p, calls } = port(feasible, options);
+      await arrangeMembers(p, members, createArrangementStatus());
+      expect(renames(calls)).toEqual([]);
+    }
+  });
+});
+
+describe("roomGroupOf (C246)", () => {
+  it("is the group card that holds the card of the tab in core.grid, with its name", () => {
+    const grid = {
+      cards: [{ id: "c-1", parent: "g-1", tabs: [{ tab: "tab-room" }] }, { id: "c-2", parent: null, tabs: [{ tab: "tab-other" }] }],
+      groups: [{ id: "g-1", parent: null, group: { name: "Room", level: 1, leader: "c-1" } }],
+    };
+    expect(roomGroupOf(grid, "tab-room")).toEqual({ group: "g-1", name: "Room" });
+    expect(roomGroupOf(grid, "tab-other")).toBeNull();
+    expect(roomGroupOf(grid, "tab-none")).toBeNull();
+    expect(roomGroupOf(null, "tab-room")).toBeNull();
   });
 });

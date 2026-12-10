@@ -6,8 +6,8 @@ import manifest from "../../plugin.json";
 import type { AgentDefinition } from "./definitions";
 import { createLoginGate, loginCheck, loginOf, membersWithoutLogin } from "./login";
 
-const CLAUDE_HOME = { variable: "CLAUDE_CONFIG_DIR", folder: "/c/plugin-data/agents/accounts/claude-main" };
-const CODEX_HOME = { variable: "CODEX_HOME", folder: "/c/plugin-data/agents/accounts/codex-main" };
+const CLAUDE_HOME = { variable: "CLAUDE_CONFIG_DIR", folder: "/c/accounts/agents/claude-main" };
+const CODEX_HOME = { variable: "CODEX_HOME", folder: "/c/accounts/agents/codex-main" };
 const base = { plugin: "terminal", launch: null, role: "", cwd: "/work" };
 const REVIEWER: AgentDefinition = { ...base, id: "reviewer", name: "Reviewer", account: "claude-main", program: "claude", home: CLAUDE_HOME };
 const DESIGNER: AgentDefinition = { ...base, id: "designer", name: "Designer", account: "claude-main", program: "claude", home: CLAUDE_HOME };
@@ -19,8 +19,8 @@ const claudeStatus = (loggedIn: boolean, configDirectory = CLAUDE_HOME.folder) =
 
 describe("loginCheck", () => {
   it("runs the documented status command of the CLI in the home of the account", () => {
-    expect(loginCheck(REVIEWER)).toEqual({ program: "claude-status", args: ["CLAUDE_CONFIG_DIR=/c/plugin-data/agents/accounts/claude-main", "claude", "auth", "status", "--json"] });
-    expect(loginCheck(WRITER)).toEqual({ program: "codex-status", args: ["CODEX_HOME=/c/plugin-data/agents/accounts/codex-main", "codex", "login", "status"] });
+    expect(loginCheck(REVIEWER)).toEqual({ program: "claude-status", args: ["CLAUDE_CONFIG_DIR=/c/accounts/agents/claude-main", "claude", "auth", "status", "--json"] });
+    expect(loginCheck(WRITER)).toEqual({ program: "codex-status", args: ["CODEX_HOME=/c/accounts/agents/codex-main", "codex", "login", "status"] });
   });
 
   it("gives arguments that the declared status programs accept", () => {
@@ -47,7 +47,7 @@ describe("loginOf", () => {
 
   it("refuses a status of another configuration folder, a contradicting exit status, output that is not the status JSON, another status and a truncated output", () => {
     expect(() => loginOf(REVIEWER, reply(0, claudeStatus(true, "/Users/person/.claude")))).toThrow(
-      "member reviewer: claude reports the configuration folder /Users/person/.claude, not the home /c/plugin-data/agents/accounts/claude-main",
+      "member reviewer: claude reports the configuration folder /Users/person/.claude, not the home /c/accounts/agents/claude-main",
     );
     expect(() => loginOf(REVIEWER, reply(1, claudeStatus(true)))).toThrow("member reviewer: claude-status ended with status 1 and loggedIn true");
     expect(() => loginOf(REVIEWER, reply(0, "not json"))).toThrow("member reviewer: claude-status printed no status JSON");

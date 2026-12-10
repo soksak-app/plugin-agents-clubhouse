@@ -14,52 +14,55 @@ const maybe = (pointer: string, child: Node): Node => when({ not: { empty: point
 // The room parts of the core inventory (docs/spec/component-inventory.json of soksak, F1987-6.94) are the named compositions below,
 // collected in COMPOSITIONS; core holds no component of them.
 
-// memberRow: a row of the member section, a state Dot, the name and a Badge of its state on the card of its tab.
-const memberRow = node("Card", { expose: `${EXPOSE}.tab`, props: { tone: "item:/state" } }, [
+// memberRow: a row of the member section, a state Dot, the name and the Badge of its state (C239); its press shows the tab of the
+// session of the member (member.show, docs/spec/room.md#member-section).
+const memberRow = node("Card", { expose: `${EXPOSE}.member`, props: { tone: "item:/state" }, press: { command: `${EXPOSE}.member.show`, params: { member: "item:/id" } } }, [
   node("Row", {}, [
     node("Dot", { props: { state: "item:/dot" } }),
     text("item:/name", { weight: "strong" }),
-    node("Badge", { props: { text: "item:/stateText", tone: "item:/tone" } }),
+    maybe("item:/badgeText", node("Badge", { props: { text: "item:/badgeText", tone: "item:/tone" } })),
   ]),
 ]);
-// memberSection: the members of the group, while the head is unfolded.
-const memberSection = when({ eq: ["/header/folded", false] }, node("List", { id: "members", props: { layout: "grid" }, item: memberRow }));
+// memberSection: the member rows (C230). The section of the room card shows the members from the status members, with its head
+// `멤버 N` (C234); the room view holds no member list (docs/spec/room.md#member-section).
+const memberSection = node("List", { id: "members", item: memberRow });
 
 // name: the name of the assigned group, which is also the group select.
 const name = node("Select", { expose: `${EXPOSE}.group`, props: { options: "/header/groups", now: "/header/group" }, select: { command: `${EXPOSE}.group.set`, params: {}, valueName: "group" } });
-// head: the group name, the summary Badges, 다시 시작 while the last conversation ended with the stop of the owner (C235) and the fold
-// button.
+// head: the group name, the summary Badges and 다시 시작 while the last conversation ended with the stop of the owner (C235). The members
+// are a section of the room card (C230), so the head has no fold.
 const head = node("Row", {}, [
   name,
   node("Each", { props: { items: "/header/summary" }, item: node("Badge", { props: { text: "item:/text", tone: "item:/tone" } }) }),
   when({ eq: ["/header/resumable", true] }, node("Button", { expose: `${EXPOSE}.resume`, props: { label: "/header/resumeLabel" }, press: { command: `${EXPOSE}.conversation.resume`, params: {} } })),
-  node("Button", { expose: `${EXPOSE}.fold`, props: { label: "/header/foldLabel" }, press: { command: `${EXPOSE}.members.fold`, params: { folded: "/header/unfolded" } } }),
 ]);
 
-const header = node("Column", {}, [head, memberSection]);
-
-// reportBar: the progress `<done>/<total>` of a report as a Badge and a Progress bar.
+// reportBar: the progress `<done>/<total>` of a report as a Badge and a Progress bar (C243).
 const reportBar = maybe("item:/progress", node("Row", {}, [
   node("Badge", { props: { text: "item:/progress", tone: "acc" } }),
   node("Progress", { props: { fraction: "item:/fraction" } }),
 ]));
-// note: a claim, a report or a release of a turn, a caption line `<kind> · <text>`, and the bar of a report.
-const note = node("Column", {}, [
-  text({ format: "{kind} · {text}", values: { kind: "item:/kind", text: "item:/text" } }, { size: "caption", tone: "muted" }),
-  reportBar,
-]);
+// note: a claim or a release of a turn, the caption line `<kind> · <paths>` in the language of the room.
+const note = text("item:/text", { size: "caption", tone: "muted" });
 const notes = node("Each", { props: { items: "item:/notes" }, item: note });
 // The time of a line: the time since it for its first hour, then HH:mm on its day and the date on another day, in the language of the
 // room (C199; core ElapsedText form time).
 const lineTime = node("ElapsedText", { props: { start: "item:/at", form: "time", lang: "/lang", tone: "muted" } });
 // The members that received a line, a Chip.
 const received = maybe("item:/received", node("Chip", { props: { text: "item:/received" } }));
-// who: the sender of a bubble.
-const who = text("item:/who", { weight: "strong", size: "caption" });
-// bubbleMeta: the line of the time, the finished time of the turn and the received Chip under a bubble.
+// who: the sender of a bubble, and ` · 리더` of the leader or ` · 진행 보고` of a report (C204).
+const who = node("Row", {}, [
+  text("item:/who", { weight: "strong", size: "caption" }),
+  maybe("item:/role", text({ format: "· {role}", values: { role: "item:/role" } }, { size: "caption", tone: "muted" })),
+]);
+// bubbleMeta: the line of the time, the time of the report before it (C204), the finished time of the turn, the waits-for-owner Badge
+// and the received Chip under a bubble.
 const bubbleMeta = node("Row", {}, [
   maybe("item:/at", lineTime),
+  maybe("item:/previous", node("ElapsedText", { props: { start: "item:/previous", form: "time", lang: "/lang", prefix: { format: "{label} ", values: { label: "item:/previousLabel" } }, tone: "muted" } })),
   maybe("item:/elapsed", text("item:/elapsed", { size: "caption", tone: "muted" })),
+  // `답 기다림` while the bubble asks the owner (C241).
+  maybe("item:/awaits", node("Badge", { props: { text: "item:/awaits", tone: "warn" } })),
   received,
 ]);
 // body: the text of a bubble or a section as RichText blocks, which draw on the accent card of the owner.
@@ -68,11 +71,13 @@ const body = node("RichText", { props: { blocks: "item:/blocks", onAccent: "item
 const mention = text("item:/to", { weight: "strong", size: "caption", tone: "accent" });
 // The sections of an answer (Each draws its item for each element of an array of the row): one block per addressee under its @name.
 const sections = node("Each", { props: { items: "item:/sections" }, item: node("Column", {}, [mention, body]) });
-// bubble: a card with the tone of its side, owner at the end on the accent, a member at the start in the color of its member.
+// bubble: a card with the tone of its side, owner at the end on the accent, a member at the start in the color of its member; a report
+// bubble ends with its bar (C243).
 const bubble = node("Column", { props: { align: "item:/side" } }, [
   who,
   node("Card", { props: { tone: "item:/side", color: "item:/color" } }, [
     node("Switch", { on: "item:/sectioned", cases: { true: sections }, default: body }),
+    reportBar,
   ]),
   bubbleMeta,
   notes,
@@ -80,15 +85,15 @@ const bubble = node("Column", { props: { align: "item:/side" } }, [
 // systemLine: a centered line of the room with its time and its received Chip.
 const systemLine = node("Column", { props: { align: "center" } }, [text("item:/text", { tone: "muted", size: "caption" }), maybe("item:/at", lineTime), received]);
 
-// A row of the conversation: a labeled round divider, a room line, the notes of an open turn, or a bubble.
+// A row of the conversation: a room line, the notes of an open turn, or a bubble, which also draws the reports of one turn of a member
+// (C204), whose who names ` · 진행 보고` and whose body ends with its bar; no divider separates the turns (C227).
 const conversationRow = node("Switch", {
   on: "item:/kind",
   cases: {
-    divider: node("Divider", { props: { label: "item:/text" } }),
     system: systemLine,
     notes: node("Column", { props: { align: "start" } }, [who, notes]),
-    bubble,
   },
+  default: bubble,
 });
 // lines: the conversation, which keeps its end while its view is at the end.
 const lines = node("List", { id: "conversation", stick: "end", item: conversationRow });
@@ -115,22 +120,21 @@ const messages = node("Column", { props: { scroll: "y", fill: true } }, [
 // statusLine: the transport status above the composer, only while the room cannot take a message or a member is not isolated.
 const statusLine = when({ eq: ["/header/transportShown", true] }, text("/header/transport", { size: "caption", tone: "muted" }));
 
-// composer: the draft with its mention list, the mood, the stop and the send button.
+// composer: the draft with its mention list, the stop and the send button; the mood is a setting of the room (C228).
 const composer = node("Row", {}, [
   node("TextArea", {
     expose: `${EXPOSE}.input`,
     autoFocus: true,
     props: { hint: "/composer/hint", rows: 1, maxRows: 8, disabled: "/composer/disabled" },
     suggest: { list: "mentions", item: text("item:/name"), command: `${EXPOSE}.mention.insert` },
-    commit: { command: `${EXPOSE}.message.send`, params: { mood: "/composer/mood" }, valueName: "text", on: ["enter"] },
+    commit: { command: `${EXPOSE}.message.send`, params: {}, valueName: "text", on: ["enter"] },
   }),
-  node("Select", { expose: `${EXPOSE}.mood`, props: { options: "/composer/moods", now: "/composer/mood", disabled: "/composer/disabled" }, select: { command: `${EXPOSE}.mood.set`, params: {} } }),
   when({ eq: ["/composer/stopEnabled", true] }, node("Button", { expose: `${EXPOSE}.stop`, props: { label: "/composer/stopLabel" }, press: { command: `${EXPOSE}.conversation.stop`, params: {} } })),
-  node("Button", { expose: `${EXPOSE}.send`, props: { label: "/composer/sendLabel", tone: "accent" }, press: { command: `${EXPOSE}.message.send`, params: { mood: "/composer/mood" } } }),
+  node("Button", { expose: `${EXPOSE}.send`, props: { label: "/composer/sendLabel", tone: "accent" }, press: { command: `${EXPOSE}.message.send`, params: {} } }),
 ]);
 
 // view: the room view, the head, the messages, the status line and the composer.
-const view: Node = node("Column", { props: { fill: true } }, [header, messages, statusLine, composer]);
+const view: Node = node("Column", { props: { fill: true } }, [head, messages, statusLine, composer]);
 
 /** The tree of ui/room.json. */
 export const ROOM_SPEC: Node = view;

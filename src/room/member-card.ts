@@ -1,21 +1,46 @@
-// The member cards of the header (docs/spec/room.md#header): the initials of a member name and the state of a member. The page draws
-// the cards from these values.
+// The rows of the member section (C205, C230, docs/spec/room.md#header and #member-section). The room publishes them in the status members,
+// and the member section of the room card draws one MemberRow per row.
+import { t } from "../i18n";
+import type { MemberRowProps, RowState } from "./components";
 
-export type MemberState = "answering" | "idle" | "none";
-
-// The initials of a name: the first character of its first two words, or its first two characters for a name of one word, in upper
-// case. Characters are code points, so a name in Hangul or with an emoji keeps whole characters.
-export function initialsOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter((word) => word !== "");
-  if (words.length === 0) return "";
-  const chars = words.length === 1 ? [...words[0]].slice(0, 2) : [[...words[0]][0], [...words[1]][0]];
-  return chars.join("").toUpperCase();
-}
-
-// The state of a member: answering while the room waits for its answer, idle while its session is open, and none without an open
-// session. The header shows nothing of the login of an account (docs/spec/room.md#header).
-export function memberState(open: boolean, waited: boolean): MemberState {
+// The state of a member: none without an open session, wait while its program asks a question, work while the room waits for its
+// answer, and idle otherwise. The row shows nothing of the login of an account (docs/spec/room.md#header).
+export function memberRowState(open: boolean, waited: boolean, asking: boolean): RowState {
   if (!open) return "none";
-  return waited ? "answering" : "idle";
+  if (asking) return "wait";
+  return waited ? "work" : "idle";
 }
 
+// What the room knows of its members: whether a session is open, the members whose answer it waits for and whose program asks, the
+// problem of the last check, the progress of the open report and whether a tab shows the session.
+export interface RowFacts {
+  open: (id: string) => boolean;
+  waited: ReadonlySet<string>;
+  asking: ReadonlySet<string>;
+  problemOf: (id: string) => string | null;
+  progress: ReadonlyMap<string, string>;
+  // The members whose last report reached its total (C239).
+  finished: ReadonlySet<string>;
+  shown: (id: string) => boolean;
+}
+
+const WORDS = { work: "stateWorking", wait: "stateAsks", idle: "stateIdle", none: "stateNone" } as const;
+
+// The row of each member in the order of the group. Its Badge is the problem of the last check (docs/spec/room.md#check), else the
+// question of its program, else the leader, else the work with the progress of its open report (C204), else 끝 for an idle member
+// whose last report reached its total (C239); an idle row draws no Badge, as the board `Room — 탭으로` shows.
+export function memberRows(members: readonly { id: string; name: string; leader: boolean }[], facts: RowFacts, lang: "en" | "ko"): MemberRowProps[] {
+  return members.map((entry) => {
+    const state = memberRowState(facts.open(entry.id), facts.waited.has(entry.id), facts.asking.has(entry.id));
+    const problem = facts.problemOf(entry.id);
+    const badge: MemberRowProps["badge"] =
+      problem !== null ? { text: t("stateProblem", lang), tone: "err", title: problem }
+      : state === "wait" ? { text: t("stateAsks", lang), tone: "warn" }
+      : entry.leader ? { text: t("leader", lang), tone: state === "work" ? "acc" : "neutral" }
+      : state === "work" ? { text: facts.progress.get(entry.id) ?? t("stateWorking", lang), tone: "acc" }
+      : state === "idle" && facts.finished.has(entry.id) ? { text: t("stateDone", lang), tone: "ok" }
+      : null;
+    const word = state === "idle" && facts.finished.has(entry.id) ? t("stateDone", lang) : t(WORDS[state], lang);
+    return { id: entry.id, name: entry.name, state, badge, shown: facts.shown(entry.id), title: `${entry.name} · ${problem ?? word}` };
+  });
+}

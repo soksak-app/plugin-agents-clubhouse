@@ -4,17 +4,20 @@
 // with agents.session.respond {tab, action: "choose", index, text, expect}, by the tab that shows the session in core.sessions. The room
 // types no key and reads no screen itself; its answer button makes the tab that shows the session active with core.layout.select.
 import { shownByOf, type SessionCommandPort } from "./session-channel";
+import { showMemberTab } from "./layers-arrangement";
 
-// Makes the tab that shows the session of the member active; a session that no tab shows is refused.
+// Makes the tab that shows the session of the member active; a session that no tab shows is refused. grid is the value of core.grid: a tab
+// that it marks with `layer` true is a layer of core F1980, which the press shows with core.layer.show (C211, docs/spec/room.md#layers).
 export async function showMember(
   port: SessionCommandPort,
   sessions: unknown,
   member: string,
   session: string,
+  grid: unknown = null,
 ): Promise<{ member: string; tab: string }> {
   const tab = shownByOf(sessions, session);
   if (tab === null) throw new Error(`member ${member}: no tab shows its session ${session}`);
-  await port.commands.execute("core.layout.select", { tab });
+  await showMemberTab(port, grid, tab);
   return { member, tab };
 }
 

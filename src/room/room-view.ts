@@ -4,81 +4,73 @@
 
 import { richBlocks, type RichBlock } from "./rich-text";
 import { t, tp } from "../i18n";
-import { conversationView, elapsedLabel } from "./bubbles";
-import { waitLabel, type ConversationValue, type WaitingMember } from "./conversation-status";
-import { initialsOf, memberState, type MemberState } from "./member-card";
+import { conversationView, drawsItem, elapsedLabel } from "./bubbles";
+import type { ConversationValue, WaitingMember } from "./conversation-status";
+import { memberRows, type RowFacts } from "./member-card";
+import type { MemberRowProps } from "./components";
 import type { RoomMember } from "./members";
+import { drawnText } from "./record-file";
+import { noteText, systemText, waitText } from "./system-text";
 
 type Lang = "en" | "ko";
 
 // The number of member colors; a member takes the color of its place in the group modulo this number.
 export const MEMBER_COLORS = 6;
 
-/** A member card of the header. */
-export interface MemberCard {
-  id: string;
-  // The name with the star U+2B50 before the name of the leader (docs/spec/room.md#header).
-  name: string;
-  initials: string;
-  state: MemberState;
-  // The state line: the problem of the last check, else the label of the state (docs/spec/room.md#check).
-  stateText: string;
-  problem: boolean;
-  // The state Dot of the row: work while it answers, wait while it has a problem, idle else; and the tone of its state Badge.
+/** A row of the member section (C230, C239): the MemberRow props of the status members, with the state Dot and the Badge of the row. */
+export interface MemberCard extends MemberRowProps {
+  // The state Dot of the row: work while it answers, wait while it asks or has a problem, idle else.
   dot: "work" | "wait" | "idle";
-  tone: "acc" | "warn" | "neutral";
+  badgeText: string | null;
+  tone: "ok" | "warn" | "err" | "acc" | "neutral";
 }
 
-/** The member cards in group order: `open` tells whether a member has an open session and `waited` the members that the room waits for. */
-export function memberCards(
-  members: readonly RoomMember[],
-  open: (id: string) => boolean,
-  waited: ReadonlySet<string>,
-  problemOf: (id: string) => string | null,
-  lang: Lang,
-): MemberCard[] {
-  return members.map((entry) => {
-    const state = memberState(open(entry.id), waited.has(entry.id));
-    const problem = problemOf(entry.id);
-    const label = t(state === "answering" ? "stateAnswering" : state === "idle" ? "stateIdle" : "stateNone", lang);
-    return {
-      id: entry.id,
-      name: entry.leader ? `⭐ ${entry.name}` : entry.name,
-      initials: initialsOf(entry.name),
-      state,
-      stateText: problem ?? label,
-      problem: problem !== null,
-      dot: problem !== null ? "wait" : state === "answering" ? "work" : "idle",
-      tone: problem !== null ? "warn" : state === "answering" ? "acc" : "neutral",
-    };
-  });
+/** The member rows in group order, from what the room knows of its members (memberRows of src/room/member-card.ts). */
+export function memberCards(members: readonly RoomMember[], facts: RowFacts, lang: Lang): MemberCard[] {
+  return memberRows(members, facts, lang).map((row) => ({
+    ...row,
+    dot: row.badge?.tone === "err" || row.state === "wait" ? "wait" : row.state === "work" ? "work" : "idle",
+    badgeText: row.badge?.text ?? null,
+    tone: row.badge?.tone ?? "neutral",
+  }));
 }
 
-/** A note of a turn: a claim, a report or a release, as its line `<kind> · <text>`. */
+/** A note of a turn: a claim or a release, as its line `<kind> · <paths>` in the language of the room (noteText). */
 export interface NoteRow {
   kind: string;
   text: string;
-  // The progress `<done>/<total>` that a report starts with (src/room/protocol.ts) and its fraction for the bar; null without one.
-  progress: string | null;
-  fraction: number | null;
 }
 
-const PROGRESS = /^(\d+)\/(\d+)\b/;
-
-/** The note row of a note: a report that starts with `<done>/<total>` and a total above 0 carries its progress. */
-export function noteRow(note: { kind: string; text: string }): NoteRow {
-  const found = note.kind === "report" ? PROGRESS.exec(note.text) : null;
-  const done = found === null ? 0 : Number(found[1]), total = found === null ? 0 : Number(found[2]);
-  return total > 0
-    ? { kind: note.kind, text: note.text, progress: `${done}/${total}`, fraction: Math.min(done, total) / total }
-    : { kind: note.kind, text: note.text, progress: null, fraction: null };
-}
-
-/** A row of the conversation, in drawing order. `index` is the record entry of the row, null for a round divider. */
+/** A row of the conversation, in drawing order. `index` is the record index of the entry of the row (C252). */
 export type ConversationRow =
-  | { kind: "divider"; key: string; index: null; text: string }
   | { kind: "system"; key: string; index: number; text: string; at: number | null; received: string | null }
   | { kind: "notes"; key: string; index: number; side: "start"; color: number | null; who: string; notes: NoteRow[] }
+  | {
+      // The reports of one turn of a member as one bubble (C204): the last report, its progress `<done>/<total>` as a Badge and a bar
+      // (C243), the time of the report before it, addressed to the speakers of the lines of its turn.
+      kind: "report";
+      key: string;
+      index: number;
+      owner: false;
+      side: "start";
+      sectioned: false;
+      color: number | null;
+      who: string;
+      role: string;
+      blocks: RichBlock[];
+      sections: [];
+      notes: [];
+      elapsed: null;
+      awaits: null;
+      received: null;
+      at: number | null;
+      // The start time of the report before the last, which the host clock draws after `previousLabel` (C204, C267); null without one.
+      previous: number | null;
+      previousLabel: string;
+      progress: string | null;
+      fraction: number | null;
+      open: boolean;
+    }
   | {
       kind: "bubble";
       key: string;
@@ -90,11 +82,20 @@ export type ConversationRow =
       sectioned: boolean;
       color: number | null;
       who: string;
+      // ` · 리더` after the name of the leader (C204).
+      role: string | null;
       // The start time of the record line (ms), which the host clock draws as the time since then; null for a line without a time.
       at: number | null;
       // The finished time of the turn of the answer, which does not count on.
       elapsed: string | null;
-      // The text of a bubble without sections; an answer with sections shows one block per addressee instead.
+      // `답 기다림` while the bubble asks the owner and no later owner line answered it (C241).
+      awaits: string | null;
+      // The progress of a report (C243), null on every other bubble.
+      progress: null;
+      fraction: null;
+      previous: null;
+      previousLabel: string;
+      // The text of a bubble without sections, after the mentions of the speakers of the lines of its turn (C204).
       text: string;
       // The RichText blocks of the text (src/room/rich-text.ts).
       blocks: RichBlock[];
@@ -104,54 +105,106 @@ export type ConversationRow =
       received: string | null;
     };
 
+/** What the conversation rows read besides the status: the leader and whether the report bubbles show (C240). */
+export interface RowOptions {
+  leader: string | null;
+  reports: boolean;
+}
+
 /**
  * The rows of the conversation of `value`, the conversation status, with the members in group order `order` and their names by
- * `memberName`; each line carries its start time, which the host clock draws (C267, docs/spec/room.md#timing).
+ * `memberName`; each line carries its start time, which the host clock draws (C267, docs/spec/room.md#timing). A report that the setting
+ * hides draws no row (C240).
  */
 export function conversationRows(
   value: ConversationValue,
   order: readonly string[],
   memberName: (id: string) => string,
   lang: Lang,
+  options: RowOptions = { leader: null, reports: true },
 ): ConversationRow[] {
+  const byRecord = new Map(value.entries.map((entry) => [entry.record, entry]));
   // The small mark of the members that received a line, null for a line that no member received (C198).
   const received = (index: number): string | null => {
-    const names = (value.entries[index]?.receivedBy ?? []).map(memberName);
+    const names = (byRecord.get(index)?.receivedBy ?? []).map(memberName);
     return names.length === 0 ? null : tp("receivedBy", lang, { members: names.join(", ") });
   };
-  const at = (index: number): number | null => value.entries[index]?.at ?? null;
+  const at = (index: number): number | null => byRecord.get(index)?.at ?? null;
   const color = (place: number | null): number | null => (place === null ? null : place % MEMBER_COLORS);
-  const names = [...order, ...order.map(memberName), "all", "owner"];
-  const notes = (list: readonly { kind: string; text: string }[]): NoteRow[] => list.map(noteRow);
-  return conversationView(value.entries, order).map((item): ConversationRow => {
-    if (item.kind === "divider") return { kind: "divider", key: `round-${item.round}`, index: null, text: tp("round", lang, { round: String(item.round) }) };
-    if (item.kind === "system") return { kind: "system", key: `entry-${item.index}`, index: item.index, text: item.text, at: at(item.index), received: received(item.index) };
-    if (item.kind === "notes") {
-      return { kind: "notes", key: `notes-${item.index}`, index: item.index, side: "start", color: color(item.color), who: memberName(item.speaker), notes: notes(item.notes) };
+  const owner = t("ownerName", lang);
+  const names = [...order, ...order.map(memberName), "all", "owner", owner];
+  // An addressee of a bubble as its mention: @<owner name>, @all or @<member name> (C204).
+  const mention = (to: string): string => (to === "owner" ? `@${owner}` : to === "all" ? "@all" : `@${memberName(to)}`);
+  const notes = (list: readonly { kind: "claim" | "release"; text: string }[]): NoteRow[] => list.map((note) => ({ kind: note.kind, text: noteText(note, lang) }));
+  return conversationView(value.entries, order).flatMap((item): ConversationRow[] => {
+    if (item.kind === "system") {
+      // The record keeps the English text; the view draws it in the language of the room (C233), a cut reply too (C252).
+      return [{ kind: "system", key: `entry-${item.index}`, index: item.index, text: systemText(drawnText(item.text, lang), lang), at: at(item.index), received: received(item.index) }];
     }
-    const owner = item.side === "right";
-    return {
+    if (item.kind === "notes") {
+      return [{ kind: "notes", key: `notes-${item.index}`, index: item.index, side: "start", color: color(item.color), who: memberName(item.speaker), notes: notes(item.notes) }];
+    }
+    if (item.kind === "report") {
+      if (!drawsItem(item, options.reports)) return [];
+      const text = [...item.to.map(mention), item.text].join(" ");
+      const progress = item.total === null || item.done === null ? null : `${item.done}/${item.total}`;
+      const previous = item.previous === null ? null : at(item.previous);
+      return [{
+        kind: "report",
+        key: `report-${item.index}`,
+        index: item.index,
+        owner: false,
+        side: "start",
+        sectioned: false,
+        color: color(item.color),
+        who: memberName(item.speaker),
+        role: t("reportLabel", lang),
+        blocks: richBlocks(text, names),
+        sections: [],
+        notes: [],
+        elapsed: null,
+        awaits: null,
+        received: null,
+        at: at(item.last),
+        previous,
+        previousLabel: tp("previousReport", lang, { time: "" }).trimEnd(),
+        progress,
+        fraction: progress === null || item.total === 0 ? null : Math.min(item.done!, item.total!) / item.total!,
+        open: item.open,
+      }];
+    }
+    const fromOwner = item.side === "right";
+    // The sender stands outside the bubble and the addressees are mentions inside it (C204): a bubble without sections starts with the
+    // speakers of the lines of its turn.
+    const text = item.sections.length > 0 ? item.text : [...item.to.map(mention), item.text].join(" ");
+    return [{
       kind: "bubble",
       key: `entry-${item.index}`,
       index: item.index,
-      owner,
-      side: owner ? "end" : "start",
+      owner: fromOwner,
+      side: fromOwner ? "end" : "start",
       sectioned: item.sections.length > 0,
       color: color(item.color),
-      who: owner ? (lang === "ko" ? "나" : "You") : memberName(item.speaker),
+      who: fromOwner ? owner : memberName(item.speaker),
+      role: !fromOwner && item.speaker === options.leader ? t("leader", lang) : null,
       at: at(item.index),
       elapsed: item.elapsedMs === null ? null : elapsedLabel(item.elapsedMs, lang),
-      text: item.text,
-      blocks: richBlocks(item.text, names),
+      awaits: item.awaitsOwner === true ? t("awaitsOwner", lang) : null,
+      progress: null,
+      fraction: null,
+      previous: null,
+      previousLabel: "",
+      text,
+      blocks: richBlocks(text, names),
       sections: item.sections.map((section) => ({
-        to: section.to === "all" ? "@all" : section.to === "owner" ? "@owner" : `@${memberName(section.to)}`,
+        to: mention(section.to),
         text: section.text,
         blocks: richBlocks(section.text, names),
-        owner,
+        owner: fromOwner,
       })),
       notes: notes(item.notes),
       received: received(item.index),
-    };
+    }];
   });
 }
 
@@ -171,7 +224,7 @@ export function waitRows(value: ConversationValue, memberName: (id: string) => s
   return value.waiting.map((wait) => ({
     key: waitKey(wait),
     start: startOf(waitKey(wait)),
-    text: tp("waitingFor", lang, { name: memberName(wait.member), step: waitLabel(wait), program: String(wait.program) }),
+    text: waitText(memberName(wait.member), wait, lang),
   }));
 }
 

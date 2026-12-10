@@ -2,12 +2,12 @@
 // that the service sends with ui.state, and the ui.patch that takes the surface from one view to the next. Core draws the tree of
 // ui/room.json (src/room/room-spec.ts) from them; nothing here touches the DOM.
 
-import type { ConversationRow, MemberCard, QuestionRow, WaitRow } from "./room-view";
+import type { ConversationRow, QuestionRow, WaitRow } from "./room-view";
 
 /** The values of the room outside its lists. */
 export interface RoomUiState {
-  header: { title: string; summary: { text: string; tone: "acc" | "warn" }[]; resumable: boolean; resumeLabel: string; transport: string; transportShown: boolean; folded: boolean; unfolded: boolean; foldLabel: string; group: string | null; groups: { value: string; label: string }[] };
-  composer: { hint: string; disabled: boolean; busy: boolean; stopEnabled: boolean; mood: string; moods: { value: string; label: string }[]; sendLabel: string; stopLabel: string };
+  header: { title: string; summary: { text: string; tone: "acc" | "warn" }[]; resumable: boolean; resumeLabel: string; transport: string; transportShown: boolean; group: string | null; groups: { value: string; label: string }[] };
+  composer: { hint: string; disabled: boolean; busy: boolean; stopEnabled: boolean; sendLabel: string; stopLabel: string };
   follow: { unseen: number; label: string };
   mention: { open: boolean };
   // The language of the room, in which the line times draw their clock time and date (C199).
@@ -20,9 +20,9 @@ export interface UiRow {
   value: unknown;
 }
 
-/** The lists of the room: member cards, conversation rows, waiting lines, question boxes and the mention candidates. */
+/** The lists of the room: conversation rows, waiting lines, question boxes and the mention candidates. The members are a section of
+ * the room card (C230), which reads the status members. */
 export interface RoomUiLists {
-  members: UiRow[];
   conversation: UiRow[];
   waiting: UiRow[];
   questions: UiRow[];
@@ -35,18 +35,16 @@ export interface RoomUiView {
   lists: RoomUiLists;
 }
 
-export const LIST_NAMES = ["members", "conversation", "waiting", "questions", "mentions"] as const;
+export const LIST_NAMES = ["conversation", "waiting", "questions", "mentions"] as const;
 
 /** The rows of the view model as list rows, each keyed by the key of its row. */
 export function roomUiLists(parts: {
-  members: MemberCard[];
   conversation: ConversationRow[];
   waiting: WaitRow[];
   questions: QuestionRow[];
   mentions: string[];
 }): RoomUiLists {
   return {
-    members: parts.members.map((card) => ({ key: card.id, value: card })),
     conversation: parts.conversation.map((row) => ({ key: row.key, value: row })),
     waiting: parts.waiting.map((row) => ({ key: row.key, value: row })),
     questions: parts.questions.map((row) => ({ key: row.key, value: row })),
