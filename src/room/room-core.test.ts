@@ -1,0 +1,173 @@
+// C206 rev 8 (docs/spec/room.md#isolation, #restart): the room of a spec surface runs its member sessions only through the commands of
+// agents (agents A201, A202): agents.session.start opens a member, agents.session.send and agents.session.sendnow type its lines, and
+// the room calls no core.session command itself. It finds its members by the session ids that it stored in project data, whatever the
+// owner of core.sessions names, also after a restart. The ports answer in the declared shapes of core and of agents 9bad57e.
+import { describe, expect, it } from "vitest";
+import { createRoom, type RoomCorePorts } from "./room-core";
+import { memoryTabFile } from "./record-store";
+import type { Collections } from "./collections";
+
+const P = "soksak-plugin-agents-clubhouse";
+const ACCOUNT_FOLDER = "/c/accounts/agents";
+const DEFINITIONS = { lead: { name: "Lead", account: "claude-main", plugin: "terminal", role: "lead", cwd: "/work/app" } };
+const AGENT_DATA: Record<string, unknown> = {
+  definitions: DEFINITIONS,
+  accounts: [{ id: "claude-main", kind: "claude" }],
+  "account-folder": ACCOUNT_FOLDER,
+  groups: { makers: { name: "Makers", members: ["lead"], leader: "lead" } },
+};
+
+// Project data in memory, shared by the rooms of one test so a second room reads the relation of the first.
+function projectData(): Collections & { docs: Map<string, Record<string, unknown>> } {
+  const docs = new Map<string, Record<string, unknown>>();
+  return {
+    docs,
+    define: async () => {},
+    put: async (_collection, doc, options) => {
+      const id = options?.id ?? String(docs.size);
+      docs.set(id, doc);
+      return id;
+    },
+    get: async (_collection, id) => (docs.get(id) as never) ?? null,
+    query: async () => [],
+  };
+}
+
+// The program replies of the first start: a folder outside git, a memory folder, a login and a clean check.
+const programs = async (program: string, args: string[]) => {
+  const ok = (value: unknown) => ({ code: 0, stdout: JSON.stringify(value), stderr: "", truncated: { stdout: false, stderr: false } });
+  if (program === "member-worktree") return ok({ worktree: null });
+  if (program === "member-root") return ok({ root: null });
+  if (program === "member-memory") return ok({ memory: `${args[1]}/.memory`, indexLines: 1 });
+  if (program === "member-check") return ok({ folder: null, cli: null });
+  if (program === "claude-status") return ok({ loggedIn: true, configDirectory: `${ACCOUNT_FOLDER}/claude-main` });
+  return ok({});
+};
+
+interface Core {
+  calls: { name: string; params: Record<string, unknown> }[];
+  reports: string[];
+  ports: RoomCorePorts;
+  // Publishes core.sessions with the sessions that agents started, each owned by the agents service and shown by a tab.
+  list(sessions: { session: string; state: "idle" | "working" | "blocked" }[]): void;
+  settled(): Promise<void>;
+}
+
+// The tab state of a room assigned to the group makers that opened `sessions` (docs/spec/room.md#restart).
+const tabState = (sessions: string[] = []) => ({
+  group: "makers", conversation: [], sessions, protocolSessions: [], addressed: {}, delivered: {}, sent: {}, worktrees: {}, conversations: {},
+});
+
+function core(data: Collections, state: unknown = tabState()): Core {
+  const calls: Core["calls"] = [];
+  const reports: string[] = [];
+  const watchers = new Map<string, Set<(value: unknown) => void>>();
+  let started = 0;
+  let listed: { session: string; state: "idle" | "working" | "blocked" }[] = [];
+  const pending = new Set<Promise<unknown>>();
+  const ports: RoomCorePorts = {
+    surface: "room-1",
+    projectRoot: "/work/app",
+    pluginName: "clubhouse",
+    settings: { acceptAll: "ask" },
+    execute: async (name, params) => {
+      calls.push({ name, params: params as Record<string, unknown> });
+      if (name === "agents.session.start") {
+        // Agents opens the session through core, so core.sessions lists it, owned by the agents service, before start answers.
+        const session = `s-${(started += 1)}`;
+        listed.push({ session, state: "idle" });
+        publishList();
+        return { session };
+      }
+      if (name === "agents.session.send" || name === "agents.session.sendnow" || name === "agents.session.end") return null;
+      if (name === "core.layout.plan") return { feasible: true };
+      if (name.startsWith("core.layout.")) return null;
+      if (name === "agents.session.read") return { tab: (params as { tab: string }).tab, generation: 0, total: 0, from: 0, next: 0, items: [], tools: {} };
+      if (name === "agents.session.meta") return { read: true, queue: [], wait: null };
+      if (name.startsWith("core.session.")) throw new Error(`the room called ${name}`);
+      return null;
+    },
+    run: (program, args) => programs(program, args),
+    agentData: async (key) => AGENT_DATA[key] ?? null,
+    onAgentData: () => {},
+    collections: data,
+    watch: async (name, listener) => {
+      const set = watchers.get(name) ?? new Set();
+      set.add(listener);
+      watchers.set(name, set);
+      if (name === "core.grid") listener({ cards: [], groups: [] });
+      if (name === "core.roles") listener({ seq: 1, roles: [] });
+      if (name === "core.plugin-categories") listener({ terminal: [{ id: "terminal" }] });
+      return () => void set.delete(listener);
+    },
+    recordFile: memoryTabFile(),
+    onSettings: () => {},
+    readState: async () => state,
+    writeState: async () => {},
+    title: async () => {},
+    keep: async () => {},
+    scroll: async () => {},
+    report: (where, text) => void reports.push(`${where}: ${text}`),
+    clear: () => {},
+    changed: () => {},
+    now: () => 1,
+    uuid: () => "6f1c2b9e-1d2a-4c3b-9e8f-1a2b3c4d5e6f",
+  };
+  function publish(name: string, value: unknown) {
+    for (const listener of [...(watchers.get(name) ?? [])]) listener(value);
+  }
+  function publishList() {
+    publish("core.sessions", listed.map(({ session, state: program }) => ({
+        session,
+        plugin: "terminal",
+        owner: "agents-service",
+        shownBy: `tab-${session}`,
+        program: { state: program },
+        input: { steer: "\r" },
+      })));
+  }
+  return {
+    calls,
+    reports,
+    ports,
+    list: (sessions) => {
+      listed = [...sessions];
+      publishList();
+    },
+    settled: async () => {
+      for (let round = 0; round < 50; round += 1) await new Promise((resolve) => setImmediate(resolve));
+      await Promise.all([...pending]);
+    },
+  };
+}
+
+describe("member sessions through agents (C206 rev 8)", () => {
+  it("starts a member with agents.session.start in its folder and types its lines with agents.session.send, never core.session", async () => {
+    const data = projectData();
+    const c = core(data);
+    const room = await createRoom(c.ports, "en");
+    c.list([]);
+    await c.settled();
+    const sent = room.commands[`${P}.message.send`]({ text: "hello" });
+    await c.settled();
+    const start = c.calls.find((call) => call.name === "agents.session.start");
+    expect(start?.params).toMatchObject({ group: "makers", definition: "lead", project: "/work/app", directory: "/work/app", isolation: true, acceptAll: false });
+    await sent;
+    expect(c.reports).toEqual([]);
+    expect(c.calls.filter((call) => call.name === "agents.session.send").length).toBeGreaterThan(0);
+    expect(c.calls.filter((call) => call.name.startsWith("core.session.")).map((call) => call.name)).toEqual([]);
+    room.dispose();
+  });
+
+  it("reattaches to the stored session that core.sessions lists under the agents owner after a restart, and starts none", async () => {
+    const data = projectData();
+    await data.put("room_member_sessions", { surface: "room-1", agentId: "lead", sessionId: "s-kept", cwd: "/work/app", savedAt: 1 }, { id: "room-1/lead" });
+    const c = core(data, tabState(["s-kept"]));
+    const room = await createRoom(c.ports, "en");
+    c.list([{ session: "s-kept", state: "idle" }]);
+    await c.settled();
+    expect(c.calls.filter((call) => call.name === "agents.session.start")).toEqual([]);
+    expect(room.statuses[`${P}.members`]!.read()).toMatchObject({ members: [{ id: "lead", state: "idle" }] });
+    room.dispose();
+  });
+});
