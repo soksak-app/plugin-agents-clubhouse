@@ -113,3 +113,15 @@ declare module "@soksak/plugin-api/ui" {
   }): Kit;
   export const UI_STYLE: string;
 }
+
+// The constructors of the generic kinds of core (core docs/spec/plugin-ui.md#surface-spec), generated from its component specs; the room
+// test reads their names as the kinds that the pinned core draws.
+declare module "@soksak/plugin-api/ui-kinds" {
+  const kinds: Record<string, unknown>;
+  export = kinds;
+}
+
+// The answer of a view call by the main page of core (view-answer.js of the package), which a test uses as the bridge of a view.
+declare module "@soksak/plugin-api/view-answer" {
+  export function answerViewCall(event: { id: number; command: string; params: unknown }, options: Record<string, unknown>): Promise<unknown>;
+}

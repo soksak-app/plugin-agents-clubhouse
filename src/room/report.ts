@@ -60,3 +60,11 @@ function show(api: ViewErrorApi, where: string, text: string): void {
     void api.runtime.error("room report", `tab.error refused (${String((refusal as Error)?.message ?? refusal)}): ${shown}`);
   });
 }
+
+// The report of the service (src/service.ts), attached to its bridge. Core refuses tab.error to a service (core docs/spec/plugins.md#services),
+// so each failure reaches the application log through runtime.error, which records the refusal with the full text (C264).
+export function serviceReport(api: ViewErrorApi): RoomReport {
+  const report = createRoomReport();
+  report.attach(api);
+  return report;
+}

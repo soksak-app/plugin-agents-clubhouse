@@ -32,7 +32,7 @@
   },
   "devDependencies": {
     "@soksak/kit": "https://github.com/soksak-app/kit/releases/download/v0.0.14/soksak-kit-0.0.14.tgz",
-    "@soksak/plugin-api": "git+https://github.com/soksak-app/core.git#51e1e09f8e1ceb34a2d65323e0672215efd1c66a&path:/packages/plugin-api",
+    "@soksak/plugin-api": "git+https://github.com/soksak-app/core.git#9a9bd67ceeebaec94d3659b8b48a1f034ced1f91&path:/packages/plugin-api",
     "@types/node": "^24.10.1",
     "@types/proper-lockfile": "^4.1.4",
     "@types/which": "^3.0.4",

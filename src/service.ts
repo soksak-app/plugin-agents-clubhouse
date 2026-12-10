@@ -13,12 +13,15 @@ import { createRoom } from "./room/room-core";
 import { viewTabFile } from "./room/record-store";
 import { createMembersSurface } from "./room/members-surface";
 import { createRoomService } from "./room/room-service";
+import { serviceReport } from "./room/report";
 import type { ProgramReply } from "./room/login";
 
 const AGENTS_PLUGIN = "agents";
 const handler = window.webkit.messageHandlers["sok-view"];
 const bridge = createViewBridge({ handler, report: () => {} });
-const report = (where: string, text: string): void => void bridge.calls.request("tab.error", { place: `ui ${where}`, text }).catch(() => {});
+// The one error path of the service (src/room/report.ts): a failure is recorded with runtime.error when core refuses its tab.error.
+const errors = serviceReport(bridge);
+const report = (where: string, text: string): void => errors.report(where, text);
 const lang = navigator.language.startsWith("ko") ? "ko" : "en";
 // A status watch of the window, of a surface of the plugin with {surface}; the returned function ends it.
 const watchOn = (name: string, listener: (value: unknown) => void, options?: { surface: string }): Promise<() => void> =>
@@ -79,8 +82,8 @@ const service = createRoomService(
           keep: (on) => bridge.calls.request("tab.keep", { surface, reason: "busy", on }).then(() => undefined),
           scroll: (list, to) => bridge.calls.request("ui.scroll", { surface, list, to }).then(() => undefined),
           report,
-          // A settled relay withdraws the error of the tab, as report shows it (C238).
-          clear: () => void bridge.calls.request("tab.error", null).catch(() => {}),
+          // A settled relay withdraws its error, as report shows it (C238).
+          clear: (where) => errors.clear(where),
           changed,
           now: () => Date.now(),
           after: (ms, run) => {
