@@ -125,7 +125,11 @@ const question = node("Card", { expose: `${EXPOSE}.question`, props: { tone: "wa
 // unseenPill: the count of the lines below the view, whose press scrolls to the end.
 const unseenPill = when({ ne: ["/follow/unseen", 0] }, node("Button", { expose: `${EXPOSE}.pill`, props: { label: "/follow/label", tone: "accent" }, press: { command: `${EXPOSE}.conversation.scroll.bottom`, params: {} } }));
 
+// emptyLines: the centered muted line of a conversation without rows (C273), so the empty lines are not a blank area.
+const emptyLines = when({ eq: ["/lines/empty", true] }, node("Column", { props: { align: "center" } }, [text("/lines/emptyText", { tone: "muted", size: "caption" })]));
+
 const messages = node("Column", { props: { scroll: "y", fill: true } }, [
+  emptyLines,
   lines,
   node("List", { id: "waiting", item: pendingLine }),
   node("List", { id: "questions", item: question }),

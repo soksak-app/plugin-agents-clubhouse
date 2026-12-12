@@ -1089,6 +1089,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
           sendLabel: t("sendBtn", lang),
           stopLabel: t("stopBtn", lang),
         },
+        lines: { empty: rows.conversation.length === 0, emptyText: t("linesEmpty", lang) },
         follow: { unseen: follow_.unseen, label: tp("unseen", lang, { count: String(follow_.unseen) }) },
         mention: { open: false },
         lang,

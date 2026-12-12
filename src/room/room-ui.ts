@@ -8,6 +8,8 @@ import type { ConversationRow, QuestionRow, WaitRow } from "./room-view";
 export interface RoomUiState {
   header: { title: string; summary: { text: string; tone: "acc" | "warn" }[]; resumable: boolean; resumeLabel: string; transport: string; transportShown: boolean; group: string | null; groups: { value: string; label: string }[]; stopLabel: string; stopDisabled: boolean };
   composer: { hint: string; disabled: boolean; busy: boolean; stopEnabled: boolean; sendLabel: string; stopLabel: string };
+  // The empty text of the lines while the conversation has no row (C273).
+  lines: { empty: boolean; emptyText: string };
   follow: { unseen: number; label: string };
   mention: { open: boolean };
   // The language of the room, in which the line times draw their clock time and date (C199).

@@ -17,6 +17,7 @@ function view(entries: StatusEntry[], unseen = 0): RoomUiView {
     state: {
       header: { title: "room", summary: [{ text: "1 working", tone: "acc" }], resumable: true, resumeLabel: "Resume", transport: "ready", transportShown: false, group: "g", groups: [{ value: "g", label: "G" }], stopLabel: "stop", stopDisabled: true },
       composer: { hint: "say", disabled: false, busy: false, stopEnabled: false, sendLabel: "send", stopLabel: "stop" },
+      lines: { empty: entries.length === 0, emptyText: "none yet" },
       follow: { unseen, label: `${unseen} new` },
       mention: { open: false },
       lang: "en",

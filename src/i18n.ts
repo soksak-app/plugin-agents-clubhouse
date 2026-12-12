@@ -81,6 +81,10 @@ const strings = {
     en: "The project has no group. Add a group in the agents sidebar.",
     ko: "그룹이 없습니다. 에이전트 사이드바에서 그룹을 추가하세요.",
   },
+  linesEmpty: {
+    en: "No messages yet. Write below to start the conversation.",
+    ko: "아직 대화가 없습니다. 아래에 메시지를 쓰면 대화가 시작됩니다.",
+  },
   membersNone: {
     en: "No members",
     ko: "멤버 없음",

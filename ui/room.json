@@ -76,6 +76,28 @@
       },
       "children": [
         {
+          "kind": "Column",
+          "props": {
+            "align": "center"
+          },
+          "children": [
+            {
+              "kind": "Text",
+              "props": {
+                "text": "/lines/emptyText",
+                "tone": "muted",
+                "size": "caption"
+              }
+            }
+          ],
+          "when": {
+            "eq": [
+              "/lines/empty",
+              true
+            ]
+          }
+        },
+        {
           "kind": "List",
           "id": "conversation",
           "stick": "end",
