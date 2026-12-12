@@ -58,6 +58,7 @@ function fakeRoom(surface: string, ran: [string, string, unknown][]) {
     }])),
     view: () => viewWith(texts),
     scrolled: (scrolled) => void ran.push([surface, "scrolled", scrolled]),
+    end: async () => {},
     dispose: () => {},
   };
   return { room, setChanged: (next: () => void) => (changed = next) };
@@ -93,6 +94,7 @@ function ports(patchOutcome = "applied") {
     section: () => {
       throw new Error("no member section is mounted");
     },
+    watch: async () => () => {},
   };
   return { port, calls, ran, commands, listeners, statuses, sources };
 }
@@ -290,5 +292,130 @@ describe("the member section surface (C205)", () => {
     p.listeners.get("ui.unmounted")!({ surface: "section-1" });
     expect(disposed).toEqual(["section-1"]);
     expect(service.surfaces()).toEqual(["tab-1"]);
+  });
+});
+
+// C213 (docs/spec/room.md#restart): a room is present while its tab is in the live grid of the window or in the saved layout of a
+// project (src/room/presence.ts). The service reads it at each change of core.grid and core.projects and ends the resources of a room
+// once, at its change from present to absent; unknown status data ends nothing, and a later present reopens nothing.
+describe("the presence of a room (C213)", () => {
+  const savedWith = (tab: string) => [{ root: "/work", spaces: [{ layout: { state: { root: { card: "c", data: { tabs: [{ id: tab }] } } }, layers: [] } }] }];
+  const gridWith = (...tabs: string[]) => ({ cards: [{ id: "c", tabs: tabs.map((tab) => ({ tab })) }] });
+
+  async function presence() {
+    const p = ports();
+    const watchers = new Map<string, Set<(value: unknown) => void>>();
+    const ends: string[] = [];
+    p.port.watch = async (name, listener) => {
+      const set = watchers.get(name) ?? new Set();
+      set.add(listener);
+      watchers.set(name, set);
+      return () => void set.delete(listener);
+    };
+    p.port.room = async (surface, _start, changed) => {
+      const made = fakeRoom(surface, p.ran);
+      made.setChanged(changed);
+      return { ...made.room, end: async () => void ends.push(surface) };
+    };
+    const service = createRoomService(p.port, declared);
+    await service.start();
+    const emit = async (name: string, value: unknown) => {
+      for (const listener of [...(watchers.get(name) ?? [])]) listener(value);
+      await service.settled();
+    };
+    const mount = async (surface: string) => {
+      p.listeners.get("ui.mounted")!({ surface, ui: "room", start: {}, revision: 0 });
+      await service.settled();
+    };
+    return { ...p, service, watchers, ends, emit, mount };
+  }
+
+  it("watches core.grid and core.projects", async () => {
+    const { watchers } = await presence();
+    expect([...watchers.keys()].sort()).toEqual(["core.grid", "core.projects"]);
+  });
+
+  it("ends the resources of a room once when it becomes absent", async () => {
+    const { ends, emit, mount } = await presence();
+    await mount("tab-1");
+    await emit("core.projects", savedWith("tab-1"));
+    await emit("core.grid", gridWith("tab-1"));
+    expect(ends).toEqual([]);
+    await emit("core.grid", gridWith());
+    expect(ends).toEqual([]);
+    await emit("core.projects", savedWith("other"));
+    expect(ends).toEqual(["tab-1"]);
+    await emit("core.grid", { cards: [] });
+    await emit("core.projects", savedWith("other"));
+    expect(ends).toEqual(["tab-1"]);
+  });
+
+  it("ends nothing on unknown status data", async () => {
+    const { ends, emit, mount } = await presence();
+    await mount("tab-1");
+    await emit("core.grid", gridWith("tab-1"));
+    await emit("core.projects", savedWith("other"));
+    await emit("core.grid", { cards: "broken" });
+    await emit("core.grid", {});
+    await emit("core.projects", [{ root: "/work", spaces: [] }]);
+    await emit("core.projects", null);
+    expect(ends).toEqual([]);
+  });
+
+  it("ends nothing while the room is present, in the grid or only in a saved layout", async () => {
+    const { ends, emit, mount } = await presence();
+    await mount("tab-1");
+    await emit("core.projects", savedWith("tab-1"));
+    await emit("core.grid", gridWith("tab-1"));
+    await emit("core.grid", gridWith());
+    await emit("core.grid", { cards: [], layers: [{ tab: "tab-1" }] });
+    expect(ends).toEqual([]);
+  });
+
+  it("ends nothing when the status data flaps from unknown to present", async () => {
+    const { ends, emit, mount } = await presence();
+    await mount("tab-1");
+    await emit("core.projects", savedWith("other"));
+    for (let round = 0; round < 3; round += 1) {
+      await emit("core.grid", { cards: "broken" });
+      await emit("core.grid", gridWith("tab-1"));
+    }
+    expect(ends).toEqual([]);
+  });
+
+  it("ends nothing for a room that it never read present, so a grid older than the mount closes nothing", async () => {
+    const { ends, emit, mount } = await presence();
+    await emit("core.grid", gridWith());
+    await emit("core.projects", savedWith("other"));
+    await mount("tab-1");
+    await emit("core.projects", savedWith("other"));
+    expect(ends).toEqual([]);
+  });
+
+  it("ends a room whose tab closed after its unmount, and a room built again later starts fresh", async () => {
+    const { ends, emit, mount, listeners, service } = await presence();
+    await mount("tab-1");
+    await emit("core.projects", savedWith("other"));
+    await emit("core.grid", gridWith("tab-1"));
+    listeners.get("ui.unmounted")!({ surface: "tab-1" });
+    await service.settled();
+    await emit("core.grid", gridWith());
+    expect(ends).toEqual(["tab-1"]);
+    await emit("core.grid", gridWith("tab-1"));
+    expect(ends).toEqual(["tab-1"]);
+    await mount("tab-1");
+    await emit("core.grid", gridWith("tab-1"));
+    await emit("core.grid", gridWith());
+    expect(ends).toEqual(["tab-1", "tab-1"]);
+  });
+
+  it("does not end the room of another surface", async () => {
+    const { ends, emit, mount } = await presence();
+    await mount("tab-1");
+    await mount("tab-2");
+    await emit("core.projects", savedWith("other"));
+    await emit("core.grid", gridWith("tab-1", "tab-2"));
+    await emit("core.grid", gridWith("tab-2"));
+    expect(ends).toEqual(["tab-1"]);
   });
 });

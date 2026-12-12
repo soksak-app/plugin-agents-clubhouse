@@ -5,6 +5,7 @@
 // the service answers (createExpose status with {surface}, plugin-ui.md#elements-and-statuses-of-a-spec-surface). Nothing here touches
 // the DOM, so a test drives it through its ports.
 
+import { roomPresence, type RoomPresenceState } from "./presence";
 import type { Room, StatusSource } from "./room-core";
 import { uiPatch, uiState, type RoomUiView, type SurfaceView } from "./room-ui";
 
@@ -27,6 +28,8 @@ export interface ServicePorts {
   room(surface: string, start: Record<string, unknown>, changed: () => void): Promise<Room>;
   /** Builds the member section of a mounted section surface (src/room/members-surface.ts); `changed` runs after each change. */
   section(surface: string, start: Record<string, unknown>, changed: () => void): Section;
+  /** A status watch of the window (core.grid, core.projects); the returned function ends it. */
+  watch(name: string, listener: (value: unknown) => void): Promise<() => void>;
 }
 
 /** A member section surface that the service serves: its view and the room tab that it follows. */
@@ -88,6 +91,12 @@ export function createRoomService(ports: ServicePorts, declared: ServiceDeclarat
   // The watches of the statuses of each surface: each follows the room that serves the surface now and holds the end of its
   // subscription to that room.
   const watches = new Map<string, Set<Watch>>();
+  // The presence of each room (C213, docs/spec/room.md#restart): its last known state and the room whose resources an absent ends. A
+  // room enters at its mount and leaves when it has been ended; an unmount keeps it, so a room tab that closes after its view ended is
+  // still ended. The status values are the last of core.grid and core.projects, undefined before the first, which reads unknown.
+  const presence = new Map<string, { state: RoomPresenceState; room: Room }>();
+  let grid: unknown = undefined;
+  let projects: unknown = undefined;
 
   /** Sends the change of `served` as ui.patch; a patch that core does not take is answered with the whole ui.state. */
   async function publish(served: Drawn): Promise<void> {
@@ -145,6 +154,8 @@ export function createRoomService(ports: ServicePorts, declared: ServiceDeclarat
     const served: Served = { surface, room, current: () => room.view(), view, revision: Number(data.revision ?? 0) + 1, running: Promise.resolve(), dirty: false };
     const replaced = rooms.get(surface);
     rooms.set(surface, served);
+    // A room starts as not read present, so a value older than its mount ends nothing; the next change reads it again.
+    presence.set(surface, { state: "unknown", room });
     // The watches of the replaced room follow the new one and get its value; then the replaced room is disposed.
     for (const watch of watches.get(surface) ?? []) {
       watch.off();
@@ -188,6 +199,20 @@ export function createRoomService(ports: ServicePorts, declared: ServiceDeclarat
     for (const watch of watches.get(surface) ?? []) watch.off();
     watches.delete(surface);
     served.room.dispose();
+  }
+
+  // Reads the presence of each room at a change of core.grid or core.projects and ends a room once at its change from present to absent;
+  // unknown ends nothing and keeps the last known state, so unknown then present ends nothing either.
+  function presenceChanged(): void {
+    for (const [surface, held] of [...presence]) {
+      const next = roomPresence(surface, grid, projects);
+      if (next === "unknown") continue;
+      const was = held.state;
+      held.state = next;
+      if (was !== "present" || next !== "absent") continue;
+      presence.delete(surface);
+      void held.room.end().catch(failed(`room end ${surface}`));
+    }
   }
 
   // Subscribes watch to its status in the room that serves surface now.
@@ -265,6 +290,16 @@ export function createRoomService(ports: ServicePorts, declared: ServiceDeclarat
         rooms.get(String(surface))?.room.scrolled({ list: String(list), first: Number(first), visible: Number(visible), length: Number(length), atEnd: atEnd === true });
       });
       await Promise.all(declared.commands.map((name) => ports.command(name, (params, context) => run(name, params, context))));
+      await Promise.all([
+        ports.watch("core.grid", (value) => {
+          grid = value;
+          presenceChanged();
+        }),
+        ports.watch("core.projects", (value) => {
+          projects = value;
+          presenceChanged();
+        }),
+      ]);
       await ports.request("ui.on", {});
     },
     /** The surfaces that the service serves. */
