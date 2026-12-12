@@ -201,6 +201,13 @@ describe("ui/room.json", () => {
     expect(composer.children.map((child) => child.kind)).toEqual(["TextArea", "Button"]);
   });
 
+  // C273: the messages column starts with the empty text of the lines, a centered muted caption shown only while /lines/empty holds.
+  it("draws the empty text of the lines first in the messages column, only while the conversation is empty (C273)", () => {
+    const messages = (ROOM_SPEC as unknown as { children: { props?: Record<string, unknown>; children?: unknown[] }[] }).children[1];
+    expect(messages.children![0]).toEqual({ kind: "Column", props: { align: "center" }, when: { eq: ["/lines/empty", true] },
+      children: [{ kind: "Text", props: { text: "/lines/emptyText", tone: "muted", size: "caption" } }] });
+  });
+
   it("keeps the composer mood-free while both controls send messages (C228)", () => {
     const composer = COMPOSITIONS.composer as unknown as { children: { kind: string; [key: string]: unknown }[] };
     expect(JSON.stringify(composer)).not.toContain("mood");

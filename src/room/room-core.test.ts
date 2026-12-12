@@ -227,6 +227,24 @@ describe("the stop button of the head (C273)", () => {
   });
 });
 
+// C273: the lines of an empty conversation show one muted centered line, so the area is not 700 points of nothing (gap L2); the line
+// leaves at the first row.
+describe("the empty text of the lines (C273)", () => {
+  it("shows the empty text while the conversation has no row and drops it at the first owner line", async () => {
+    const data = projectData();
+    const c = core(data);
+    const room = await createRoom(c.ports, "en");
+    c.list([]);
+    await c.settled();
+    const lines = () => (room.view().state as unknown as Record<string, unknown>).lines;
+    expect(lines()).toEqual({ empty: true, emptyText: "No messages yet. Write below to start the conversation." });
+    void room.commands[`${P}.message.send`]({ text: "build it" });
+    await c.settled();
+    expect(lines()).toMatchObject({ empty: false });
+    room.dispose();
+  });
+});
+
 // C207: the receipt and the times that the room sends in its conversation rows, which core draws as the received Chip, the line time and
 // the turn time of ui/room.json (C198, C199, C267, docs/spec/room.md#conversation-view, docs/spec/room.md#timing). It guards C204 and C205
 // through the real room: the receipt appears only when the agent took the line, not when agents accepted the send.
