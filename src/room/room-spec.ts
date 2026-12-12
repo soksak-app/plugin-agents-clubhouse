@@ -39,7 +39,7 @@ const name = node("Select", { expose: `${EXPOSE}.group`, props: { options: "/hea
 // head: the group name, the summary Badges, 다시 시작 while the last conversation ended with the stop of the owner (C235) and the stop
 // button at its end (C273). At narrow
 // widths, the name and resume control stay together while the summary may wrap to the next line (C231).
-const head = node("Row", { props: { wrap: true } }, [
+const head = node("Row", { props: { wrap: true, band: "head" } }, [
   name,
   when({ eq: ["/header/resumable", true] }, node("Button", { expose: `${EXPOSE}.resume`, props: { label: "/header/resumeLabel" }, press: { command: `${EXPOSE}.conversation.resume`, params: {} } })),
   node("Each", { props: { items: "/header/summary" }, item: node("Badge", { props: { text: "item:/text", tone: "item:/tone" } }) }),
@@ -128,7 +128,8 @@ const unseenPill = when({ ne: ["/follow/unseen", 0] }, node("Button", { expose: 
 // emptyLines: the centered muted line of a conversation without rows (C273), so the empty lines are not a blank area.
 const emptyLines = when({ eq: ["/lines/empty", true] }, node("Column", { props: { align: "center" } }, [text("/lines/emptyText", { tone: "muted", size: "caption" })]));
 
-const messages = node("Column", { props: { scroll: "y", fill: true } }, [
+// The lines band of core (F2177): padding 12/14 on bg1, as the design draws `.rv-lines` (C273).
+const messages = node("Column", { props: { scroll: "y", fill: true, band: "lines" } }, [
   emptyLines,
   lines,
   node("List", { id: "waiting", item: pendingLine }),
@@ -154,8 +155,12 @@ const composer = node("Row", {}, [
   node("Button", { expose: `${EXPOSE}.send`, props: { label: "/composer/sendLabel", tone: "accent", disabled: "/composer/disabled" }, press: { command: `${EXPOSE}.message.send`, params: {} } }),
 ]);
 
-// view: the room view, the head, the messages, the status line and the composer.
-const view: Node = node("Column", { props: { fill: true } }, [head, messages, statusLine, composer]);
+// foot: the foot band of core (F2177), padding 8/10 with the rule above, as the design draws `.composer`: the status line over the
+// composer (C273).
+const foot = node("Column", { props: { band: "foot" } }, [statusLine, composer]);
+
+// view: the room view, the head band, the lines band and the foot band (C273).
+const view: Node = node("Column", { props: { fill: true } }, [head, messages, foot]);
 
 /** The tree of ui/room.json. */
 export const ROOM_SPEC: Node = view;

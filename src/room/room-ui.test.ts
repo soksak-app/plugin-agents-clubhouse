@@ -228,8 +228,8 @@ describe("ui/room.json", () => {
     expect(foot.children!.map((child) => child.kind)).toEqual(["Text", "Row"]);
     expect(foot.children![0].when).toEqual({ eq: ["/header/transportShown", true] });
     expect(COMPOSITIONS.composer).toBe(foot.children![1]);
-    // The members of the section draw in their own band of lines.
-    expect((MEMBERS_SPEC as unknown as { props: Record<string, unknown> }).props).toMatchObject({ band: "lines" });
+    // The member section takes no band: the card sidebar of core pads it, as the design pads `.members` 8 on bg (gap M3).
+    expect((MEMBERS_SPEC as unknown as { props: Record<string, unknown> }).props.band).toBeUndefined();
   });
 
   it("keeps the composer mood-free while both controls send messages (C228)", () => {
