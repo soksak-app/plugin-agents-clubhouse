@@ -1077,6 +1077,9 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
           transportShown: transport.state !== "ready" || transport.notIsolated.length > 0,
           group: assigned ?? "",
           groups: [...(assigned === null ? [placeholder] : []), ...groupIds.map((id) => ({ value: id, label: groups[id].name }))],
+          // The stop button of the head (C273).
+          stopLabel: t("stopBtn", lang),
+          stopDisabled: !stopState.enabled(),
         },
         composer: {
           hint: t("placeholder", lang),
@@ -1086,6 +1089,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
           sendLabel: t("sendBtn", lang),
           stopLabel: t("stopBtn", lang),
         },
+        lines: { empty: rows.conversation.length === 0, emptyText: t("linesEmpty", lang) },
         follow: { unseen: follow_.unseen, label: tp("unseen", lang, { count: String(follow_.unseen) }) },
         mention: { open: false },
         lang,

@@ -21,8 +21,9 @@ const P = "soksak-plugin-agents-clubhouse";
 
 const viewWith = (texts: string[]): RoomUiView => ({
   state: {
-    header: { title: "", summary: [], resumable: false, resumeLabel: "", transport: "", transportShown: false, group: "", groups: [] },
+    header: { title: "", summary: [], resumable: false, resumeLabel: "", transport: "", transportShown: false, group: "", groups: [], stopLabel: "", stopDisabled: true },
     composer: { hint: "", disabled: false, busy: false, stopEnabled: false, sendLabel: "", stopLabel: "" },
+    lines: { empty: true, emptyText: "" },
     follow: { unseen: 0, label: "" },
     mention: { open: false },
     lang: "en",

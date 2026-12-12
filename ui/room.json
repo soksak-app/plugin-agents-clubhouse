@@ -7,7 +7,8 @@
     {
       "kind": "Row",
       "props": {
-        "wrap": true
+        "wrap": true,
+        "band": "head"
       },
       "children": [
         {
@@ -53,6 +54,18 @@
               "tone": "item:/tone"
             }
           }
+        },
+        {
+          "kind": "Button",
+          "expose": "soksak-plugin-agents-clubhouse.stop",
+          "props": {
+            "label": "/header/stopLabel",
+            "disabled": "/header/stopDisabled"
+          },
+          "press": {
+            "command": "soksak-plugin-agents-clubhouse.conversation.stop",
+            "params": {}
+          }
         }
       ]
     },
@@ -60,9 +73,32 @@
       "kind": "Column",
       "props": {
         "scroll": "y",
-        "fill": true
+        "fill": true,
+        "band": "lines"
       },
       "children": [
+        {
+          "kind": "Column",
+          "props": {
+            "align": "center"
+          },
+          "children": [
+            {
+              "kind": "Text",
+              "props": {
+                "text": "/lines/emptyText",
+                "tone": "muted",
+                "size": "caption"
+              }
+            }
+          ],
+          "when": {
+            "eq": [
+              "/lines/empty",
+              true
+            ]
+          }
+        },
         {
           "kind": "List",
           "id": "conversation",
@@ -447,79 +483,71 @@
       ]
     },
     {
-      "kind": "Text",
+      "kind": "Column",
       "props": {
-        "text": "/header/transport",
-        "size": "caption",
-        "tone": "muted"
+        "band": "foot"
       },
-      "when": {
-        "eq": [
-          "/header/transportShown",
-          true
-        ]
-      }
-    },
-    {
-      "kind": "Row",
       "children": [
         {
-          "kind": "TextArea",
-          "expose": "soksak-plugin-agents-clubhouse.input",
-          "autoFocus": true,
+          "kind": "Text",
           "props": {
-            "hint": "/composer/hint",
-            "rows": 2,
-            "maxRows": 8,
-            "disabled": "/composer/disabled"
-          },
-          "suggest": {
-            "list": "mentions",
-            "item": {
-              "kind": "Text",
-              "props": {
-                "text": "item:/name"
-              }
-            },
-            "command": "soksak-plugin-agents-clubhouse.mention.insert"
-          },
-          "commit": {
-            "command": "soksak-plugin-agents-clubhouse.message.send",
-            "params": {},
-            "valueName": "text",
-            "on": [
-              "enter"
-            ]
-          }
-        },
-        {
-          "kind": "Button",
-          "expose": "soksak-plugin-agents-clubhouse.stop",
-          "props": {
-            "label": "/composer/stopLabel"
-          },
-          "press": {
-            "command": "soksak-plugin-agents-clubhouse.conversation.stop",
-            "params": {}
+            "text": "/header/transport",
+            "size": "caption",
+            "tone": "muted"
           },
           "when": {
             "eq": [
-              "/composer/stopEnabled",
+              "/header/transportShown",
               true
             ]
           }
         },
         {
-          "kind": "Button",
-          "expose": "soksak-plugin-agents-clubhouse.send",
-          "props": {
-            "label": "/composer/sendLabel",
-            "tone": "accent"
-          },
-          "press": {
-            "command": "soksak-plugin-agents-clubhouse.message.send",
-            "params": {}
-          }
+          "kind": "Row",
+          "children": [
+            {
+              "kind": "TextArea",
+              "expose": "soksak-plugin-agents-clubhouse.input",
+              "autoFocus": true,
+              "props": {
+                "hint": "/composer/hint",
+                "rows": 2,
+                "maxRows": 8,
+                "disabled": "/composer/disabled"
+              },
+              "suggest": {
+                "list": "mentions",
+                "item": {
+                  "kind": "Text",
+                  "props": {
+                    "text": "item:/name"
+                  }
+                },
+                "command": "soksak-plugin-agents-clubhouse.mention.insert"
+              },
+              "commit": {
+                "command": "soksak-plugin-agents-clubhouse.message.send",
+                "params": {},
+                "valueName": "text",
+                "on": [
+                  "enter"
+                ]
+              }
+            },
+            {
+              "kind": "Button",
+              "expose": "soksak-plugin-agents-clubhouse.send",
+              "props": {
+                "label": "/composer/sendLabel",
+                "tone": "accent",
+                "disabled": "/composer/disabled"
+              },
+              "press": {
+                "command": "soksak-plugin-agents-clubhouse.message.send",
+                "params": {}
+              }
+            }
+          ]
         }
       ]
     }

@@ -22,9 +22,9 @@ describe("createStopState", () => {
     expect(changes).toBe(3);
   });
 
-  it("draws the stop button of the tree only while the stop is enabled", () => {
+  it("draws the stop button of the tree disabled while the stop is not enabled", () => {
     const text = JSON.stringify(ROOM_SPEC);
-    expect(text).toContain('"when":{"eq":["/composer/stopEnabled",true]}');
+    expect(text).toContain('"disabled":"/header/stopDisabled"');
     expect(text).toMatch(/"command":"soksak-plugin-agents-clubhouse\.conversation\.stop"/);
   });
 });

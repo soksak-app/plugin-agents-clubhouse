@@ -15,8 +15,9 @@ function view(entries: StatusEntry[], unseen = 0): RoomUiView {
   const value = { entries: indexed(entries), total: entries.length, waiting: [{ member: "a", session: "s", step: "turn" as const, program: "working" as const }], delivery: [], questions: [{ member: "a", session: "s", rows: ["?"], choices: ["yes"] }] };
   return {
     state: {
-      header: { title: "room", summary: [{ text: "1 working", tone: "acc" }], resumable: true, resumeLabel: "Resume", transport: "ready", transportShown: false, group: "g", groups: [{ value: "g", label: "G" }] },
+      header: { title: "room", summary: [{ text: "1 working", tone: "acc" }], resumable: true, resumeLabel: "Resume", transport: "ready", transportShown: false, group: "g", groups: [{ value: "g", label: "G" }], stopLabel: "stop", stopDisabled: true },
       composer: { hint: "say", disabled: false, busy: false, stopEnabled: false, sendLabel: "send", stopLabel: "stop" },
+      lines: { empty: entries.length === 0, emptyText: "none yet" },
       follow: { unseen, label: `${unseen} new` },
       mention: { open: false },
       lang: "en",
@@ -145,10 +146,11 @@ describe("ui/room.json", () => {
   });
 
   it("draws the transport status between the messages and the composer, only while the room cannot take a message or a member is not isolated (#F2119)", () => {
-    const children = (ROOM_SPEC as unknown as { children: Record<string, unknown>[] }).children;
-    expect(children.map((child) => child.kind)).toEqual(["Row", "Column", "Text", "Row"]);
-    expect(children[2]).toEqual({ kind: "Text", props: { text: "/header/transport", size: "caption", tone: "muted" }, when: { eq: ["/header/transportShown", true] } });
-    expect(JSON.stringify(children[0])).not.toContain('"/header/transport"');
+    // The status line stands first in the foot band, over the composer (C273).
+    const children = ((ROOM_SPEC as unknown as { children: Record<string, unknown>[] }).children[2] as { children: Record<string, unknown>[] }).children;
+    expect(children.map((child) => child.kind)).toEqual(["Text", "Row"]);
+    expect(children[0]).toEqual({ kind: "Text", props: { text: "/header/transport", size: "caption", tone: "muted" }, when: { eq: ["/header/transportShown", true] } });
+    expect(JSON.stringify((ROOM_SPEC as unknown as { children: Record<string, unknown>[] }).children[0])).not.toContain('"/header/transport"');
   });
 
   // C227 (docs/spec/room.md#conversation-view): the room design v19 draws the bubbles one after another, so the tree that core draws
@@ -178,6 +180,58 @@ describe("ui/room.json", () => {
     expect(input.expose).toBe("soksak-plugin-agents-clubhouse.input");
   });
 
+  // C273 (room design v19, Main.dc.html `.composer .set-btn`): the send button follows the input. While the room cannot take a message,
+  // as before a group is assigned, the input is disabled and the send button too, so it does not look pressable (gap C6).
+  it("disables the send button with the input while the room cannot take a message (C273)", () => {
+    const composer = COMPOSITIONS.composer as unknown as { children: { kind: string; expose?: string; props?: Record<string, unknown> }[] };
+    const send = composer.children.find((child) => child.expose === "soksak-plugin-agents-clubhouse.send")!;
+    const input = composer.children.find((child) => child.kind === "TextArea")!;
+    expect(send.props).toMatchObject({ disabled: "/composer/disabled" });
+    expect(send.props!.disabled).toBe(input.props!.disabled);
+  });
+
+  // C273 (room design v19, Main.dc.html `.rv-head`): the stop button `대화 멈추기` stands at the end of the head, after the summary
+  // Badges, and the composer holds only the input and the send button (`.composer`). It is drawn disabled while the stop is not
+  // enabled (docs/spec/room.md#commands, conversation.stop), not left out.
+  it("draws the stop button at the end of the head, disabled while the stop is not enabled, and none in the composer (C273)", () => {
+    const head = COMPOSITIONS.head as unknown as { children: { kind: string; expose?: string; when?: unknown; props?: Record<string, unknown> }[] };
+    const stop = head.children.at(-1)!;
+    expect(stop.expose).toBe("soksak-plugin-agents-clubhouse.stop");
+    expect(stop.props).toMatchObject({ label: "/header/stopLabel", disabled: "/header/stopDisabled" });
+    expect(stop.when).toBeUndefined();
+    const composer = COMPOSITIONS.composer as unknown as { children: { kind: string }[] };
+    expect(composer.children.map((child) => child.kind)).toEqual(["TextArea", "Button"]);
+  });
+
+  // C273: the messages column starts with the empty text of the lines, a centered muted caption shown only while /lines/empty holds.
+  it("draws the empty text of the lines first in the messages column, only while the conversation is empty (C273)", () => {
+    const messages = (ROOM_SPEC as unknown as { children: { props?: Record<string, unknown>; children?: unknown[] }[] }).children[1];
+    expect(messages.children![0]).toEqual({ kind: "Column", props: { align: "center" }, when: { eq: ["/lines/empty", true] },
+      children: [{ kind: "Text", props: { text: "/lines/emptyText", tone: "muted", size: "caption" } }] });
+  });
+
+  // C273 (gap M2): the empty text of the member section is a caption as its title `멤버` is, so the title does not read smaller than the
+  // line under it (r12: title 19 px, `멤버 없음` 20 px of ink at the small size).
+  it("draws the empty text of the member section as a muted caption, as its title (C273)", () => {
+    const section = MEMBERS_SPEC as unknown as { children: { props?: Record<string, unknown> }[] };
+    expect(section.children[0].props).toMatchObject({ text: "/head", size: "caption", tone: "muted" });
+    expect(section.children[1].props).toEqual({ text: "/emptyText", tone: "muted", size: "caption" });
+  });
+
+  // C273 (room design v19, Main.dc.html, gaps H1, H2, S1, C1): the view is three bands of core (F2177): the head band (.rv-head, padding
+  // 8/12, rule below), the lines band (.rv-lines, padding 12/14 on bg1) and the foot band (.composer, padding 8/10, rule above), which
+  // holds the status line over the composer, so no part of the view touches the edge of its card.
+  it("draws the head, the lines and the foot as bands of core (C273, F2177)", () => {
+    const view = ROOM_SPEC as unknown as { children: { kind: string; props?: Record<string, unknown>; children?: { kind: string; when?: unknown; props?: Record<string, unknown> }[] }[] };
+    expect(view.children.map((child) => [child.kind, child.props?.band])).toEqual([["Row", "head"], ["Column", "lines"], ["Column", "foot"]]);
+    const foot = view.children[2];
+    expect(foot.children!.map((child) => child.kind)).toEqual(["Text", "Row"]);
+    expect(foot.children![0].when).toEqual({ eq: ["/header/transportShown", true] });
+    expect(COMPOSITIONS.composer).toBe(foot.children![1]);
+    // The member section takes no band: the card sidebar of core pads it, as the design pads `.members` 8 on bg (gap M3).
+    expect((MEMBERS_SPEC as unknown as { props: Record<string, unknown> }).props.band).toBeUndefined();
+  });
+
   it("keeps the composer mood-free while both controls send messages (C228)", () => {
     const composer = COMPOSITIONS.composer as unknown as { children: { kind: string; [key: string]: unknown }[] };
     expect(JSON.stringify(composer)).not.toContain("mood");
@@ -193,7 +247,7 @@ describe("ui/room.json", () => {
     };
     expect(head.kind).toBe("Row");
     expect(head.props).toMatchObject({ wrap: true });
-    expect(head.children.map((child) => child.kind)).toEqual(["Select", "Button", "Each"]);
+    expect(head.children.map((child) => child.kind)).toEqual(["Select", "Button", "Each", "Button"]);
     expect(head.children[0].props).toMatchObject({ shrink: true });
     expect(head.children[2].item?.kind).toBe("Badge");
   });
@@ -266,10 +320,11 @@ describe("the room parts", () => {
     expect(written).toEqual({ compositions: Object.keys(COMPOSITIONS).sort() });
   });
 
-  it("composes the head of the group name, the summary Badges and the resume, with no fold (C230, F1987-6.94)", () => {
+  it("composes the head of the group name, the summary Badges, the resume and the stop, with no fold (C230, F1987-6.94, C273)", () => {
     const head = COMPOSITIONS.head as { kind: string; children: { kind: string }[] };
     expect(head.kind).toBe("Row");
-    expect(head.children.map((child) => child.kind)).toEqual(["Select", "Button", "Each"]);
+    // The stop ends the head, as Main.dc.html `.rv-head` and the core inventory roomHead (`then resume and stop at the end`) (C273).
+    expect(head.children.map((child) => child.kind)).toEqual(["Select", "Button", "Each", "Button"]);
     // 다시 시작 (C235), only while the last conversation ended with the stop of the owner.
     expect(head.children[1]).toEqual({ kind: "Button", expose: "soksak-plugin-agents-clubhouse.resume", props: { label: "/header/resumeLabel" },
       press: { command: "soksak-plugin-agents-clubhouse.conversation.resume", params: {} }, when: { eq: ["/header/resumable", true] } });
