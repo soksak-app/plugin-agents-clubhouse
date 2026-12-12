@@ -36,12 +36,16 @@ const memberSection = node("List", { id: "members", item: memberRow });
 
 // name: the name of the assigned group, which is also the group select.
 const name = node("Select", { expose: `${EXPOSE}.group`, props: { options: "/header/groups", now: "/header/group", shrink: true }, select: { command: `${EXPOSE}.group.set`, params: {}, valueName: "group" } });
-// head: the group name, the summary Badges and 다시 시작 while the last conversation ended with the stop of the owner (C235). At narrow
+// head: the group name, the summary Badges, 다시 시작 while the last conversation ended with the stop of the owner (C235) and the stop
+// button at its end (C273). At narrow
 // widths, the name and resume control stay together while the summary may wrap to the next line (C231).
 const head = node("Row", { props: { wrap: true } }, [
   name,
   when({ eq: ["/header/resumable", true] }, node("Button", { expose: `${EXPOSE}.resume`, props: { label: "/header/resumeLabel" }, press: { command: `${EXPOSE}.conversation.resume`, params: {} } })),
   node("Each", { props: { items: "/header/summary" }, item: node("Badge", { props: { text: "item:/text", tone: "item:/tone" } }) }),
+  // The stop button `대화 멈추기` at the end of the head, as the room design v19 draws `.rv-head` (C273); disabled while the stop is not
+  // enabled (docs/spec/room.md#commands).
+  node("Button", { expose: `${EXPOSE}.stop`, props: { label: "/header/stopLabel", disabled: "/header/stopDisabled" }, press: { command: `${EXPOSE}.conversation.stop`, params: {} } }),
 ]);
 
 // reportBar: the bar of the progress of a report at the end of its body (C243); its Badge `<done>/<total>` stands in the head (C204).
@@ -131,7 +135,8 @@ const messages = node("Column", { props: { scroll: "y", fill: true } }, [
 // statusLine: the transport status above the composer, only while the room cannot take a message or a member is not isolated.
 const statusLine = when({ eq: ["/header/transportShown", true] }, text("/header/transport", { size: "caption", tone: "muted" }));
 
-// composer: the draft with its mention list, the stop and the send button; the mood is a setting of the room (C228).
+// composer: the draft with its mention list and the send button (C273: the stop stands in the head); the mood is a setting of the room
+// (C228).
 const composer = node("Row", {}, [
   node("TextArea", {
     expose: `${EXPOSE}.input`,
@@ -141,7 +146,6 @@ const composer = node("Row", {}, [
     suggest: { list: "mentions", item: text("item:/name"), command: `${EXPOSE}.mention.insert` },
     commit: { command: `${EXPOSE}.message.send`, params: {}, valueName: "text", on: ["enter"] },
   }),
-  when({ eq: ["/composer/stopEnabled", true] }, node("Button", { expose: `${EXPOSE}.stop`, props: { label: "/composer/stopLabel" }, press: { command: `${EXPOSE}.conversation.stop`, params: {} } })),
   // The send button is disabled with the input while the room cannot take a message, as before a group is assigned (C273).
   node("Button", { expose: `${EXPOSE}.send`, props: { label: "/composer/sendLabel", tone: "accent", disabled: "/composer/disabled" }, press: { command: `${EXPOSE}.message.send`, params: {} } }),
 ]);

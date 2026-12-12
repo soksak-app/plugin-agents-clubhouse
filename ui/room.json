@@ -53,6 +53,18 @@
               "tone": "item:/tone"
             }
           }
+        },
+        {
+          "kind": "Button",
+          "expose": "soksak-plugin-agents-clubhouse.stop",
+          "props": {
+            "label": "/header/stopLabel",
+            "disabled": "/header/stopDisabled"
+          },
+          "press": {
+            "command": "soksak-plugin-agents-clubhouse.conversation.stop",
+            "params": {}
+          }
         }
       ]
     },
@@ -489,23 +501,6 @@
             "valueName": "text",
             "on": [
               "enter"
-            ]
-          }
-        },
-        {
-          "kind": "Button",
-          "expose": "soksak-plugin-agents-clubhouse.stop",
-          "props": {
-            "label": "/composer/stopLabel"
-          },
-          "press": {
-            "command": "soksak-plugin-agents-clubhouse.conversation.stop",
-            "params": {}
-          },
-          "when": {
-            "eq": [
-              "/composer/stopEnabled",
-              true
             ]
           }
         },

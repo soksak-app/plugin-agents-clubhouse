@@ -15,7 +15,7 @@ function view(entries: StatusEntry[], unseen = 0): RoomUiView {
   const value = { entries: indexed(entries), total: entries.length, waiting: [{ member: "a", session: "s", step: "turn" as const, program: "working" as const }], delivery: [], questions: [{ member: "a", session: "s", rows: ["?"], choices: ["yes"] }] };
   return {
     state: {
-      header: { title: "room", summary: [{ text: "1 working", tone: "acc" }], resumable: true, resumeLabel: "Resume", transport: "ready", transportShown: false, group: "g", groups: [{ value: "g", label: "G" }] },
+      header: { title: "room", summary: [{ text: "1 working", tone: "acc" }], resumable: true, resumeLabel: "Resume", transport: "ready", transportShown: false, group: "g", groups: [{ value: "g", label: "G" }], stopLabel: "stop", stopDisabled: true },
       composer: { hint: "say", disabled: false, busy: false, stopEnabled: false, sendLabel: "send", stopLabel: "stop" },
       follow: { unseen, label: `${unseen} new` },
       mention: { open: false },
@@ -289,10 +289,11 @@ describe("the room parts", () => {
     expect(written).toEqual({ compositions: Object.keys(COMPOSITIONS).sort() });
   });
 
-  it("composes the head of the group name, the summary Badges and the resume, with no fold (C230, F1987-6.94)", () => {
+  it("composes the head of the group name, the summary Badges, the resume and the stop, with no fold (C230, F1987-6.94, C273)", () => {
     const head = COMPOSITIONS.head as { kind: string; children: { kind: string }[] };
     expect(head.kind).toBe("Row");
-    expect(head.children.map((child) => child.kind)).toEqual(["Select", "Button", "Each"]);
+    // The stop ends the head, as Main.dc.html `.rv-head` and the core inventory roomHead (`then resume and stop at the end`) (C273).
+    expect(head.children.map((child) => child.kind)).toEqual(["Select", "Button", "Each", "Button"]);
     // 다시 시작 (C235), only while the last conversation ended with the stop of the owner.
     expect(head.children[1]).toEqual({ kind: "Button", expose: "soksak-plugin-agents-clubhouse.resume", props: { label: "/header/resumeLabel" },
       press: { command: "soksak-plugin-agents-clubhouse.conversation.resume", params: {} }, when: { eq: ["/header/resumable", true] } });

@@ -6,7 +6,7 @@ import type { ConversationRow, QuestionRow, WaitRow } from "./room-view";
 
 /** The values of the room outside its lists. */
 export interface RoomUiState {
-  header: { title: string; summary: { text: string; tone: "acc" | "warn" }[]; resumable: boolean; resumeLabel: string; transport: string; transportShown: boolean; group: string | null; groups: { value: string; label: string }[] };
+  header: { title: string; summary: { text: string; tone: "acc" | "warn" }[]; resumable: boolean; resumeLabel: string; transport: string; transportShown: boolean; group: string | null; groups: { value: string; label: string }[]; stopLabel: string; stopDisabled: boolean };
   composer: { hint: string; disabled: boolean; busy: boolean; stopEnabled: boolean; sendLabel: string; stopLabel: string };
   follow: { unseen: number; label: string };
   mention: { open: boolean };
