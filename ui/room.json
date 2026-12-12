@@ -514,7 +514,8 @@
           "expose": "soksak-plugin-agents-clubhouse.send",
           "props": {
             "label": "/composer/sendLabel",
-            "tone": "accent"
+            "tone": "accent",
+            "disabled": "/composer/disabled"
           },
           "press": {
             "command": "soksak-plugin-agents-clubhouse.message.send",

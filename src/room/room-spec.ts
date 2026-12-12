@@ -142,7 +142,8 @@ const composer = node("Row", {}, [
     commit: { command: `${EXPOSE}.message.send`, params: {}, valueName: "text", on: ["enter"] },
   }),
   when({ eq: ["/composer/stopEnabled", true] }, node("Button", { expose: `${EXPOSE}.stop`, props: { label: "/composer/stopLabel" }, press: { command: `${EXPOSE}.conversation.stop`, params: {} } })),
-  node("Button", { expose: `${EXPOSE}.send`, props: { label: "/composer/sendLabel", tone: "accent" }, press: { command: `${EXPOSE}.message.send`, params: {} } }),
+  // The send button is disabled with the input while the room cannot take a message, as before a group is assigned (C273).
+  node("Button", { expose: `${EXPOSE}.send`, props: { label: "/composer/sendLabel", tone: "accent", disabled: "/composer/disabled" }, press: { command: `${EXPOSE}.message.send`, params: {} } }),
 ]);
 
 // view: the room view, the head, the messages, the status line and the composer.
