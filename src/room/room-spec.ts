@@ -164,7 +164,8 @@ export const ROOM_SPEC: Node = view;
 // (C234), the empty text while it shows no member and the member rows, which src/room/members-surface.ts sends.
 const membersView: Node = node("Column", { props: { scroll: "y", fill: true } }, [
   text("/head", { size: "caption", tone: "muted" }),
-  when({ eq: ["/empty", true] }, text("/emptyText", { tone: "muted" })),
+  // The empty text is a caption, as the head, so the head does not read smaller than the line under it (C273).
+  when({ eq: ["/empty", true] }, text("/emptyText", { tone: "muted", size: "caption" })),
   memberSection,
 ]);
 

@@ -17,7 +17,8 @@
       "kind": "Text",
       "props": {
         "text": "/emptyText",
-        "tone": "muted"
+        "tone": "muted",
+        "size": "caption"
       },
       "when": {
         "eq": [
