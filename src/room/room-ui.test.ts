@@ -178,6 +178,16 @@ describe("ui/room.json", () => {
     expect(input.expose).toBe("soksak-plugin-agents-clubhouse.input");
   });
 
+  // C273 (room design v19, Main.dc.html `.composer .set-btn`): the send button follows the input. While the room cannot take a message,
+  // as before a group is assigned, the input is disabled and the send button too, so it does not look pressable (gap C6).
+  it("disables the send button with the input while the room cannot take a message (C273)", () => {
+    const composer = COMPOSITIONS.composer as unknown as { children: { kind: string; expose?: string; props?: Record<string, unknown> }[] };
+    const send = composer.children.find((child) => child.expose === "soksak-plugin-agents-clubhouse.send")!;
+    const input = composer.children.find((child) => child.kind === "TextArea")!;
+    expect(send.props).toMatchObject({ disabled: "/composer/disabled" });
+    expect(send.props!.disabled).toBe(input.props!.disabled);
+  });
+
   it("keeps the composer mood-free while both controls send messages (C228)", () => {
     const composer = COMPOSITIONS.composer as unknown as { children: { kind: string; [key: string]: unknown }[] };
     expect(JSON.stringify(composer)).not.toContain("mood");
