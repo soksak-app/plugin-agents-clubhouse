@@ -6,31 +6,22 @@
   "children": [
     {
       "kind": "Row",
+      "props": {
+        "wrap": true
+      },
       "children": [
         {
           "kind": "Select",
           "expose": "soksak-plugin-agents-clubhouse.group",
           "props": {
             "options": "/header/groups",
-            "now": "/header/group"
+            "now": "/header/group",
+            "shrink": true
           },
           "select": {
             "command": "soksak-plugin-agents-clubhouse.group.set",
             "params": {},
             "valueName": "group"
-          }
-        },
-        {
-          "kind": "Each",
-          "props": {
-            "items": "/header/summary"
-          },
-          "item": {
-            "kind": "Badge",
-            "props": {
-              "text": "item:/text",
-              "tone": "item:/tone"
-            }
           }
         },
         {
@@ -48,6 +39,19 @@
               "/header/resumable",
               true
             ]
+          }
+        },
+        {
+          "kind": "Each",
+          "props": {
+            "items": "/header/summary"
+          },
+          "item": {
+            "kind": "Badge",
+            "props": {
+              "text": "item:/text",
+              "tone": "item:/tone"
+            }
           }
         }
       ]
