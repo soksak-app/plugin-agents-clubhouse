@@ -80,7 +80,7 @@ C211의 열린 점. 코드로 읽었고 앱에서는 아직 증명하지 않았�
 
 ## Errors
 
-방은 각 실패를 창의 error display, 곧 글 `<where>: <text>`를 담은 view call `tab.error`로 보인다. core는 view가 다른 값을 보고할 때까지 그것을 room tab의 오류(`core.surfaces`에서 tab의 phase `error`)로 보관한다(core docs/spec/hosts.md, tab errors). 오류는 그 원인이 있는 동안만 남는다(C238). 방은 자리마다 열린 오류를 기억하고, 원인이 사라지면 그 오류를 거둔다. `room relay`는 실패 없이 끝난 relay가, `room question`은 방이 읽은 질문이 거둔다. 그러면 tab은 가장 최근의 다른 열린 오류를 보이고, 남은 오류가 없으면 `tab.error(null)`로 아무것도 보이지 않으며 tab은 phase `ready`로 돌아간다.
+방은 실패를 `runtime.error {where, text}`로 보고한다. Core는 `error workbench surface <surface> <where>: <text>`를 application log에 기록한다(core docs/spec/plugins.md#services와 docs/spec/native-surfaces.md#view-surfaces). Core의 error-display 기록 경로는 이 호출로 notice를 보이지 않는다. Service는 `tab.*`을 부를 수 없고 core는 spec surface에 오류 상태를 정의하지 않으므로, 오류는 방 카드에 저장되지 않고 tab phase도 바꾸지 않는다. 오류는 원인이 살아 있는 동안만 방의 열린 원인으로 남는다(C238). 방은 자리마다 열린 오류를 기억하고 원인이 사라지면 이후 보고를 막는다. `room relay`는 실패 없이 끝난 relay가, `room question`은 방이 읽은 질문이 원인을 거둔다. 이미 기록한 오류를 거두거나 지울 수는 없다.
 
 ## 화자 label
 
