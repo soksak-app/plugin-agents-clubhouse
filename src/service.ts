@@ -19,7 +19,7 @@ import type { ProgramReply } from "./room/login";
 const AGENTS_PLUGIN = "agents";
 const handler = window.webkit.messageHandlers["sok-view"];
 const bridge = createViewBridge({ handler, report: () => {} });
-// The one error path of the service (src/room/report.ts): a failure is recorded with runtime.error when core refuses its tab.error.
+// The error path of the service itself (src/room/report.ts): it has no tab, so a failure is recorded with runtime.error.
 const errors = serviceReport(bridge);
 const report = (where: string, text: string): void => errors.report(where, text);
 const lang = navigator.language.startsWith("ko") ? "ko" : "en";
@@ -49,6 +49,8 @@ const service = createRoomService(
     command: (name, run) => bridge.commands.register(name, run as (params: unknown, context: unknown) => unknown),
     status: (name, surface, source) => expose.status(name, () => source.read(), (listener: (value: unknown) => void) => source.subscribe(listener), { surface }),
     room: async (surface, start, changed) => {
+      // The errors of the room show on its spec tab with tab.error (C275).
+      const roomErrors = serviceReport(bridge, surface);
       const project = (start.project ?? null) as { root?: unknown } | null;
       return createRoom(
         {
@@ -73,7 +75,7 @@ const service = createRoomService(
           // The settings of the plugin at each change: the mood and the report bubbles of the room (C228, C240).
           onSettings: (listener) => {
             void Promise.resolve(bridge.runtime.settings.on((values: unknown) => listener(values as Record<string, unknown>))).catch((error: unknown) =>
-              report("room settings", String((error as Error)?.message ?? error)),
+              roomErrors.report("room settings", String((error as Error)?.message ?? error)),
             );
           },
           readState: () => bridge.calls.request("tab.state.read", { surface }),
@@ -81,9 +83,9 @@ const service = createRoomService(
           title: (title) => bridge.calls.request("tab.title", { surface, title }).then(() => undefined),
           keep: (on) => bridge.calls.request("tab.keep", { surface, reason: "busy", on }).then(() => undefined),
           scroll: (list, to) => bridge.calls.request("ui.scroll", { surface, list, to }).then(() => undefined),
-          report,
-          // A settled relay withdraws its error, as report shows it (C238).
-          clear: (where) => errors.clear(where),
+          report: (where, text) => roomErrors.report(where, text),
+          // A settled relay withdraws its error from the tab (C238).
+          clear: (where) => roomErrors.clear(where),
           changed,
           now: () => Date.now(),
           after: (ms, run) => {
