@@ -79,7 +79,7 @@ Every operation of the room runs a declared command, and the elements of the roo
 
 ## Errors
 
-The room shows each failure through the error display of the window, the view call `tab.error` with the text `<where>: <text>`, which core keeps as the error of the room tab (the phase `error` of the tab in `core.surfaces`) until the view reports another value (core docs/spec/hosts.md, tab errors). An error stays only while its cause lasts (C238): the room keeps the open error of each place and withdraws one when its cause is gone, a relay that ends without a failure for `room relay` and a question that the room read for `room question`. The tab then shows the newest other open error, or none with `tab.error(null)`, which returns the tab to the phase `ready`.
+The room reports each failure through `runtime.error {where, text}`, which records `error workbench surface <surface> <where>: <text>` in the application log (core docs/spec/plugins.md#services and docs/spec/native-surfaces.md#view-surfaces). The core implementation's error-display record path does not show a notice for this call. A service cannot call `tab.*`, and core defines no error state for a spec surface, so the error is not stored on the room card and does not change the tab phase. An error stays among the room's open causes only while its cause lasts (C238): the room keeps the open error of each place and withdraws it when its cause is gone, a relay that ends without a failure for `room relay` and a question that the room read for `room question`. Clearing a cause prevents future reports for it; it cannot withdraw or erase a record already written.
 
 ## Speaker labels
 
