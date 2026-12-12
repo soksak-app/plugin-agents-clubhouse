@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- C211: 레이어로는 tab이 없는 member를 home 없는 닫힌 layer로 바로 열고(`presentation: "layer"`의 `core.layout.open`, core F1980-10), 보이는 member tab은 그 자리에서 layer로 바꾼 뒤 방 card 하나를 apply한다. member tab이 방 card를 거치지 않으므로 layer가 생기는 동안 방 view가 더는 가려지지 않는다.
+- C211: `arrangement.set {mode}`가 탭으로(`tabs`), 펼치기(`spread`), 레이어로(`layers`)를 고른다. 방은 선택을 tab state에 두고 각 summon 뒤 자기가 소유한 group(`owner: true`, core F1973)에 그 모드로 배치하며, 레이어로를 떠날 때 member layer를 방 card로 되돌린다(C202, C244).
 - C252: 방이 record를 tab 파일 `room.jsonl`에 둔다. entry마다 한 줄을 덧붙이고, 실패한 보내기는 거두기 줄을 덧붙이며, page는 최신 300 entry만 들고 더 앞의 turn 줄은 파일에서 읽는다. `sent`와 `delivered`는 record 번호이고, tab state는 `record`를 두며, 저장된 record는 시작할 때 옮긴다. conversation status는 `record`와 `total`을 싣고, `conversation.read`가 page를 읽고, memory status는 `total`과 `checkpoints`를 센다. 100000 Unicode scalar value를 넘는 글은 `message.send`, `report`, `claim`, `release`가 거부하고, 답에서는 자른다. state가 record의 수를 두어 시작할 때 최신 줄만 읽고, 재시작은 어떤 entry도 다시 보내지 않는다. 대화의 맨 위로 scroll하면 그 앞 page를 읽는다.
 - C251: record는 끝난 session의 addressed list와 위치를 메모리와 tab state에서 잊는다.
 - C250: conversation view는 바뀌지 않은 row의 element를 두고 새 row나 바뀐 row만 만든다. status memory는 그것을 `built`로 센다.

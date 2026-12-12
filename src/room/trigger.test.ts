@@ -91,6 +91,16 @@ describe("summonAndArrange", () => {
     expect(d.status.read()).toEqual({ state: "group" });
   });
 
+  it("arranges the opened members with the arrangement of the chosen mode when the room gives one (C211)", async () => {
+    const fake = fakeRoom();
+    const arranged: unknown[] = [];
+    const d = { ...deps(fake.room), arrangeWith: async (members: unknown) => (arranged.push(members), { state: "error" as const, reason: "refused" }) };
+    expect(await arrange(d, DEFINITIONS, ["reviewer"])).toEqual({ state: "error", reason: "refused" });
+    expect(arranged).toEqual([[{ plugin: "terminal", session: "s-1", title: "harness" }]]);
+    expect(fake.calls.some((call) => call.name === "core.layout.plan")).toBe(false);
+    expect(d.status.read()).toEqual({ state: "error", reason: "refused" });
+  });
+
   it("opens each member as a tab with the reason when the plan is not feasible", async () => {
     const fake = fakeRoom({ feasible: false });
     const d = deps(fake.room);

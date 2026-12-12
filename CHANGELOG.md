@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- C211: 레이어로 opens each member without a tab directly as a closed layer without a home (`core.layout.open` with `presentation: "layer"`, core F1980-10) and turns a shown member tab into a layer in place, then applies the room card alone; no member tab passes through the room card, so the room view is no longer covered while the layers form.
+- C211: `arrangement.set {mode}` chooses 탭으로 (`tabs`), 펼치기 (`spread`) or 레이어로 (`layers`); the room keeps the choice in the tab state and arranges in it after each summon, in the group that it owns (`owner: true`, core F1973), moving member layers back into the room card when it leaves 레이어로 (C202, C244).
 - C252: The room keeps its record in the tab file `room.jsonl`: each entry is appended as a line, a failed send appends a withdrawal, the page keeps the newest page of 300 entries and reads older turn lines from the file, `sent` and `delivered` are record indexes, the tab state keeps `record` and a stored record is moved at start. The conversation status carries `record` and `total`, `conversation.read` reads a page, the memory status counts `total` and `checkpoints`, and a text over 100000 Unicode scalar values is refused by `message.send`, `report`, `claim` and `release` and cut in a reply. The state keeps the counts of the record, so the start reads only the newest lines, and a restart sends no entry again. Scrolling to the top of the conversation reads the page before it.
 - C251: The record forgets the addressed lists and positions of the sessions that ended, in memory and in the tab state.
 - C250: The conversation view keeps the elements of the rows that did not change and builds only new or changed rows; the status memory counts them as `built`.
