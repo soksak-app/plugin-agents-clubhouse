@@ -188,6 +188,19 @@ describe("ui/room.json", () => {
     expect(send.props!.disabled).toBe(input.props!.disabled);
   });
 
+  // C273 (room design v19, Main.dc.html `.rv-head`): the stop button `대화 멈추기` stands at the end of the head, after the summary
+  // Badges, and the composer holds only the input and the send button (`.composer`). It is drawn disabled while the stop is not
+  // enabled (docs/spec/room.md#commands, conversation.stop), not left out.
+  it("draws the stop button at the end of the head, disabled while the stop is not enabled, and none in the composer (C273)", () => {
+    const head = COMPOSITIONS.head as unknown as { children: { kind: string; expose?: string; when?: unknown; props?: Record<string, unknown> }[] };
+    const stop = head.children.at(-1)!;
+    expect(stop.expose).toBe("soksak-plugin-agents-clubhouse.stop");
+    expect(stop.props).toMatchObject({ label: "/header/stopLabel", disabled: "/header/stopDisabled" });
+    expect(stop.when).toBeUndefined();
+    const composer = COMPOSITIONS.composer as unknown as { children: { kind: string }[] };
+    expect(composer.children.map((child) => child.kind)).toEqual(["TextArea", "Button"]);
+  });
+
   it("keeps the composer mood-free while both controls send messages (C228)", () => {
     const composer = COMPOSITIONS.composer as unknown as { children: { kind: string; [key: string]: unknown }[] };
     expect(JSON.stringify(composer)).not.toContain("mood");
@@ -203,7 +216,7 @@ describe("ui/room.json", () => {
     };
     expect(head.kind).toBe("Row");
     expect(head.props).toMatchObject({ wrap: true });
-    expect(head.children.map((child) => child.kind)).toEqual(["Select", "Button", "Each"]);
+    expect(head.children.map((child) => child.kind)).toEqual(["Select", "Button", "Each", "Button"]);
     expect(head.children[0].props).toMatchObject({ shrink: true });
     expect(head.children[2].item?.kind).toBe("Badge");
   });

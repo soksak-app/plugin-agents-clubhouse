@@ -204,6 +204,29 @@ describe("the claims of a member through its key (C221, C272)", () => {
   });
 });
 
+// C273 (room design v19, Main.dc.html `.rv-head`): the head carries the stop button, drawn disabled while no message is relayed and
+// enabled while the room relays one (docs/spec/room.md#commands, conversation.stop).
+describe("the stop button of the head (C273)", () => {
+  it("is disabled before a relay, enabled while the relay runs and disabled again after the conversation settled", async () => {
+    const data = projectData();
+    const c = core(data);
+    const room = await createRoom(c.ports, "en");
+    c.list([]);
+    await c.settled();
+    const header = () => room.view().state.header as unknown as Record<string, unknown>;
+    expect(header()).toMatchObject({ stopDisabled: true, stopLabel: "Stop the conversation" });
+    void room.commands[`${P}.message.send`]({ text: "build it" });
+    await c.settled();
+    expect(header()).toMatchObject({ stopDisabled: false });
+    const turn = c.calls.filter((call) => call.name === "agents.session.send").map((call) => String(call.params.text)).at(-1)!;
+    c.add("s-1", { kind: "user", text: turn });
+    c.add("s-1", { kind: "text", text: "built" }, { kind: "turn" });
+    await c.settled();
+    expect(header()).toMatchObject({ stopDisabled: true });
+    room.dispose();
+  });
+});
+
 // C207: the receipt and the times that the room sends in its conversation rows, which core draws as the received Chip, the line time and
 // the turn time of ui/room.json (C198, C199, C267, docs/spec/room.md#conversation-view, docs/spec/room.md#timing). It guards C204 and C205
 // through the real room: the receipt appears only when the agent took the line, not when agents accepted the send.
