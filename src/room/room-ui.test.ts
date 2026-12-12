@@ -146,10 +146,11 @@ describe("ui/room.json", () => {
   });
 
   it("draws the transport status between the messages and the composer, only while the room cannot take a message or a member is not isolated (#F2119)", () => {
-    const children = (ROOM_SPEC as unknown as { children: Record<string, unknown>[] }).children;
-    expect(children.map((child) => child.kind)).toEqual(["Row", "Column", "Text", "Row"]);
-    expect(children[2]).toEqual({ kind: "Text", props: { text: "/header/transport", size: "caption", tone: "muted" }, when: { eq: ["/header/transportShown", true] } });
-    expect(JSON.stringify(children[0])).not.toContain('"/header/transport"');
+    // The status line stands first in the foot band, over the composer (C273).
+    const children = ((ROOM_SPEC as unknown as { children: Record<string, unknown>[] }).children[2] as { children: Record<string, unknown>[] }).children;
+    expect(children.map((child) => child.kind)).toEqual(["Text", "Row"]);
+    expect(children[0]).toEqual({ kind: "Text", props: { text: "/header/transport", size: "caption", tone: "muted" }, when: { eq: ["/header/transportShown", true] } });
+    expect(JSON.stringify((ROOM_SPEC as unknown as { children: Record<string, unknown>[] }).children[0])).not.toContain('"/header/transport"');
   });
 
   // C227 (docs/spec/room.md#conversation-view): the room design v19 draws the bubbles one after another, so the tree that core draws
@@ -215,6 +216,20 @@ describe("ui/room.json", () => {
     const section = MEMBERS_SPEC as unknown as { children: { props?: Record<string, unknown> }[] };
     expect(section.children[0].props).toMatchObject({ text: "/head", size: "caption", tone: "muted" });
     expect(section.children[1].props).toEqual({ text: "/emptyText", tone: "muted", size: "caption" });
+  });
+
+  // C273 (room design v19, Main.dc.html, gaps H1, H2, S1, C1): the view is three bands of core (F2177): the head band (.rv-head, padding
+  // 8/12, rule below), the lines band (.rv-lines, padding 12/14 on bg1) and the foot band (.composer, padding 8/10, rule above), which
+  // holds the status line over the composer, so no part of the view touches the edge of its card.
+  it("draws the head, the lines and the foot as bands of core (C273, F2177)", () => {
+    const view = ROOM_SPEC as unknown as { children: { kind: string; props?: Record<string, unknown>; children?: { kind: string; when?: unknown; props?: Record<string, unknown> }[] }[] };
+    expect(view.children.map((child) => [child.kind, child.props?.band])).toEqual([["Row", "head"], ["Column", "lines"], ["Column", "foot"]]);
+    const foot = view.children[2];
+    expect(foot.children!.map((child) => child.kind)).toEqual(["Text", "Row"]);
+    expect(foot.children![0].when).toEqual({ eq: ["/header/transportShown", true] });
+    expect(COMPOSITIONS.composer).toBe(foot.children![1]);
+    // The members of the section draw in their own band of lines.
+    expect((MEMBERS_SPEC as unknown as { props: Record<string, unknown> }).props).toMatchObject({ band: "lines" });
   });
 
   it("keeps the composer mood-free while both controls send messages (C228)", () => {
