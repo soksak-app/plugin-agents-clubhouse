@@ -209,6 +209,14 @@ describe("ui/room.json", () => {
       children: [{ kind: "Text", props: { text: "/lines/emptyText", tone: "muted", size: "caption" } }] });
   });
 
+  // C273 (gap M2): the empty text of the member section is a caption as its title `멤버` is, so the title does not read smaller than the
+  // line under it (r12: title 19 px, `멤버 없음` 20 px of ink at the small size).
+  it("draws the empty text of the member section as a muted caption, as its title (C273)", () => {
+    const section = MEMBERS_SPEC as unknown as { children: { props?: Record<string, unknown> }[] };
+    expect(section.children[0].props).toMatchObject({ text: "/head", size: "caption", tone: "muted" });
+    expect(section.children[1].props).toEqual({ text: "/emptyText", tone: "muted", size: "caption" });
+  });
+
   it("keeps the composer mood-free while both controls send messages (C228)", () => {
     const composer = COMPOSITIONS.composer as unknown as { children: { kind: string; [key: string]: unknown }[] };
     expect(JSON.stringify(composer)).not.toContain("mood");
