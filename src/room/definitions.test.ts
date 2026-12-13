@@ -68,6 +68,14 @@ describe("readAgentDefinitions", () => {
     ]);
   });
 
+  it("reads an account of the claude-api provider with the claude program in its home", async () => {
+    const accounts = [{ id: "api-main", kind: "claude-api", models: [{ alias: "sonnet", model: "claude-sonnet" }] }];
+    const definitions = { api: { name: "Api", account: "api-main", plugin: "terminal", role: "api", cwd: "/p" } };
+    expect(await readAgentDefinitions(storeOf({ definitions, accounts, "account-folder": ACCOUNT_FOLDER }).get, fail)).toEqual([
+      { id: "api", name: "Api", account: "api-main", plugin: "terminal", program: "claude", provider: "claude-api", home: { variable: "CLAUDE_CONFIG_DIR", folder: "/c/accounts/agents/api-main" }, launch: null, role: "api", cwd: "/p" },
+    ]);
+  });
+
   it("refuses a provider account whose members or model mapping are of another form, and a kind that is neither a kind nor a provider", async () => {
     const read = (account: unknown) => readAgentDefinitions(storeOf({ definitions: {}, accounts: [account], "account-folder": ACCOUNT_FOLDER }).get, fail);
     await expect(read({ id: "m", kind: "mesh-claude" })).rejects.toThrow("agents project data accounts: account 0 of provider mesh-claude must have the members id, kind and models only");
