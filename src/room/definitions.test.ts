@@ -89,13 +89,13 @@ describe("readAgentDefinitions", () => {
     await expect(read({ id: "m", kind: "mesh-claude", models: "opus" })).rejects.toThrow("agents project data accounts: account 0 models must be a list of {alias, model} texts");
     await expect(read({ id: "m", kind: "mesh-claude", models: [{ alias: "opus" }] })).rejects.toThrow("agents project data accounts: account 0 models must be a list of {alias, model} texts");
     await expect(read({ id: "m", kind: "claude", models: [] })).rejects.toThrow("agents project data accounts: account 0 must have the members id and kind only");
-    await expect(read({ id: "m", kind: "gemini-provider", models: [] })).rejects.toThrow("agents project data accounts: account 0 kind must be claude, codex or a custom provider of agents");
   });
 
-  it("refuses an account whose kind is neither claude nor codex, and accounts that repeat an identifier", async () => {
-    await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: [{ id: "a", kind: "gemini" }], providers: STORED_PROVIDERS, "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
-      "agents project data accounts: account 0 kind must be claude, codex or a custom provider of agents",
-    );
+  it("refuses an account whose kind is neither claude nor codex and agents has not stored, and accounts that repeat an identifier", async () => {
+    const reported: string[] = [];
+    const definitions = { g: { name: "G", account: "a", plugin: "terminal", role: "g", cwd: "/p" } };
+    expect(await readAgentDefinitions(storeOf({ definitions, accounts: [{ id: "a", kind: "gemini" }], providers: STORED_PROVIDERS, "account-folder": ACCOUNT_FOLDER }).get, (text) => void reported.push(text))).toEqual([]);
+    expect(reported).toEqual(["agents project data: account a uses the provider gemini that agents has not stored"]);
     await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: [ACCOUNTS[0], { id: "claude-main", kind: "codex" }], "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
       "agents project data accounts: account 1 repeats the id claude-main",
     );
@@ -114,10 +114,10 @@ describe("readAgentDefinitions", () => {
     expect(await readAgentDefinitions(storeOf({ accounts: ACCOUNTS }).get, fail)).toEqual([]);
   });
 
-  it("reads only the three keys of the agents project data, and an absent key gives no definitions", async () => {
+  it("reads only the four keys of the agents project data, and an absent key gives no definitions", async () => {
     const store = storeOf({});
     expect(await readAgentDefinitions(store.get, fail)).toEqual([]);
-    expect(store.asked.sort()).toEqual(["account-folder", "accounts", "definitions"]);
+    expect(store.asked.sort()).toEqual(["account-folder", "accounts", "definitions", "providers"]);
   });
 
   it("refuses through report only a definition whose account is not defined, naming the definition and the account", async () => {
@@ -224,10 +224,12 @@ describe("readAgentDefinitions — providers stored by agents", () => {
     expect(read.map((definition) => definition.id)).toEqual(["writer"]);
   });
 
-  it("refuses an account of a provider that is not stored when other providers are, with the kind message", async () => {
-    await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: [{ id: "g", kind: "gemini-api", models: [] }], providers: STORED_PROVIDERS, "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
-      "agents project data accounts: account 0 kind must be claude, codex or a custom provider of agents",
-    );
+  it("refuses the definition of an account of a provider that agents has not stored, when other providers are stored", async () => {
+    const reported: string[] = [];
+    const accounts = [{ id: "g", kind: "gemini-api", models: [] }];
+    const definitions = { g: { name: "G", account: "g", plugin: "terminal", role: "g", cwd: "/p" } };
+    expect(await readAgentDefinitions(storeOf({ definitions, accounts, providers: STORED_PROVIDERS, "account-folder": ACCOUNT_FOLDER }).get, (text) => void reported.push(text))).toEqual([]);
+    expect(reported).toEqual(["agents project data: account g uses the provider gemini-api that agents has not stored"]);
   });
 
   it("refuses a stored providers value of another form, naming the agents project data and the key", async () => {
@@ -237,6 +239,16 @@ describe("readAgentDefinitions — providers stored by agents", () => {
     await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: ACCOUNTS, providers: [{ id: "a", interface: "gemini" }], "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
       "agents project data providers: the value is not a list of {id, interface} with interface claude or codex",
     );
+  });
+
+  it("resolves the definition of a provider account once agents has stored its provider, after the start that stored nothing", async () => {
+    const accounts = [{ id: "mesh-main", kind: "mesh-claude", models: [] }];
+    const definitions = { mesh: { name: "Mesh", account: "mesh-main", plugin: "terminal", role: "mesh", cwd: "/p" } };
+    const before: string[] = [];
+    expect(await readAgentDefinitions(storeOf({ definitions, accounts, "account-folder": ACCOUNT_FOLDER }).get, (text) => void before.push(text))).toEqual([]);
+    expect(before).toEqual(["agents project data: account mesh-main uses the provider mesh-claude that agents has not stored"]);
+    const after = await readAgentDefinitions(storeOf({ definitions, accounts, providers: [{ id: "mesh-claude", interface: "claude" }], "account-folder": ACCOUNT_FOLDER }).get, fail);
+    expect(after.map((definition) => [definition.id, definition.program, definition.provider])).toEqual([["mesh", "claude", "mesh-claude"]]);
   });
 
   it("reads no providers before agents has stored them, so the kind accounts still resolve", async () => {
