@@ -1062,8 +1062,8 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
     armMinute(start);
     const workingText = tp("summaryWorking", lang, { count: String(working) }) + (start === null ? "" : ` · ${minutesLabel(ports.now() - start, lang)}`);
     const summary = [
-      ...(working > 0 ? [{ text: workingText, tone: "acc" as const }] : []),
-      ...(asking > 0 ? [{ text: tp("summaryAsks", lang, { count: String(asking) }), tone: "warn" as const }] : []),
+      ...(working > 0 ? [{ id: "working", text: workingText, tone: "acc" as const }] : []),
+      ...(asking > 0 ? [{ id: "asks", text: tp("summaryAsks", lang, { count: String(asking) }), tone: "warn" as const }] : []),
     ];
     return {
       state: {

@@ -45,7 +45,8 @@
         {
           "kind": "Each",
           "props": {
-            "items": "/header/summary"
+            "items": "/header/summary",
+            "key": "item:/id"
           },
           "item": {
             "kind": "Badge",
@@ -202,7 +203,8 @@
                   {
                     "kind": "Each",
                     "props": {
-                      "items": "item:/notes"
+                      "items": "item:/notes",
+                      "key": "item:/id"
                     },
                     "item": {
                       "kind": "Text",
@@ -362,7 +364,8 @@
                     {
                       "kind": "Each",
                       "props": {
-                        "items": "item:/reads"
+                        "items": "item:/reads",
+                        "key": "item:/id"
                       },
                       "item": {
                         "kind": "Chip",
@@ -376,7 +379,8 @@
                 {
                   "kind": "Each",
                   "props": {
-                    "items": "item:/notes"
+                    "items": "item:/notes",
+                    "key": "item:/id"
                   },
                   "item": {
                     "kind": "Text",

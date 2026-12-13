@@ -42,7 +42,7 @@ const name = node("Select", { expose: `${EXPOSE}.group`, props: { options: "/hea
 const head = node("Row", { props: { wrap: true, band: "head" } }, [
   name,
   when({ eq: ["/header/resumable", true] }, node("Button", { expose: `${EXPOSE}.resume`, props: { label: "/header/resumeLabel" }, press: { command: `${EXPOSE}.conversation.resume`, params: {} } })),
-  node("Each", { props: { items: "/header/summary" }, item: node("Badge", { props: { text: "item:/text", tone: "item:/tone" } }) }),
+  node("Each", { props: { items: "/header/summary", key: "item:/id" }, item: node("Badge", { props: { text: "item:/text", tone: "item:/tone" } }) }),
   // The stop button `대화 멈추기` at the end of the head, as the room design v19 draws `.rv-head` (C273); disabled while the stop is not
   // enabled (docs/spec/room.md#commands).
   node("Button", { expose: `${EXPOSE}.stop`, props: { label: "/header/stopLabel", disabled: "/header/stopDisabled" }, press: { command: `${EXPOSE}.conversation.stop`, params: {} } }),
@@ -52,13 +52,15 @@ const head = node("Row", { props: { wrap: true, band: "head" } }, [
 const reportBar = maybe("item:/progress", node("Progress", { props: { fraction: "item:/fraction" } }));
 // note: a claim or a release of a turn, the caption line `<kind> · <paths>` in the language of the room.
 const note = text("item:/text", { size: "caption", tone: "muted" });
-const notes = node("Each", { props: { items: "item:/notes" }, item: note });
+// The key of a note is the record index of its own line (C278): an append-only identity, never a place on the screen.
+const notes = node("Each", { props: { items: "item:/notes", key: "item:/id" }, item: note });
 // The time of a line: the time since it for its first hour, then HH:mm on its day and the date on another day, in the language of the
 // room (C199; core ElapsedText form time).
 const lineTime = node("ElapsedText", { props: { start: "item:/at", form: "time", lang: "/lang", tone: "muted" } });
 // reads: the members that received a bubble, one Chip each, the first `읽음 · <name>` (C198, C204), as the design draws
 // `읽음 · design`, `develop`, `advisor`; a bubble that no member received has none.
-const reads = node("Each", { props: { items: "item:/reads" }, item: node("Chip", { props: { text: "item:/text" } }) });
+// The key of a read chip is the member id of the receiver (C278).
+const reads = node("Each", { props: { items: "item:/reads", key: "item:/id" }, item: node("Chip", { props: { text: "item:/text" } }) });
 // received: the small quiet line `<names> 받음` under a line of the room.
 const received = maybe("item:/received", text("item:/received", { size: "caption", tone: "muted" }));
 // who: the sender of a bubble outside it, and ` · 리더` of the leader or ` · 진행 보고` of a report with the Badge `<done>/<total>` of its

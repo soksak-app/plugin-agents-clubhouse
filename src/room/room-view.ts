@@ -37,6 +37,8 @@ export function memberCards(members: readonly RoomMember[], facts: RowFacts, lan
 
 /** A note of a turn: a claim or a release, as its line `<kind> · <paths>` in the language of the room (noteText). */
 export interface NoteRow {
+  // The record index of the line of the note: its key, which an append-only record never moves (C278).
+  id: string;
   kind: string;
   text: string;
 }
@@ -103,6 +105,8 @@ export type ConversationRow =
 
 /** A Chip of the meta line of a bubble: a member that received its line (C198). */
 export interface ReadChip {
+  // The member id of the receiver: its key (C278).
+  id: string;
   text: string;
 }
 
@@ -133,7 +137,10 @@ export function conversationRows(
   };
   // The Chips of the members that received a bubble: the first `읽음 · <name>`, then one per further member (C198, C204).
   const reads = (index: number): ReadChip[] =>
-    receivers(index).map((name, at) => ({ text: at === 0 ? `${t("readLabel", lang)} · ${name}` : name }));
+    (byRecord.get(index)?.receivedBy ?? []).map((id, at) => {
+      const name = memberName(id);
+      return { id, text: at === 0 ? `${t("readLabel", lang)} · ${name}` : name };
+    });
   const at = (index: number): number | null => byRecord.get(index)?.at ?? null;
   const color = (place: number | null): number | null => (place === null ? null : place % MEMBER_COLORS);
   const owner = t("ownerName", lang);
@@ -152,7 +159,8 @@ export function conversationRows(
     const runs = head !== undefined && head.mention !== true && head.code !== true ? [{ text: ` ${head.text}` }, ...tail] : [{ text: " " }, ...first.runs];
     return [{ block: "paragraph", runs: [...lead.runs, ...runs] }, ...rest];
   };
-  const notes = (list: readonly { kind: "claim" | "release"; text: string }[]): NoteRow[] => list.map((note) => ({ kind: note.kind, text: noteText(note, lang) }));
+  const notes = (list: readonly { kind: "claim" | "release"; text: string; index: number }[]): NoteRow[] =>
+    list.map((note) => ({ id: String(note.index), kind: note.kind, text: noteText(note, lang) }));
   return conversationView(value.entries, order).flatMap((item): ConversationRow[] => {
     if (item.kind === "system") {
       // The record keeps the English text; the view draws it in the language of the room (C233), a cut reply too (C252).

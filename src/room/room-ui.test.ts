@@ -15,7 +15,7 @@ function view(entries: StatusEntry[], unseen = 0): RoomUiView {
   const value = { entries: indexed(entries), total: entries.length, waiting: [{ member: "a", session: "s", step: "turn" as const, program: "working" as const }], delivery: [], questions: [{ member: "a", session: "s", rows: ["?"], choices: ["yes"] }] };
   return {
     state: {
-      header: { title: "room", summary: [{ text: "1 working", tone: "acc" }], resumable: true, resumeLabel: "Resume", transport: "ready", transportShown: false, group: "g", groups: [{ value: "g", label: "G" }], stopLabel: "stop", stopDisabled: true },
+      header: { title: "room", summary: [{ id: "working", text: "1 working", tone: "acc" }], resumable: true, resumeLabel: "Resume", transport: "ready", transportShown: false, group: "g", groups: [{ value: "g", label: "G" }], stopLabel: "stop", stopDisabled: true },
       composer: { hint: "say", disabled: false, busy: false, stopEnabled: false, sendLabel: "send", stopLabel: "stop" },
       lines: { empty: entries.length === 0, emptyText: "none yet" },
       follow: { unseen, label: `${unseen} new` },
@@ -43,6 +43,12 @@ function slots(node: unknown, list: string | null, found: { list: string | null;
   else if (node !== null && typeof node === "object") {
     const record = node as Record<string, unknown>;
     for (const [name, member] of Object.entries(record)) {
+      // The key of an Each reads the element of its own row, so it is found with the item of the Each below, not with the props here (C278).
+      if (name === "props" && record.kind === "Each") {
+        const { key: _key, ...rest } = member as Record<string, unknown>;
+        slots(rest, list, found);
+        continue;
+      }
       const items = record.kind === "Each" ? (record.props as Record<string, string>).items : null;
       const each = items === null ? null : items.startsWith("item:/") ? items.slice(5) : items;
       const inner = name === "item" && record.kind === "List" ? (record.id as string)
@@ -50,6 +56,10 @@ function slots(node: unknown, list: string | null, found: { list: string | null;
         : name === "item" && each !== null && !items!.startsWith("item:/") ? `state:${each}`
         : name === "item" && each !== null ? `${list}:${each}`
         : name === "item" && record.list !== undefined ? (record.list as string) : list;
+      if (name === "item" && record.kind === "Each") {
+        const key = (record.props as Record<string, unknown>).key;
+        if (typeof key === "string" && key.startsWith("item:/")) found.push({ list: inner, pointer: key.slice(5) });
+      }
       slots(member, inner, found);
     }
   }
@@ -328,7 +338,7 @@ describe("the room parts", () => {
     // 다시 시작 (C235), only while the last conversation ended with the stop of the owner.
     expect(head.children[1]).toEqual({ kind: "Button", expose: "soksak-plugin-agents-clubhouse.resume", props: { label: "/header/resumeLabel" },
       press: { command: "soksak-plugin-agents-clubhouse.conversation.resume", params: {} }, when: { eq: ["/header/resumable", true] } });
-    expect(head.children[2]).toEqual({ kind: "Each", props: { items: "/header/summary" }, item: { kind: "Badge", props: { text: "item:/text", tone: "item:/tone" } } });
+    expect(head.children[2]).toEqual({ kind: "Each", props: { items: "/header/summary", key: "item:/id" }, item: { kind: "Badge", props: { text: "item:/text", tone: "item:/tone" } } });
   });
 
   it("composes a member row of a state Dot, the name and a Badge of its state (F1987-6.94)", () => {
@@ -371,7 +381,7 @@ describe("the room parts", () => {
     expect(JSON.stringify(ROOM_SPEC)).not.toContain('"item:/to"');
     expect(JSON.stringify(ROOM_SPEC)).not.toContain('"item:/sections"');
     const meta = JSON.stringify(COMPOSITIONS.bubbleMeta);
-    expect(meta).toContain('{"kind":"Each","props":{"items":"item:/reads"},"item":{"kind":"Chip","props":{"text":"item:/text"}}}');
+    expect(meta).toContain('{"kind":"Each","props":{"items":"item:/reads","key":"item:/id"},"item":{"kind":"Chip","props":{"text":"item:/text"}}}');
     expect(meta).not.toContain("item:/received");
     // A line of the room keeps the small quiet line `<names> 받음` under its text.
     expect(COMPOSITIONS.systemLine).toMatchObject({ children: [{ kind: "Text" }, { kind: "ElapsedText" }, { kind: "Text", props: { text: "item:/received", size: "caption", tone: "muted" } }] });

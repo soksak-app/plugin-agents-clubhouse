@@ -14,7 +14,7 @@ export type NoteKind = "claim" | "release";
 export type ViewItem =
   | { kind: "system"; text: string; index: number }
   // The claims of the open turn of a member whose answer has not arrived, at the place of the first of them in the record.
-  | { kind: "notes"; index: number; speaker: string; color: number | null; notes: { kind: NoteKind; text: string }[] }
+  | { kind: "notes"; index: number; speaker: string; color: number | null; notes: { kind: NoteKind; text: string; index: number }[] }
   // The reports of one turn of a member, at the place of the first: the text and the progress of the last, the index of the last and of
   // the one before it, the addressees, and whether the turn is still open.
   | {
@@ -41,7 +41,7 @@ export type ViewItem =
       text: string;
       sections: AnswerSection[];
       elapsedMs: number | null;
-      notes: { kind: NoteKind; text: string }[];
+      notes: { kind: NoteKind; text: string; index: number }[];
       // The speakers of the lines that the member received in the turn of this answer: owner or a member id; empty for the owner.
       to: string[];
       // A member bubble with a section `@owner?:` that no later owner line answered (C241).
@@ -108,7 +108,7 @@ export function conversationView(entries: readonly StatusEntry[], order: readonl
       const kind = note[1] as NoteKind;
       const answer = last.get(entry.speaker);
       if (kind === "release" && answer !== undefined && !held.has(entry.speaker)) {
-        answer.notes.push({ kind, text });
+        answer.notes.push({ kind, text, index });
         continue;
       }
       let open = held.get(entry.speaker);
@@ -117,7 +117,7 @@ export function conversationView(entries: readonly StatusEntry[], order: readonl
         held.set(entry.speaker, open);
         items.push(open);
       }
-      open.notes.push({ kind, text });
+      open.notes.push({ kind, text, index });
       continue;
     }
     const open = held.get(entry.speaker);

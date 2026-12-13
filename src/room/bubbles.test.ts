@@ -35,7 +35,7 @@ describe("conversationView", () => {
     const view = conversationView([entry("owner", "go"), entry("a", "(claim) src/api.ts"), entry("a", "(report) I change the API"), entry("a", "done"), entry("a", "(release) src/api.ts")], ["a"]);
     expect(view.filter((item) => item.kind === "bubble").map((item) => item.kind === "bubble" && item.notes)).toEqual([
       [],
-      [{ kind: "claim", text: "src/api.ts" }, { kind: "release", text: "src/api.ts" }],
+      [{ kind: "claim", text: "src/api.ts", index: 1 }, { kind: "release", text: "src/api.ts", index: 4 }],
     ]);
     expect(view.map((item) => item.kind)).toEqual(["bubble", "report", "bubble"]);
     expect(view.at(-1)).toMatchObject({ kind: "bubble", speaker: "a", text: "done", notes: [{ kind: "claim" }, { kind: "release", text: "src/api.ts" }] });
@@ -76,7 +76,7 @@ describe("conversationView", () => {
     const view = conversationView(entries, ["a"]);
     expect(view.map((item) => item.kind)).toEqual(["bubble", "bubble", "bubble", "notes", "report"]);
     expect(view[1]).toMatchObject({ kind: "bubble", text: "earlier answer", notes: [] });
-    expect(view[3]).toEqual({ kind: "notes", index: 3, speaker: "a", color: 0, notes: [{ kind: "claim", text: "game.js" }] });
+    expect(view[3]).toEqual({ kind: "notes", index: 3, speaker: "a", color: 0, notes: [{ kind: "claim", text: "game.js", index: 3 }] });
     const answered = conversationView([...entries, entry("a", "built", 3000)], ["a"]);
     expect(answered.map((item) => item.kind)).toEqual(["bubble", "bubble", "bubble", "report", "bubble"]);
     expect(answered.at(-1)).toMatchObject({ text: "built", notes: [{ kind: "claim" }] });
