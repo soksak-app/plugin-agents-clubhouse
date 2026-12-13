@@ -15,6 +15,12 @@ const ACCOUNTS = [
   { id: "codex-main", kind: "codex" },
 ];
 const CLAUDE_HOME = { variable: "CLAUDE_CONFIG_DIR", folder: "/c/accounts/agents/claude-main" };
+// The providers that agents has stored as the plugin data key providers (agents docs/spec/definitions.md#providers), each with its interface.
+const STORED_PROVIDERS = [
+  { id: "mesh-claude", interface: "claude" },
+  { id: "mesh-codex", interface: "codex" },
+  { id: "claude-api", interface: "claude" },
+];
 
 // A stored value of the agents plugin per key; a missing key reads as null, as runtime.data.get answers the default of an absent key.
 function storeOf(values: Record<string, unknown>) {
@@ -62,7 +68,7 @@ describe("readAgentDefinitions", () => {
       mesh: { name: "Mesh", account: "mesh-main", plugin: "terminal", role: "mesh", cwd: "/p" },
       "mesh-cx": { name: "MeshCodex", account: "mesh-cx", plugin: "terminal", role: "mesh-cx", cwd: "/p" },
     };
-    expect(await readAgentDefinitions(storeOf({ definitions, accounts, "account-folder": ACCOUNT_FOLDER }).get, fail)).toEqual([
+    expect(await readAgentDefinitions(storeOf({ definitions, accounts, providers: STORED_PROVIDERS, "account-folder": ACCOUNT_FOLDER }).get, fail)).toEqual([
       { id: "mesh", name: "Mesh", account: "mesh-main", plugin: "terminal", program: "claude", provider: "mesh-claude", home: { variable: "CLAUDE_CONFIG_DIR", folder: "/c/accounts/agents/mesh-main" }, launch: null, role: "mesh", cwd: "/p" },
       { id: "mesh-cx", name: "MeshCodex", account: "mesh-cx", plugin: "terminal", program: "codex", provider: "mesh-codex", home: { variable: "CODEX_HOME", folder: "/c/accounts/agents/mesh-cx" }, launch: null, role: "mesh-cx", cwd: "/p" },
     ]);
@@ -71,13 +77,13 @@ describe("readAgentDefinitions", () => {
   it("reads an account of the claude-api provider with the claude program in its home", async () => {
     const accounts = [{ id: "api-main", kind: "claude-api", models: [{ alias: "sonnet", model: "claude-sonnet" }] }];
     const definitions = { api: { name: "Api", account: "api-main", plugin: "terminal", role: "api", cwd: "/p" } };
-    expect(await readAgentDefinitions(storeOf({ definitions, accounts, "account-folder": ACCOUNT_FOLDER }).get, fail)).toEqual([
+    expect(await readAgentDefinitions(storeOf({ definitions, accounts, providers: STORED_PROVIDERS, "account-folder": ACCOUNT_FOLDER }).get, fail)).toEqual([
       { id: "api", name: "Api", account: "api-main", plugin: "terminal", program: "claude", provider: "claude-api", home: { variable: "CLAUDE_CONFIG_DIR", folder: "/c/accounts/agents/api-main" }, launch: null, role: "api", cwd: "/p" },
     ]);
   });
 
   it("refuses a provider account whose members or model mapping are of another form, and a kind that is neither a kind nor a provider", async () => {
-    const read = (account: unknown) => readAgentDefinitions(storeOf({ definitions: {}, accounts: [account], "account-folder": ACCOUNT_FOLDER }).get, fail);
+    const read = (account: unknown) => readAgentDefinitions(storeOf({ definitions: {}, accounts: [account], providers: STORED_PROVIDERS, "account-folder": ACCOUNT_FOLDER }).get, fail);
     await expect(read({ id: "m", kind: "mesh-claude" })).rejects.toThrow("agents project data accounts: account 0 of provider mesh-claude must have the members id, kind and models only");
     await expect(read({ id: "m", kind: "mesh-claude", models: [], name: "x" })).rejects.toThrow("agents project data accounts: account 0 of provider mesh-claude must have the members id, kind and models only");
     await expect(read({ id: "m", kind: "mesh-claude", models: "opus" })).rejects.toThrow("agents project data accounts: account 0 models must be a list of {alias, model} texts");
@@ -87,7 +93,7 @@ describe("readAgentDefinitions", () => {
   });
 
   it("refuses an account whose kind is neither claude nor codex, and accounts that repeat an identifier", async () => {
-    await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: [{ id: "a", kind: "gemini" }], "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
+    await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: [{ id: "a", kind: "gemini" }], providers: STORED_PROVIDERS, "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
       "agents project data accounts: account 0 kind must be claude, codex or a custom provider of agents",
     );
     await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: [ACCOUNTS[0], { id: "claude-main", kind: "codex" }], "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
@@ -196,5 +202,46 @@ describe("startFolders", () => {
 
   it("refuses a folder of --add-dir that is not an absolute path, because its trust would name another folder", () => {
     expect(() => startFolders({ ...definition, launch: { args: ["--add-dir", "rel"], env: {}, secrets: {} } }, "/work")).toThrow("definition d: --add-dir rel is not an absolute path");
+  });
+});
+
+describe("readAgentDefinitions — providers stored by agents", () => {
+  it("takes the program of a provider from its stored interface, with no table of its own", async () => {
+    const providers = [{ id: "x-provider", interface: "codex" }];
+    const accounts = [{ id: "x-main", kind: "x-provider", models: [{ alias: "m", model: "gpt" }] }];
+    const definitions = { x: { name: "X", account: "x-main", plugin: "terminal", role: "x", cwd: "/p" } };
+    expect(await readAgentDefinitions(storeOf({ definitions, accounts, providers, "account-folder": ACCOUNT_FOLDER }).get, fail)).toEqual([
+      { id: "x", name: "X", account: "x-main", plugin: "terminal", program: "codex", provider: "x-provider", home: { variable: "CODEX_HOME", folder: "/c/accounts/agents/x-main" }, launch: null, role: "x", cwd: "/p" },
+    ]);
+  });
+
+  it("refuses through report the definition of an account whose provider agents has not stored, naming both, and keeps the other definitions", async () => {
+    const reported: string[] = [];
+    const accounts = [...ACCOUNTS, { id: "mesh-main", kind: "mesh-claude", models: [] }];
+    const definitions = { writer: DEFINITIONS.writer, mesh: { name: "Mesh", account: "mesh-main", plugin: "terminal", role: "mesh", cwd: "/p" } };
+    const read = await readAgentDefinitions(storeOf({ definitions, accounts, "account-folder": ACCOUNT_FOLDER }).get, (text) => void reported.push(text));
+    expect(reported).toEqual(["agents project data: account mesh-main uses the provider mesh-claude that agents has not stored"]);
+    expect(read.map((definition) => definition.id)).toEqual(["writer"]);
+  });
+
+  it("refuses an account of a provider that is not stored when other providers are, with the kind message", async () => {
+    await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: [{ id: "g", kind: "gemini-api", models: [] }], providers: STORED_PROVIDERS, "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
+      "agents project data accounts: account 0 kind must be claude, codex or a custom provider of agents",
+    );
+  });
+
+  it("refuses a stored providers value of another form, naming the agents project data and the key", async () => {
+    await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: ACCOUNTS, providers: { "mesh-claude": "claude" }, "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
+      "agents project data providers: the value is not a list of {id, interface} with interface claude or codex",
+    );
+    await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: ACCOUNTS, providers: [{ id: "a", interface: "gemini" }], "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
+      "agents project data providers: the value is not a list of {id, interface} with interface claude or codex",
+    );
+  });
+
+  it("reads no providers before agents has stored them, so the kind accounts still resolve", async () => {
+    expect(await readAgentDefinitions(storeOf({ definitions: { writer: DEFINITIONS.writer }, accounts: ACCOUNTS, "account-folder": ACCOUNT_FOLDER }).get, fail)).toEqual([
+      { id: "writer", name: "Writer", account: "codex-main", plugin: "terminal", program: "codex", provider: null, home: { variable: "CODEX_HOME", folder: "/c/accounts/agents/codex-main" }, launch: null, role: "writer", cwd: "/work/docs" },
+    ]);
   });
 });
