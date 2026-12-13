@@ -16,7 +16,7 @@ const maybe = (pointer: string, child: Node): Node => when({ not: { empty: point
 
 // memberRow: a row of the member section, the MemberRow of the room design v19 (`.mrow`): a state Dot, the name, the Badge of its state
 // (C239) and the problem of a failed row; a press on a row whose session a tab shows runs member.show, which shows the terminal of the
-// member (docs/spec/room.md#member-section). A row that no tab shows has no press, so a press is never refused (C205).
+// member (docs/spec/room.md#member-section). The Card takes no tone: a Badge tone is none of a Card. A row that no tab shows has no press, so a press is never refused (C205).
 const memberLine = [
   node("Row", {}, [
     node("Dot", { props: { state: "item:/dot" } }),
@@ -27,8 +27,8 @@ const memberLine = [
 ];
 const memberRow = node("Switch", {
   on: "item:/shown",
-  cases: { true: node("Card", { expose: `${EXPOSE}.member`, props: { tone: "item:/tone" }, press: { command: `${EXPOSE}.member.show`, params: { member: "item:/id" } } }, memberLine) },
-  default: node("Card", { expose: `${EXPOSE}.member`, props: { tone: "item:/tone" } }, memberLine),
+  cases: { true: node("Card", { expose: `${EXPOSE}.member`, press: { command: `${EXPOSE}.member.show`, params: { member: "item:/id" } } }, memberLine) },
+  default: node("Card", { expose: `${EXPOSE}.member` }, memberLine),
 });
 // memberSection: the member rows (C230). The section of the room card shows the members from the status members, with its head
 // `멤버 N` (C234), in the tree of ui/members.json (MEMBERS_SPEC); the room view holds no member list.

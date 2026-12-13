@@ -71,7 +71,7 @@ export interface RoomCorePorts {
   run(program: string, args: string[]): Promise<ProgramReply>;
   /** The stored data of the agents plugin by key, and its changes. */
   agentData: AgentDataGet;
-  onAgentData(listener: () => void): void;
+  onAgentData(listener: () => void): Promise<() => void>;
   /** The project data of the room (member sessions). */
   collections: Collections;
   /** Follows a status of core; the returned function ends the watch. */
@@ -81,7 +81,7 @@ export interface RoomCorePorts {
   /** The record file room.jsonl of the room tab (C252, docs/spec/room.md#record-file). */
   recordFile: TabFile;
   /** The settings of the plugin at each change (C228, C240). */
-  onSettings(listener: (values: Record<string, unknown>) => void): void;
+  onSettings(listener: (values: Record<string, unknown>) => void): Promise<() => void>;
   /** The tab state of the surface, its title and its keep while a relay runs. */
   readState(): Promise<unknown>;
   writeState(state: unknown): Promise<void>;
@@ -110,8 +110,8 @@ export interface Room {
   /** The view of a list of the surface that core reports with ui.scrolled (core docs/spec/plugin-ui.md#messages). */
   scrolled(view: ScrolledView & { list: string }): void;
   /**
-   * Ends what the room holds once the service read it absent (docs/spec/room.md#restart): the waits of its relay and of its lines, the
-   * keep of its tab, and each member session that it opened and that core.sessions lists, through agents.session.end of the agents
+   * Ends what the room holds once the service read it absent (docs/spec/room.md#restart): the waits of its relay and of its lines, and
+   * each member session that it opened and that core.sessions lists, through agents.session.end of the agents
    * service that owns them. A second call ends nothing again; it may run after dispose.
    */
   end(): Promise<void>;
@@ -134,7 +134,15 @@ const listeners = <T>() => {
 };
 
 /** Builds the room of `ports.surface` from its tab state, in the language `lang`. */
-export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room> {
+export async function createRoom(given: RoomCorePorts, lang: Lang): Promise<Room> {
+  // Core holds the surface of an absent room no more, refuses each call for it and ended its keep with it (docs/spec/room.md#restart), so
+  // the room makes none once its end runs. A dispose alone is no absence: an unload keeps the tab, and a refused write of it is reported.
+  let gone = false;
+  let disposed = false;
+  const held = <A extends unknown[]>(call: (...args: A) => Promise<void>) => async (...args: A): Promise<void> => {
+    if (!gone) await call(...args);
+  };
+  const ports: RoomCorePorts = { ...given, keep: held(given.keep), writeState: held(given.writeState), title: held(given.title), scroll: held(given.scroll) };
   const { surface, report } = ports;
   const failed = (where: string) => (error: unknown) => report(where, message(error));
   const settings = ports.settings;
@@ -145,6 +153,11 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
   const acceptAll = settings.acceptAll === "accept";
   const room = { commands: { execute: (name: string, params: unknown) => ports.execute(name, params) } };
   const ends: (() => void)[] = [];
+  // A subscription that core answers after the dispose ends at once.
+  const endWithRoom = (end: () => void): void => {
+    if (disposed) end();
+    else ends.push(end);
+  };
   // The state of this room tab, which core keeps per tab across a restart (docs/spec/room.md#restart).
   const saved = parseRoomState(await ports.readState());
   // The record file room.jsonl of the room tab (C252, docs/spec/room.md#record-file): the open moves a state written before C252, takes
@@ -172,7 +185,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
     roomMood = values.mood;
     roomReports = values.reports !== false;
     ports.changed();
-  });
+  }).then(endWithRoom, failed("room settings"));
   // The tab title of the room follows its assigned group (C149).
   let shownTitle: string | null = null;
   const titleText = (): string => roomTitle(group === null ? null : (groups[group]?.name ?? null), ports.pluginName);
@@ -311,7 +324,10 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
     setTransport(members.length > 0);
   };
   const refreshReported = (): void => {
-    refreshMembers().catch(failed("room members"));
+    // A read of the project data that meets the end of the room has no room to answer.
+    refreshMembers().catch((error: unknown) => {
+      if (!disposed) failed("room members")(error);
+    });
   };
 
   // The definitions and the groups are the stored data of the agents plugin (C17), read again on each data change.
@@ -339,7 +355,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
   let rolesValue: unknown = undefined;
   ports.watch("core.roles", (value) => {
     rolesValue = value;
-  }).then((end) => ends.push(end), (error: unknown) => report("core.roles", `status watch: ${message(error)}`));
+  }).then(endWithRoom, (error: unknown) => report("core.roles", `status watch: ${message(error)}`));
   // The value of agents.session.list, one row per followed agent tab, whose changes tell the room to read the items of a member
   // (docs/spec/room.md#delivery).
   let rowsValue: unknown = [];
@@ -347,7 +363,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
   ports.watch(AGENTS_ROWS, (value) => {
     rowsValue = value;
     for (const listener of [...rowListeners]) listener(value);
-  }).then((end) => ends.push(end), (error: unknown) => report(AGENTS_ROWS, `status watch: ${message(error)}`));
+  }).then(endWithRoom, (error: unknown) => report(AGENTS_ROWS, `status watch: ${message(error)}`));
   let sessionsArrived: () => void = () => {};
   const sessionsReady = new Promise<void>((resolve) => (sessionsArrived = resolve));
   // The agents service starts and ends the member sessions (docs/spec/room.md#summon, C206).
@@ -452,7 +468,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
       if (roomGroupOf(grid, surface)?.group !== event.group) return;
       await runArrangement({ mode });
     })().catch((error: unknown) => report("room arrangement", message(error)));
-  }).then((end) => ends.push(end), (error: unknown) => report("group choice", message(error)));
+  }).then(endWithRoom, (error: unknown) => report("group choice", message(error)));
   const isClaude = (id: string): boolean => definitions.find((one) => one.id === id)?.program === "claude";
   const agentPlaceOf = async (id: string): Promise<AgentPlace | null> => {
     const file = roleFileOf(id, rolesValue);
@@ -814,7 +830,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
     sessionsValue = value;
     for (const listener of [...sessionListeners]) listener(value);
     refreshReported();
-  }).then((end) => ends.push(end), (error: unknown) => report("core.sessions", `status watch: ${message(error)}`));
+  }).then(endWithRoom, (error: unknown) => report("core.sessions", `status watch: ${message(error)}`));
   sessionListeners.add(() => {
     try {
       conversationStatus.changed();
@@ -1105,7 +1121,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
 
   // At start the room reads the agents data, and after the first value of core.sessions it closes the tabs of its member sessions that
   // ended while the application was closed (docs/spec/room.md#restart, C145).
-  ports.onAgentData(() => refreshDefinitions());
+  ports.onAgentData(() => refreshDefinitions()).then(endWithRoom, failed("agents data"));
   refreshDefinitions();
   runTrigger(async () => {
     await sessionsReady;
@@ -1118,10 +1134,11 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
   // The end of an absent room (C213), which runs once.
   let endRun: Promise<void> | null = null;
   async function endRoom(): Promise<void> {
+    gone = true;
+    record.close();
     if (busy || harvester.waiting().length > 0) {
       await operations[`${EXPOSE}.conversation.stop`]({}).catch(failed("room end"));
     }
-    await ports.keep(false).catch(failed("room end"));
     const opened = new Set([...roomSessions, ...memberSessions.values()].filter((session) => openSessionIds.has(session)));
     for (const session of opened) {
       await room.commands.execute("agents.session.end", { session }).catch((error: unknown) => report("room end", `agents.session.end ${session} failed: ${message(error)}`));
@@ -1177,6 +1194,7 @@ export async function createRoom(ports: RoomCorePorts, lang: Lang): Promise<Room
     },
     end: () => (endRun ??= endRoom()),
     dispose: () => {
+      disposed = true;
       for (const end of ends.splice(0)) end();
     },
   };

@@ -106,7 +106,7 @@ function core(data: Collections, state: unknown = tabState(), grid: unknown = { 
     },
     run: (program, args) => programs(program, args),
     agentData: async (key) => AGENT_DATA[key] ?? null,
-    onAgentData: () => {},
+    onAgentData: async () => () => {},
     collections: data,
     onNative: async (name, listener) => {
       const set = nativeListeners.get(name) ?? new Set();
@@ -124,7 +124,7 @@ function core(data: Collections, state: unknown = tabState(), grid: unknown = { 
       return () => void set.delete(listener);
     },
     recordFile: memoryTabFile(),
-    onSettings: () => {},
+    onSettings: async () => () => {},
     readState: async () => state,
     writeState: async (state) => { states.push(state); },
     title: async () => {},
@@ -460,7 +460,7 @@ describe("the mood of the owner as a room setting (C228)", () => {
     const c = core(data);
     c.ports.settings = { acceptAll: "ask", mood: "glad" };
     let settingsListener: ((values: Record<string, unknown>) => void) | null = null;
-    c.ports.onSettings = (listener) => void (settingsListener = listener);
+    c.ports.onSettings = async (listener) => ((settingsListener = listener), () => {});
     const room = await createRoom(c.ports, "en");
     c.list([]);
     await c.settled();
@@ -490,7 +490,7 @@ describe("the report bubble, its setting and the question to the owner in the ro
     const data = projectData();
     const c = core(data);
     let settingsListener: ((values: Record<string, unknown>) => void) | null = null;
-    c.ports.onSettings = (listener) => void (settingsListener = listener);
+    c.ports.onSettings = async (listener) => ((settingsListener = listener), () => {});
     const room = await createRoom(c.ports, "en");
     c.list([]);
     await c.settled();

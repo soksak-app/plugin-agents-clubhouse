@@ -58,6 +58,8 @@ export interface RecordPage {
 }
 
 export interface RoomRecord {
+  /** Ends the appends to the record file, whose tab is gone: a later line stays in memory only (docs/spec/room.md#restart). */
+  close(): void;
   // The kept entries without the withdrawn ones, in record order: the newest page (docs/spec/room.md#record-file).
   readonly lines: readonly KeptLine[];
   // The delivered record index of each session, as the tab state keeps it.
@@ -314,6 +316,7 @@ export function recordOverFile(
     (await entriesOf(sentCounts.get(session) ?? 0, total)).filter((line) => line.speaker !== self);
   const label = (line: KeptLine): string => `[@${nameOf(line.speaker)}] ${oneLine(line.text)}`;
   const room: RoomRecord = {
+    close: () => void (refused = true),
     lines: kept,
     delivered: () => Object.fromEntries(deliveredCounts),
     sent: () => Object.fromEntries(sentCounts),

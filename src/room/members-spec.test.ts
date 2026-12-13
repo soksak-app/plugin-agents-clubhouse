@@ -34,7 +34,7 @@ describe("ui/members.json", () => {
   // The tones of a Card are its sides and states, not the tones of a Badge, and core refuses any other value
   // (core docs/spec/components/generic.json, genericCard); the state of a member shows in its Dot and its Badge (C279).
   it("gives the Card of a row no tone, because a Badge tone is none of a Card", () => {
-    const row = COMPOSITIONS.memberRow as { cases: Record<string, { props?: object }>; default: { props?: object } };
+    const row = COMPOSITIONS.memberRow as unknown as { cases: Record<string, { props?: object }>; default: { props?: object } };
     for (const card of [row.cases.true!, row.default]) expect(card.props ?? {}).not.toHaveProperty("tone");
   });
 
