@@ -19,6 +19,9 @@ export interface AgentDefinition {
   plugin: string;
   // The kind of the account, which is the program of the session.
   program: Kind;
+  // The custom provider of the account, or null for an account of a kind. An account of a provider holds a key and no login, so the room
+  // runs no login check for it (docs/spec/room.md#login).
+  provider: string | null;
   // The configuration home of the account, {variable, folder}, with folder <account-folder>/<account id>.
   home: { variable: string; folder: string };
   // The launch of a definition that a maker group listed: the arguments and variables of a session of the maker folder and its secret
@@ -130,6 +133,7 @@ export async function readAgentDefinitions(get: AgentDataGet, report: (text: str
       account: record.account as string,
       plugin: record.plugin as string,
       program,
+      provider: Object.hasOwn(PROVIDERS, kind) ? kind : null,
       home: { variable: HOME_VARIABLE[program], folder: `${accountFolder}/${account.id as string}` },
       launch: isLaunch(record.launch)
         ? {

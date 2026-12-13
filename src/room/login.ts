@@ -50,7 +50,8 @@ export function loginOf(definition: AgentDefinition, reply: ProgramReply): boole
   return fields.loggedIn;
 }
 
-// The members whose home has no login. Each home is read once, in the order of the definitions.
+// The members whose home has no login. Each home is read once, in the order of the definitions. A member of an account of a custom provider
+// has no login to read: its account holds a key, and no account program runs for it (docs/spec/plugins.md#custom-providers).
 export async function membersWithoutLogin(
   definitions: readonly AgentDefinition[],
   run: (program: string, args: string[]) => Promise<ProgramReply>,
@@ -58,6 +59,7 @@ export async function membersWithoutLogin(
   const logins = new Map<string, boolean>();
   const without = new Set<string>();
   for (const definition of definitions) {
+    if (definition.provider !== null) continue;
     const check = loginCheck(definition);
     const folder = definition.home.folder;
     if (!logins.has(folder)) logins.set(folder, loginOf(definition, await run(check.program, check.args)));

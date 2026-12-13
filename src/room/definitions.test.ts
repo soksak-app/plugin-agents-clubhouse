@@ -38,8 +38,8 @@ describe("plugin.json lists the agents plugin in dependencies", () => {
 describe("readAgentDefinitions", () => {
   it("resolves each definition with the kind of its account and the home folder of the account, in the code point order of its identifier", async () => {
     expect(await readAgentDefinitions(roomOf(DEFINITIONS).get, fail)).toEqual([
-      { id: "reviewer", name: "Reviewer", account: "claude-main", plugin: "terminal", program: "claude", home: CLAUDE_HOME, launch: null, role: "reviewer", cwd: "/work/project" },
-      { id: "writer", name: "Writer", account: "codex-main", plugin: "terminal", program: "codex", home: { variable: "CODEX_HOME", folder: "/c/accounts/agents/codex-main" }, launch: null, role: "writer", cwd: "/work/docs" },
+      { id: "reviewer", name: "Reviewer", account: "claude-main", plugin: "terminal", program: "claude", provider: null, home: CLAUDE_HOME, launch: null, role: "reviewer", cwd: "/work/project" },
+      { id: "writer", name: "Writer", account: "codex-main", plugin: "terminal", program: "codex", provider: null, home: { variable: "CODEX_HOME", folder: "/c/accounts/agents/codex-main" }, launch: null, role: "writer", cwd: "/work/docs" },
     ]);
   });
 
@@ -63,8 +63,8 @@ describe("readAgentDefinitions", () => {
       "mesh-cx": { name: "MeshCodex", account: "mesh-cx", plugin: "terminal", role: "mesh-cx", cwd: "/p" },
     };
     expect(await readAgentDefinitions(storeOf({ definitions, accounts, "account-folder": ACCOUNT_FOLDER }).get, fail)).toEqual([
-      { id: "mesh", name: "Mesh", account: "mesh-main", plugin: "terminal", program: "claude", home: { variable: "CLAUDE_CONFIG_DIR", folder: "/c/accounts/agents/mesh-main" }, launch: null, role: "mesh", cwd: "/p" },
-      { id: "mesh-cx", name: "MeshCodex", account: "mesh-cx", plugin: "terminal", program: "codex", home: { variable: "CODEX_HOME", folder: "/c/accounts/agents/mesh-cx" }, launch: null, role: "mesh-cx", cwd: "/p" },
+      { id: "mesh", name: "Mesh", account: "mesh-main", plugin: "terminal", program: "claude", provider: "mesh-claude", home: { variable: "CLAUDE_CONFIG_DIR", folder: "/c/accounts/agents/mesh-main" }, launch: null, role: "mesh", cwd: "/p" },
+      { id: "mesh-cx", name: "MeshCodex", account: "mesh-cx", plugin: "terminal", program: "codex", provider: "mesh-codex", home: { variable: "CODEX_HOME", folder: "/c/accounts/agents/mesh-cx" }, launch: null, role: "mesh-cx", cwd: "/p" },
     ]);
   });
 
@@ -177,7 +177,7 @@ describe("reserved names (C95, docs/spec/room.md#mentions)", () => {
 });
 
 describe("startFolders", () => {
-  const definition: AgentDefinition = { id: "d", name: "D", account: "a", plugin: "terminal", program: "claude", home: CLAUDE_HOME, launch: null, role: "r", cwd: "/work" };
+  const definition: AgentDefinition = { id: "d", name: "D", account: "a", plugin: "terminal", program: "claude", provider: null, home: CLAUDE_HOME, launch: null, role: "r", cwd: "/work" };
 
   it("lists the start folder and each folder of --add-dir in the launch arguments, once", () => {
     expect(startFolders(definition, "/work")).toEqual(["/work"]);

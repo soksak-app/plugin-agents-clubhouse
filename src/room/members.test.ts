@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { AgentDefinition } from "./definitions";
 import { groupMembers, readGroups } from "./members";
 
-const definition = (id: string, name: string): AgentDefinition => ({ id, name, account: "a", plugin: "terminal", program: "claude", home: { variable: "CLAUDE_CONFIG_DIR", folder: "/h/a" }, launch: null, role: id, cwd: "/w" });
+const definition = (id: string, name: string): AgentDefinition => ({ id, name, account: "a", plugin: "terminal", program: "claude", provider: null, home: { variable: "CLAUDE_CONFIG_DIR", folder: "/h/a" }, launch: null, role: id, cwd: "/w" });
 
 describe("readGroups (docs/spec/room.md#group)", () => {
   it("reads each group with its name, members and leader, and an absent value as no groups", () => {
