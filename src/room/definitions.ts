@@ -43,8 +43,9 @@ const ACCOUNT_MEMBERS = ["id", "kind"];
 const PROVIDER_MEMBERS = ["id", "kind", "models"];
 const KINDS = Object.keys(HOME_VARIABLE);
 // The custom providers of agents plugin.json, each with the interface whose CLI runs its accounts (agents docs/spec/definitions.md#providers).
-// A copy, as that section says: the room reads no declaration of another plugin.
-const PROVIDERS: Record<string, Kind> = { "mesh-claude": "claude", "mesh-codex": "codex" };
+// A copy, as that section says: the room reads no declaration of another plugin. It must follow each change of accounts.providers in the
+// agents plugin.json by hand until agents stores the table where the room can read it (see the report of C276).
+const PROVIDERS: Record<string, Kind> = { "mesh-claude": "claude", "mesh-codex": "codex", "claude-api": "claude" };
 const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 
 // The launch that the agents plugin stores on a definition of a maker group (agents docs/spec/makers.md, A75).
