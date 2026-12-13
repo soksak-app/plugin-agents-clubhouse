@@ -31,6 +31,13 @@ describe("ui/members.json", () => {
     expect(JSON.stringify(row.default.children)).toContain('"text":"item:/detail"');
   });
 
+  // The tones of a Card are its sides and states, not the tones of a Badge, and core refuses any other value
+  // (core docs/spec/components/generic.json, genericCard); the state of a member shows in its Dot and its Badge (C279).
+  it("gives the Card of a row no tone, because a Badge tone is none of a Card", () => {
+    const row = COMPOSITIONS.memberRow as { cases: Record<string, { props?: object }>; default: { props?: object } };
+    for (const card of [row.cases.true!, row.default]) expect(card.props ?? {}).not.toHaveProperty("tone");
+  });
+
   it("is the tree of MEMBERS_SPEC of src/room/room-spec.ts, and the section is the spec surface members", () => {
     expect(JSON.parse(readFileSync(new URL("../../ui/members.json", import.meta.url), "utf8"))).toEqual(MEMBERS_SPEC);
     const manifest = JSON.parse(readFileSync(new URL("../../plugin.json", import.meta.url), "utf8"));

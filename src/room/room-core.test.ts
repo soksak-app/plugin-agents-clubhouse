@@ -326,7 +326,7 @@ describe("member sessions through agents (C206 rev 8)", () => {
 // relay, and each member session that it opened, through agents.session.end of the agents service that owns them. A second end ends
 // nothing again.
 describe("the end of an absent room (C213)", () => {
-  it("ends each member session that the room opened through agents once, and keeps the tab loaded no more", async () => {
+  it("ends each member session that the room opened through agents once", async () => {
     const data = projectData();
     const c = core(data);
     const keeps: boolean[] = [];
@@ -340,9 +340,49 @@ describe("the end of an absent room (C213)", () => {
     await room.end();
     await room.end();
     expect(c.calls.filter((call) => call.name === "agents.session.end").map((call) => call.params)).toEqual([{ session: "s-1" }]);
-    expect(keeps.at(-1)).toBe(false);
     expect(c.reports).toEqual([]);
     room.dispose();
+  });
+
+  // Core refuses every call for a surface that it holds no more (core docs/spec/plugin-ui.md#elements-and-statuses-of-a-spec-surface),
+  // and the keep of a tab ends with its surface (core docs/spec/plugins.md#memory-saver), so the end of a room calls none (C279).
+  it("makes no call for the surface that is gone, also while a relay runs", async () => {
+    const data = projectData();
+    const c = core(data);
+    let gone = false;
+    const refused: string[] = [];
+    const held = <A extends unknown[], R>(name: string, call: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
+      if (!gone) return call(...args);
+      refused.push(name);
+      throw new Error("ui room-1: not a mounted spec surface of clubhouse");
+    };
+    for (const name of ["keep", "writeState", "title", "scroll"] as const) Object.assign(c.ports, { [name]: held(name, c.ports[name] as (...args: unknown[]) => Promise<void>) });
+    const file = c.ports.recordFile as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+    c.ports.recordFile = Object.fromEntries(Object.entries(file).map(([name, call]) => [name, held(`recordFile.${name}`, call)])) as never;
+    const room = await createRoom(c.ports, "en");
+    c.list([]);
+    await c.settled();
+    void room.commands[`${P}.message.send`]({ text: "hello" });
+    await c.settled();
+    gone = true;
+    room.dispose();
+    await room.end();
+    await c.settled();
+    expect(c.calls.filter((call) => call.name === "agents.session.end").map((call) => call.params)).toEqual([{ session: "s-1" }]);
+    expect(refused).toEqual([]);
+    expect(c.reports).toEqual([]);
+  });
+
+  it("reads the agents data and the settings no more once it is disposed (C279)", async () => {
+    const c = core(projectData());
+    const live = { data: 0, settings: 0 };
+    c.ports.onAgentData = async () => ((live.data += 1), () => void (live.data -= 1));
+    c.ports.onSettings = async () => ((live.settings += 1), () => void (live.settings -= 1));
+    const room = await createRoom(c.ports, "en");
+    await c.settled();
+    expect(live).toEqual({ data: 1, settings: 1 });
+    room.dispose();
+    expect(live).toEqual({ data: 0, settings: 0 });
   });
 
   it("ends a session that the room reattached after a restart, and no session that core.sessions does not list", async () => {
