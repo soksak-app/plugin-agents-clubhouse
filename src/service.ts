@@ -61,7 +61,7 @@ const service = createRoomService(
           execute: (name, params) => bridge.calls.request(name, params),
           run: (program, args) => bridge.runtime.program.run(program, args) as Promise<ProgramReply>,
           agentData: (key) => bridge.calls.request("runtime.data.get", { key, plugin: AGENTS_PLUGIN }),
-          onAgentData: (listener) => void bridge.runtime.data.on(() => listener(), { plugin: AGENTS_PLUGIN }),
+          onAgentData: (listener) => bridge.runtime.data.on(() => listener(), { plugin: AGENTS_PLUGIN }),
           // The member sessions are project data of the project of the room surface (core plugin-ui.md, project data of a service).
           collections: createProjectCollections({
             get: (key) => bridge.runtime.data.get(key, { surface }),
@@ -73,11 +73,7 @@ const service = createRoomService(
           // state (core plugin-ui.md, the presenting calls of a spec surface).
           recordFile: viewTabFile((method, params) => bridge.calls.request(method, { ...(params as object), surface })),
           // The settings of the plugin at each change: the mood and the report bubbles of the room (C228, C240).
-          onSettings: (listener) => {
-            void Promise.resolve(bridge.runtime.settings.on((values: unknown) => listener(values as Record<string, unknown>))).catch((error: unknown) =>
-              roomErrors.report("room settings", String((error as Error)?.message ?? error)),
-            );
-          },
+          onSettings: (listener) => bridge.runtime.settings.on((values: unknown) => listener(values as Record<string, unknown>)),
           readState: () => bridge.calls.request("tab.state.read", { surface }),
           writeState: (state) => bridge.calls.request("tab.state.write", { surface, state }).then(() => undefined),
           title: (title) => bridge.calls.request("tab.title", { surface, title }).then(() => undefined),
