@@ -38,8 +38,8 @@ describe("plugin.json lists the agents plugin in dependencies", () => {
 describe("readAgentDefinitions", () => {
   it("resolves each definition with the kind of its account and the home folder of the account, in the code point order of its identifier", async () => {
     expect(await readAgentDefinitions(roomOf(DEFINITIONS).get, fail)).toEqual([
-      { id: "reviewer", name: "Reviewer", account: "claude-main", plugin: "terminal", program: "claude", home: CLAUDE_HOME, launch: null, role: "reviewer", cwd: "/work/project" },
-      { id: "writer", name: "Writer", account: "codex-main", plugin: "terminal", program: "codex", home: { variable: "CODEX_HOME", folder: "/c/accounts/agents/codex-main" }, launch: null, role: "writer", cwd: "/work/docs" },
+      { id: "reviewer", name: "Reviewer", account: "claude-main", plugin: "terminal", program: "claude", provider: null, home: CLAUDE_HOME, launch: null, role: "reviewer", cwd: "/work/project" },
+      { id: "writer", name: "Writer", account: "codex-main", plugin: "terminal", program: "codex", provider: null, home: { variable: "CODEX_HOME", folder: "/c/accounts/agents/codex-main" }, launch: null, role: "writer", cwd: "/work/docs" },
     ]);
   });
 
@@ -51,9 +51,36 @@ describe("readAgentDefinitions", () => {
     }
   });
 
+  it("accepts an account of a custom provider with its model mapping, and resolves the CLI of its interface as the program", async () => {
+    const accounts = [
+      ...ACCOUNTS,
+      // A row with an empty alias stays in the record, so the person can finish it (agents docs/spec/definitions.md#providers).
+      { id: "mesh-main", kind: "mesh-claude", models: [{ alias: "opus", model: "claude-opus" }, { alias: "", model: "" }] },
+      { id: "mesh-cx", kind: "mesh-codex", models: [] },
+    ];
+    const definitions = {
+      mesh: { name: "Mesh", account: "mesh-main", plugin: "terminal", role: "mesh", cwd: "/p" },
+      "mesh-cx": { name: "MeshCodex", account: "mesh-cx", plugin: "terminal", role: "mesh-cx", cwd: "/p" },
+    };
+    expect(await readAgentDefinitions(storeOf({ definitions, accounts, "account-folder": ACCOUNT_FOLDER }).get, fail)).toEqual([
+      { id: "mesh", name: "Mesh", account: "mesh-main", plugin: "terminal", program: "claude", provider: "mesh-claude", home: { variable: "CLAUDE_CONFIG_DIR", folder: "/c/accounts/agents/mesh-main" }, launch: null, role: "mesh", cwd: "/p" },
+      { id: "mesh-cx", name: "MeshCodex", account: "mesh-cx", plugin: "terminal", program: "codex", provider: "mesh-codex", home: { variable: "CODEX_HOME", folder: "/c/accounts/agents/mesh-cx" }, launch: null, role: "mesh-cx", cwd: "/p" },
+    ]);
+  });
+
+  it("refuses a provider account whose members or model mapping are of another form, and a kind that is neither a kind nor a provider", async () => {
+    const read = (account: unknown) => readAgentDefinitions(storeOf({ definitions: {}, accounts: [account], "account-folder": ACCOUNT_FOLDER }).get, fail);
+    await expect(read({ id: "m", kind: "mesh-claude" })).rejects.toThrow("agents project data accounts: account 0 of provider mesh-claude must have the members id, kind and models only");
+    await expect(read({ id: "m", kind: "mesh-claude", models: [], name: "x" })).rejects.toThrow("agents project data accounts: account 0 of provider mesh-claude must have the members id, kind and models only");
+    await expect(read({ id: "m", kind: "mesh-claude", models: "opus" })).rejects.toThrow("agents project data accounts: account 0 models must be a list of {alias, model} texts");
+    await expect(read({ id: "m", kind: "mesh-claude", models: [{ alias: "opus" }] })).rejects.toThrow("agents project data accounts: account 0 models must be a list of {alias, model} texts");
+    await expect(read({ id: "m", kind: "claude", models: [] })).rejects.toThrow("agents project data accounts: account 0 must have the members id and kind only");
+    await expect(read({ id: "m", kind: "gemini-provider", models: [] })).rejects.toThrow("agents project data accounts: account 0 kind must be claude, codex or a custom provider of agents");
+  });
+
   it("refuses an account whose kind is neither claude nor codex, and accounts that repeat an identifier", async () => {
     await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: [{ id: "a", kind: "gemini" }], "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
-      "agents project data accounts: account 0 kind must be claude or codex",
+      "agents project data accounts: account 0 kind must be claude, codex or a custom provider of agents",
     );
     await expect(readAgentDefinitions(storeOf({ definitions: {}, accounts: [ACCOUNTS[0], { id: "claude-main", kind: "codex" }], "account-folder": ACCOUNT_FOLDER }).get, fail)).rejects.toThrow(
       "agents project data accounts: account 1 repeats the id claude-main",
@@ -150,7 +177,7 @@ describe("reserved names (C95, docs/spec/room.md#mentions)", () => {
 });
 
 describe("startFolders", () => {
-  const definition: AgentDefinition = { id: "d", name: "D", account: "a", plugin: "terminal", program: "claude", home: CLAUDE_HOME, launch: null, role: "r", cwd: "/work" };
+  const definition: AgentDefinition = { id: "d", name: "D", account: "a", plugin: "terminal", program: "claude", provider: null, home: CLAUDE_HOME, launch: null, role: "r", cwd: "/work" };
 
   it("lists the start folder and each folder of --add-dir in the launch arguments, once", () => {
     expect(startFolders(definition, "/work")).toEqual(["/work"]);

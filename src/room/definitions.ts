@@ -1,7 +1,8 @@
 // The agent definitions of the room, read from the stored data of the agents plugin (agents docs/spec/definitions.md): the key
-// definitions holds each definition with {name, account, plugin, role, cwd}, the key accounts holds each account with {id, kind},
-// and the key account-folder holds the folder of the account homes. Program and arguments are not stored: each definition resolves to the
-// kind of its account, started through env in the home of the account, so the CLI uses the login of that account
+// definitions holds each definition with {name, account, plugin, role, cwd}, the key accounts holds each account with {id, kind}, or with
+// {id, kind, models} for an account of a custom provider, and the key account-folder holds the folder of the account homes. Program and
+// arguments are not stored: each definition resolves to the kind of its account (the interface CLI for a provider), started through env in
+// the home of the account, so the CLI uses the login of that account
 // (agents docs/spec/definitions.md#resolution). The room names no plugin in its code; plugin comes from each definition. A stored value of
 // another form is refused with an explicit error that names the agents project data and the key.
 import type { MemberDefinition } from "./summon";
@@ -18,6 +19,9 @@ export interface AgentDefinition {
   plugin: string;
   // The kind of the account, which is the program of the session.
   program: Kind;
+  // The custom provider of the account, or null for an account of a kind. An account of a provider holds a key and no login, so the room
+  // runs no login check for it (docs/spec/room.md#login).
+  provider: string | null;
   // The configuration home of the account, {variable, folder}, with folder <account-folder>/<account id>.
   home: { variable: string; folder: string };
   // The launch of a definition that a maker group listed: the arguments and variables of a session of the maker folder and its secret
@@ -35,7 +39,12 @@ const DEFINITION_MEMBERS = ["account", "cwd", "name", "plugin", "role"];
 // The agents plugin stores maker with launch on a definition that the listing of a maker group stored (agents docs/spec/definitions.md).
 const DEFINITION_OPTIONAL = ["maker", "launch"];
 const ACCOUNT_MEMBERS = ["id", "kind"];
+// An account of a custom provider holds its model mapping too (agents docs/spec/definitions.md#providers).
+const PROVIDER_MEMBERS = ["id", "kind", "models"];
 const KINDS = Object.keys(HOME_VARIABLE);
+// The custom providers of agents plugin.json, each with the interface whose CLI runs its accounts (agents docs/spec/definitions.md#providers).
+// A copy, as that section says: the room reads no declaration of another plugin.
+const PROVIDERS: Record<string, Kind> = { "mesh-claude": "claude", "mesh-codex": "codex" };
 const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 
 // The launch that the agents plugin stores on a definition of a maker group (agents docs/spec/makers.md, A75).
@@ -59,6 +68,12 @@ function sameMembers(record: Record<string, unknown>, members: string[]): boolea
   return keys.length === members.length && keys.every((key, i) => key === members[i]);
 }
 
+// Whether a value is a model mapping: a list of {alias, model} texts, in their order. The rows stay as they are, an empty row included, which
+// the start refuses (agents docs/spec/definitions.md#providers); the read checks only the form.
+function isModels(value: unknown): boolean {
+  return Array.isArray(value) && value.every((row) => isRecord(row) && sameMembers(row, ["alias", "model"]) && typeof row.alias === "string" && typeof row.model === "string");
+}
+
 // The names that a mention or a section heading reserves (docs/spec/room.md#mentions), compared without case.
 const RESERVED = ["all", "owner", "clubhouse"];
 
@@ -77,9 +92,17 @@ export async function readAgentDefinitions(get: AgentDataGet, report: (text: str
   }
   const ids = new Set<string>();
   accounts.forEach((account, index) => {
-    if (!isRecord(account) || !sameMembers(account, ACCOUNT_MEMBERS)) throw new Error(`${WHERE} accounts: account ${index} must have the members id and kind only`);
+    if (!isRecord(account)) throw new Error(`${WHERE} accounts: account ${index} must have the members id and kind only`);
+    if (typeof account.kind === "string" && !KINDS.includes(account.kind) && !Object.hasOwn(PROVIDERS, account.kind)) {
+      throw new Error(`${WHERE} accounts: account ${index} kind must be claude, codex or a custom provider of agents`);
+    }
+    if (typeof account.kind === "string" && Object.hasOwn(PROVIDERS, account.kind)) {
+      if (!sameMembers(account, PROVIDER_MEMBERS)) throw new Error(`${WHERE} accounts: account ${index} of provider ${account.kind} must have the members id, kind and models only`);
+      if (!isModels(account.models)) throw new Error(`${WHERE} accounts: account ${index} models must be a list of {alias, model} texts`);
+    } else if (!sameMembers(account, ACCOUNT_MEMBERS)) {
+      throw new Error(`${WHERE} accounts: account ${index} must have the members id and kind only`);
+    }
     if (typeof account.id !== "string") throw new Error(`${WHERE} accounts: account ${index} id must be text`);
-    if (typeof account.kind !== "string" || !KINDS.includes(account.kind)) throw new Error(`${WHERE} accounts: account ${index} kind must be claude or codex`);
     if (ids.has(account.id)) throw new Error(`${WHERE} accounts: account ${index} repeats the id ${account.id}`);
     ids.add(account.id);
   });
@@ -101,14 +124,17 @@ export async function readAgentDefinitions(get: AgentDataGet, report: (text: str
       return null;
     }
     if (accountFolder === null) throw new Error(`${WHERE} account-folder: the value is null, so definition ${id} cannot resolve the home of account ${String(record.account)}`);
-    const kind = account.kind as Kind;
+    // An account of a provider runs the CLI of the interface of its provider, in the home of the account (agents docs/spec/definitions.md#providers).
+    const kind = account.kind as string;
+    const program: Kind = Object.hasOwn(PROVIDERS, kind) ? PROVIDERS[kind] : (kind as Kind);
     return {
       id,
       name: record.name as string,
       account: record.account as string,
       plugin: record.plugin as string,
-      program: kind,
-      home: { variable: HOME_VARIABLE[kind], folder: `${accountFolder}/${account.id as string}` },
+      program,
+      provider: Object.hasOwn(PROVIDERS, kind) ? kind : null,
+      home: { variable: HOME_VARIABLE[program], folder: `${accountFolder}/${account.id as string}` },
       launch: isLaunch(record.launch)
         ? {
             args: [...record.launch.args],

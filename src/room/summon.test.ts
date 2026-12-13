@@ -128,6 +128,18 @@ describe("summonMembers — one agents session per starting member", () => {
     expect(data.docs.has("room-1/beta")).toBe(false);
   });
 
+  it("names the member whose start is refused, with the refusal of a provider account that has no stored key", async () => {
+    const data = fakeData();
+    const port = agents((name, params) => {
+      if (params.definition === "beta") throw new Error("account agents/mesh-main has no stored key for variable ANTHROPIC_AUTH_TOKEN");
+      return { session: "s-1" };
+    });
+    await expect(summonMembers(deps(data, "room-1", [], port), request(["alpha", "beta"]))).rejects.toThrow(
+      "member beta: account agents/mesh-main has no stored key for variable ANTHROPIC_AUTH_TOKEN",
+    );
+    expect(data.docs.has("room-1/beta")).toBe(false);
+  });
+
   it("a reply without a session identifier rejects instead of storing an undefined session", async () => {
     const data = fakeData();
     await expect(summonMembers(deps(data, "room-1", [], agents(() => ({ ok: true }))), request(["alpha"]))).rejects.toThrow(

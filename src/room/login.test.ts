@@ -9,9 +9,14 @@ import { createLoginGate, loginCheck, loginOf, membersWithoutLogin } from "./log
 const CLAUDE_HOME = { variable: "CLAUDE_CONFIG_DIR", folder: "/c/accounts/agents/claude-main" };
 const CODEX_HOME = { variable: "CODEX_HOME", folder: "/c/accounts/agents/codex-main" };
 const base = { plugin: "terminal", launch: null, role: "", cwd: "/work" };
-const REVIEWER: AgentDefinition = { ...base, id: "reviewer", name: "Reviewer", account: "claude-main", program: "claude", home: CLAUDE_HOME };
-const DESIGNER: AgentDefinition = { ...base, id: "designer", name: "Designer", account: "claude-main", program: "claude", home: CLAUDE_HOME };
-const WRITER: AgentDefinition = { ...base, id: "writer", name: "Writer", account: "codex-main", program: "codex", home: CODEX_HOME };
+const REVIEWER: AgentDefinition = { ...base, id: "reviewer", name: "Reviewer", account: "claude-main", provider: null, program: "claude", home: CLAUDE_HOME };
+const DESIGNER: AgentDefinition = { ...base, id: "designer", name: "Designer", account: "claude-main", provider: null, program: "claude", home: CLAUDE_HOME };
+const WRITER: AgentDefinition = { ...base, id: "writer", name: "Writer", account: "codex-main", provider: null, program: "codex", home: CODEX_HOME };
+// Members of accounts of custom providers: the account holds a key and no login, so no status program runs for them (docs/spec/plugins.md#custom-providers).
+const MESH_HOME = { variable: "CLAUDE_CONFIG_DIR", folder: "/c/accounts/agents/mesh-main" };
+const MESH_CODEX_HOME = { variable: "CODEX_HOME", folder: "/c/accounts/agents/mesh-codex" };
+const MESH: AgentDefinition = { ...base, id: "mesh", name: "Mesh", account: "mesh-main", provider: "mesh-claude", program: "claude", home: MESH_HOME };
+const MESH_CODEX: AgentDefinition = { ...base, id: "mesh-cx", name: "MeshCodex", account: "mesh-cx", provider: "mesh-codex", program: "codex", home: MESH_CODEX_HOME };
 
 // The reply of a declared program, and the status JSON that claude auth status --json prints for a home (claude 2.1.331).
 const reply = (code: number, stdout = "") => ({ code, stdout, stderr: "", truncated: { stdout: false, stderr: false } });
@@ -95,6 +100,25 @@ describe("createLoginGate", () => {
 
   it("opens no login of an account: the gate only reads logins", () => {
     expect(Object.keys(gateOf(NO_LOGIN)).sort()).toEqual(["needs", "startable"]);
+  });
+});
+
+describe("members of custom provider accounts", () => {
+  it("runs no status program for them, and only the status of a plain account", async () => {
+    const runs: string[] = [];
+    const run = async (program: string) => {
+      runs.push(program);
+      return reply(1, claudeStatus(false));
+    };
+    expect(await membersWithoutLogin([MESH, MESH_CODEX, REVIEWER], run)).toEqual(new Set(["reviewer"]));
+    expect(runs).toEqual(["claude-status"]);
+  });
+
+  it("starts them without a login check, so the gate never names them as needing a login", async () => {
+    const gate = createLoginGate({ run: async () => reply(1, claudeStatus(false)) });
+    expect(await gate.startable([MESH, MESH_CODEX])).toEqual(["mesh", "mesh-cx"]);
+    expect(gate.needs("mesh")).toBe(false);
+    expect(gate.needs("mesh-cx")).toBe(false);
   });
 });
 

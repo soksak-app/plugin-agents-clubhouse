@@ -105,7 +105,10 @@ export async function summonMembers(deps: SummonDeps, request: SummonRequest): P
       continue;
     }
     const options = await request.options(definition);
-    const session = await deps.start(options);
+    // A refusal names the member, so the error display shows which member did not start and why (the text names the account of a provider).
+    const session = await deps.start(options).catch((error: unknown) => {
+      throw new Error(`member ${definition.id}: ${error instanceof Error ? error.message : String(error)}`);
+    });
     deps.opened.add(session);
     try {
       await deps.sessions.put({ agentId: definition.id, sessionId: session, cwd: options.directory, savedAt: deps.now() });
